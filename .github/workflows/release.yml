@@ -130,7 +130,7 @@ jobs:
           smoke-command: repomap --version
       - name: Store the wheels for publishing
         if: steps.build.outputs.built == 'true'
-        uses: SylphxAI/.github/.github/actions/run-store@724d4c9c87e736ced2068bc22eb57385adabd14d # main
+        uses: SylphxAI/.github/.github/actions/run-store@main # main
         with:
           mode: put
           name: wheels
@@ -154,7 +154,7 @@ jobs:
           sparse-checkout: packages/repomap/package.json
           sparse-checkout-cone-mode: false
       - name: Fetch the wheels for publishing
-        uses: SylphxAI/.github/.github/actions/run-store@724d4c9c87e736ced2068bc22eb57385adabd14d # main
+        uses: SylphxAI/.github/.github/actions/run-store@main # main
         with:
           mode: get
           name: wheels
