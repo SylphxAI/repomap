@@ -344,9 +344,28 @@ const C_ONLY: &str = "";
 
 const CPP: &str = r#"
 (function_definition declarator: (function_declarator declarator: (field_identifier) @name)) @def.method
+(function_definition declarator: (reference_declarator (function_declarator declarator: (identifier) @name))) @def.function
 (function_definition declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name))) @def.method
 (function_definition declarator: (reference_declarator (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name)))) @def.method
 (function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name)))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name)))) @def.method
+(function_definition declarator: (reference_declarator (function_declarator declarator: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name))))) @def.method
+(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name))))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name))))) @def.method
+(function_definition declarator: (reference_declarator (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name)))))) @def.method
+(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name)))))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (destructor_name) @name))))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (destructor_name) @name))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (destructor_name) @name)))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (operator_name) @name))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (operator_name) @name)))) @def.method
+(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (field_identifier) @name))) @def.method
+(function_definition declarator: (reference_declarator (function_declarator declarator: (field_identifier) @name))) @def.method
+(function_definition declarator: (function_declarator declarator: (destructor_name) @name)) @def.function
+(function_definition declarator: (function_declarator declarator: (operator_name) @name)) @def.function
+(function_definition declarator: (reference_declarator (function_declarator declarator: (operator_name) @name))) @def.function
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (identifier) @name)))))) @def.method
+(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (qualified_identifier name: (qualified_identifier scope: (_) @owner name: (destructor_name) @name)))))) @def.method
 (class_specifier name: (type_identifier) @name body: (_)) @def.class
 (call_expression function: (qualified_identifier scope: (_) @qual name: (identifier) @mcall))
 (call_expression function: (template_function name: (identifier) @call))

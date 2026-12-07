@@ -669,6 +669,49 @@ type Alias = string;
     }
 
     #[test]
+    fn cpp_namespace_qualified_methods() {
+        let src = r#"namespace app {
+class Dialog {
+public:
+    Dialog* self() { return this; }
+    const int& size() { return n; }
+    int n;
+};
+}
+void app::Dialog::hideTop(bool fade) { close(fade); }
+const char* app::Dialog::id() const { return "d"; }
+int& app::Dialog::count() { return n; }
+void app::ui::Panel::show() { draw(); }
+app::Dialog::~Dialog() {}
+bool app::Dialog::operator==(const Dialog& o) const { return n == o.n; }
+app::ui::Panel* app::ui::Panel::get() { return nullptr; }
+app::ui::Panel::~Panel() {}
+void app::ui::Panel::Row::refresh() {}
+int& counter() { static int c; return c; }
+"#;
+        let f = extract("dialog.cpp", Some(Lang::Cpp), src);
+        let n = names(&f);
+        for want in [
+            "method:Dialog.self",
+            "method:Dialog.size",
+            "method:Dialog.hideTop",
+            "method:Dialog.id",
+            "method:Dialog.count",
+            "method:Panel.show",
+            "method:Dialog.~Dialog",
+            "method:Dialog.operator==",
+            "method:Panel.get",
+            "method:Panel.~Panel",
+            "method:Row.refresh",
+            "function:counter",
+        ] {
+            assert!(n.contains(&want.to_string()), "{want} missing from {n:?}");
+        }
+        let hide = f.symbols.iter().position(|s| s.name == "hideTop").unwrap() as u32;
+        assert!(f.calls.iter().any(|c| c.name == "close" && c.from == Some(hide)));
+    }
+
+    #[test]
     fn other_languages_extract_something() {
         let cases = [
             ("A.java", Lang::Java, "import a.b.C;\nclass A extends B { void run() { go(); } }"),
