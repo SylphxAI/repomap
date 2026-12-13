@@ -3,7 +3,8 @@
 //!
 //! Capture conventions used by every query:
 //! - `@def.<kind>` the whole definition node, `@name` its name
-//! - `@owner` optional owning type (Go receivers, C++ `Foo::bar`)
+//! - `@owner` optional owning type (Go receivers)
+//! - `@cpp.definition` and `@cpp.call` use structural name extraction
 //! - `@scope.impl` + `@scope.type` a Rust `impl` block that owns nested functions
 //! - `@call` the callee name of a bare call; `@mcall` + `@qual` a member or
 //!   qualified call (`obj.m()`, `Type::f()`) and its receiver
@@ -327,8 +328,6 @@ const JAVA: &str = r#"
 "#;
 
 const C_COMMON: &str = r#"
-(function_definition declarator: (function_declarator declarator: (identifier) @name)) @def.function
-(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (identifier) @name))) @def.function
 (struct_specifier name: (type_identifier) @name body: (_)) @def.struct
 (union_specifier name: (type_identifier) @name body: (_)) @def.struct
 (enum_specifier name: (type_identifier) @name body: (_)) @def.enum
@@ -340,15 +339,15 @@ const C_COMMON: &str = r#"
 (preproc_include path: (system_lib_string) @import)
 "#;
 
-const C_ONLY: &str = "";
+const C_ONLY: &str = r#"
+(function_definition declarator: (function_declarator declarator: (identifier) @name)) @def.function
+(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (identifier) @name))) @def.function
+"#;
 
 const CPP: &str = r#"
-(function_definition declarator: (function_declarator declarator: (field_identifier) @name)) @def.method
-(function_definition declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name))) @def.method
-(function_definition declarator: (reference_declarator (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name)))) @def.method
-(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (qualified_identifier scope: (_) @owner name: (identifier) @name)))) @def.method
+(function_definition) @cpp.definition
 (class_specifier name: (type_identifier) @name body: (_)) @def.class
-(call_expression function: (qualified_identifier scope: (_) @qual name: (identifier) @mcall))
+(call_expression function: (qualified_identifier) @cpp.call)
 (call_expression function: (template_function name: (identifier) @call))
 (base_class_clause (type_identifier) @ref)
 (base_class_clause (qualified_identifier name: (type_identifier) @ref))

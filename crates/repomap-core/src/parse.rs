@@ -271,6 +271,37 @@ struct RawDef {
     owner: Option<String>,
 }
 
+/// Follow only the declarator/name spine, never parameter types or the body.
+/// C++ scopes nest to the right; the last scope is the graph's immediate owner.
+fn cpp_callable(
+    mut node: tree_sitter::Node,
+) -> Option<(Option<tree_sitter::Node>, tree_sitter::Node)> {
+    let mut owner = None;
+    loop {
+        node = match node.kind() {
+            "function_definition" | "function_declarator" | "pointer_declarator" => {
+                node.child_by_field_name("declarator")?
+            }
+            "reference_declarator" | "parenthesized_declarator" => {
+                let mut cursor = node.walk();
+                let inner = node.named_children(&mut cursor).find(|n| !n.is_extra())?;
+                inner
+            }
+            "qualified_identifier" => {
+                owner = node
+                    .child_by_field_name("scope")
+                    .map(|scope| scope.child_by_field_name("name").unwrap_or(scope));
+                node.child_by_field_name("name")?
+            }
+            "template_function" | "template_method" => node.child_by_field_name("name")?,
+            "identifier" | "field_identifier" | "destructor_name" | "operator_name" => {
+                return Some((owner, node));
+            }
+            _ => return None,
+        };
+    }
+}
+
 fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts) {
     let tree = PARSERS.with(|cell| {
         let mut map = cell.borrow_mut();
@@ -307,6 +338,24 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
         for cap in m.captures() {
             let cname = names[cap.index as usize];
             match cname {
+                "cpp.definition" => {
+                    if let Some((scope, id)) = cpp_callable(cap.node) {
+                        def = Some((Kind::Function, cap.node));
+                        name = Some(text(id));
+                        owner = scope.map(text);
+                    }
+                }
+                "cpp.call" => {
+                    if let Some((scope, id)) = cpp_callable(cap.node) {
+                        calls.push((
+                            text(id),
+                            id.start_byte(),
+                            false,
+                            scope.map(text),
+                            scope.is_some(),
+                        ));
+                    }
+                }
                 "name" => name = Some(text(cap.node)),
                 "owner" => owner = Some(text(cap.node)),
                 "call" => calls.push((text(cap.node), cap.node.start_byte(), false, None, false)),
@@ -666,6 +715,56 @@ type Alias = string;
         assert!(n.contains(&"method:Server.Start".into()), "{n:?}");
         assert!(n.contains(&"struct:Server".into()), "{n:?}");
         assert_eq!(f.imports, vec!["fmt".to_string()]);
+    }
+
+    #[test]
+    fn cpp_declarators_and_scopes() {
+        let src = r#"
+class Dialog {
+    Dialog* self() { return this; }
+    const int& size() const override { return n; }
+    ~Dialog() {}
+    Dialog& operator=(const Dialog&) { return *this; }
+};
+app::Panel::Panel() {}
+app::Panel::~Panel() {}
+bool app::Panel::operator==(const Panel&) const { return true; }
+int app::Panel::operator()() { return 0; }
+const char* app::Panel::id() const { return "d"; }
+int& app::Panel::count() { return n; }
+void ::a::b::c::Panel::Row::refresh() noexcept {}
+Panel** a::b::c::d::e::Panel::get() { return nullptr; }
+Panel&& a::b::c::Panel::take() && { return std::move(*this); }
+template<class T> auto app::Box<T>::value() const -> T { return v; }
+int (*app::Panel::callback())(int) { return nullptr; }
+int& counter() { static int c; return c; }
+int* pointer() { return nullptr; }
+void prototype(int arg);
+"#;
+        let f = extract("dialog.cpp", Some(Lang::Cpp), src);
+        assert_eq!(
+            names(&f),
+            [
+                "class:Dialog",
+                "method:Dialog.self",
+                "method:Dialog.size",
+                "method:Dialog.~Dialog",
+                "method:Dialog.operator=",
+                "method:Panel.Panel",
+                "method:Panel.~Panel",
+                "method:Panel.operator==",
+                "method:Panel.operator()",
+                "method:Panel.id",
+                "method:Panel.count",
+                "method:Row.refresh",
+                "method:Panel.get",
+                "method:Panel.take",
+                "method:Box.value",
+                "method:Panel.callback",
+                "function:counter",
+                "function:pointer",
+            ]
+        );
     }
 
     #[test]

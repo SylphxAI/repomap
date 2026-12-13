@@ -231,3 +231,47 @@ fn impact_changed_rejects_option_like_base_and_accepts_real_refs() {
     let r = idx.impact_changed(Some("HEAD~1"), &opts).unwrap();
     assert!(!r.targets.is_empty());
 }
+
+#[test]
+fn cpp_search_and_trace_qualified_method() {
+    use repomap_core::Direction::{Callees, Callers};
+    let dir = tempfile::tempdir().unwrap();
+    let src = r#"namespace app {
+class Dialog {
+public:
+    Dialog* self() { return this; }
+    int n;
+};
+}
+void app::Dialog::hideTop(bool fade) { close(fade); }
+void caller() { app::Dialog d; d.hideTop(true); }
+void app::Dialog::close(bool fade) {}
+void direct() { ::app::Dialog::hideTop(false); }
+"#;
+    std::fs::write(dir.path().join("dialog.cpp"), src).unwrap();
+    let idx = Index::build(dir.path(), &BuildOptions::default()).unwrap();
+    let result = idx.search("hideTop", &SearchOptions::default());
+    let hit = result.hits[0].symbol.as_ref().unwrap();
+    assert_eq!(
+        (hit.kind, hit.name.as_str(), hit.line),
+        ("method", "Dialog.hideTop", 8)
+    );
+    for (direction, expected) in [
+        (Callers, "caller"),
+        (Callers, "direct"),
+        (Callees, "Dialog.close"),
+    ] {
+        let opts = TraceOptions {
+            direction,
+            depth: 1,
+        };
+        let trace = idx.trace("hideTop", None, &opts).unwrap();
+        assert!(
+            trace
+                .tree
+                .iter()
+                .any(|(depth, s, _)| *depth == 1 && s.name == expected),
+            "{trace:?}"
+        );
+    }
+}
