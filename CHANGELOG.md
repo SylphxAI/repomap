@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.9.1] - 2026-12-14
+
+- **C++:** repomap now indexes namespace-qualified method definitions and links calls in both directions, so you can trace callers and callees (#212). Thanks to @Kirstone.
+
 ## 1.9.0 - 2026-10-25
 
 - **The multi-repository workspace is free.** repomap Team is withdrawn before any licence was issued: a request that names several repository roots (`--workspace`, a `workspace` argument or a `repomap.workspace.toml`) now always gets the joined answer, with no licence and no `pro_required`. `repomap licence` only says no licence is needed. The Team page is removed.

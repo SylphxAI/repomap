@@ -7,14 +7,14 @@
     "url": "https://github.com/SylphxAI/repomap",
     "source": "github"
   },
-  "version": "1.9.0",
+  "version": "1.9.1",
   "websiteUrl": "https://sylphxai.github.io/repomap/",
   "packages": [
     {
       "registryType": "npm",
       "runtimeHint": "npx",
       "identifier": "@sylphx/repomap",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "transport": {
         "type": "stdio"
       },
