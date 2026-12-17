@@ -73,7 +73,7 @@ jobs:
 
   release:
     if: github.repository_visibility == 'public' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    uses: SylphxAI/mcp-kit/.github/workflows/release.yml@ee5d7e5d9fd51422171e35c99c0c7a27ef2bb51f # mcp-kit #61
+    uses: SylphxAI/mcp-kit/.github/workflows/release.yml@7486f80909ce35b4d54f5a39ccb2064ed93bedab # mcp-kit #61
     permissions:
       contents: write
       id-token: write
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
       - name: Build and smoke-test the platform wheels
         id: build
-        uses: SylphxAI/mcp-kit/.github/actions/pypi-wheels@ee5d7e5d9fd51422171e35c99c0c7a27ef2bb51f # mcp-kit #61
+        uses: SylphxAI/mcp-kit/.github/actions/pypi-wheels@7486f80909ce35b4d54f5a39ccb2064ed93bedab # mcp-kit #61
         with:
           mode: build
           name: repomap
@@ -165,7 +165,7 @@ jobs:
           packages-dir: dist
           skip-existing: true
       - name: Verify the published wheel set on PyPI
-        uses: SylphxAI/mcp-kit/.github/actions/pypi-wheels@ee5d7e5d9fd51422171e35c99c0c7a27ef2bb51f # mcp-kit #61
+        uses: SylphxAI/mcp-kit/.github/actions/pypi-wheels@7486f80909ce35b4d54f5a39ccb2064ed93bedab # mcp-kit #61
         with:
           mode: verify
           name: repomap
