@@ -1,0 +1,284 @@
+use super::*;
+pub(super) const MAX_FILE_BYTES: u64 = 1_000_000;
+
+/// Directories skipped even when they are not git-ignored.
+const DEFAULT_IGNORES: &[&str] = &[
+    "node_modules",
+    "bower_components",
+    "vendor",
+    "third_party",
+    "dist",
+    "build",
+    "out",
+    "target",
+    "coverage",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    ".gradle",
+    ".idea",
+    ".vscode",
+    "Pods",
+    "DerivedData",
+];
+
+const IGNORED_FILES: &[&str] = &[
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+    "*.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lockb",
+    "*.pb.go",
+    "*_pb2.py",
+    "*.generated.*",
+    "*.snap",
+];
+
+pub fn is_test_path(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    p.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec" | "specs" | "testdata" | "e2e")) || has_test_name(path)
+}
+
+/// The filename half of `is_test_path`.
+fn has_test_name(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    let name = p.rsplit('/').next().unwrap_or(&p);
+    // `test_x.py`, but not a library such as `lib/test_functions.bash`.
+    (name.starts_with("test_") && matches!(name.rsplit('.').next(), Some("py" | "rb" | "c" | "cc" | "cpp" | "lua" | "dart" | "php")))
+        || name.contains(".test.")
+        || name.contains(".spec.")
+        || name.contains("_test.")
+        || name.contains("_spec.")
+        || {
+            // Java-like languages name tests by a capitalised suffix (FooTest, FooTests, FooSpec,
+            // FooIT); match case-sensitively so `Commit.java` or `Latest.cs` stay source.
+            let orig = path.rsplit('/').next().unwrap_or(path);
+            let (stem, ext) = orig.rsplit_once('.').unwrap_or((orig, ""));
+            matches!(ext.to_ascii_lowercase().as_str(), "java" | "kt" | "kts" | "scala" | "groovy" | "php" | "cs" | "swift")
+                && ["Test", "Tests", "Spec", "IT"].iter().any(|w| stem.ends_with(w))
+        }
+}
+
+pub struct BuildOptions {
+    pub use_cache: bool,
+    /// Index fixture trees too (`--include-fixtures`, or `REPOMAP_INCLUDE_FIXTURES=1`).
+    pub include_fixtures: bool,
+    /// Path prefixes to index even when they sit in a deferred fixture tree
+    /// (set when a query or path targets one).
+    pub include: Vec<String>,
+    /// Files a fixture tree needs before it is deferred.
+    pub fixture_threshold: usize,
+}
+
+impl Default for BuildOptions {
+    fn default() -> Self {
+        Self {
+            use_cache: true,
+            include_fixtures: std::env::var("REPOMAP_INCLUDE_FIXTURES").is_ok_and(|v| !matches!(v.as_str(), "" | "0" | "false")),
+            include: Vec::new(),
+            fixture_threshold: FIXTURE_DEFER_MIN,
+        }
+    }
+}
+
+/// A fixture tree left out of the index, and how many files it holds.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeferredDir {
+    pub dir: String,
+    pub files: usize,
+}
+
+/// A fixture-like tree with at least this many files is deferred.
+pub const FIXTURE_DEFER_MIN: usize = 1000;
+
+pub(super) fn is_test_segment(s: &str) -> bool {
+    matches!(s, "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e")
+}
+
+pub(super) fn is_fixture_segment(s: &str) -> bool {
+    matches!(s, "testdata" | "fixtures" | "__fixtures__" | "__snapshots__")
+}
+
+/// Fixture-like trees among `paths` with at least `min` files: a directory
+/// named like test data (`testdata`, `fixtures`, `__fixtures__`,
+/// `__snapshots__`), or the shallowest directory strictly below a test
+/// directory (`tests/cases`). The result maps each tree to its file count;
+/// trees never nest. Unit tests beside code, and flat `tests/` folders, stay.
+pub fn fixture_trees<'a>(paths: impl Iterator<Item = &'a str>, min: usize) -> Vec<DeferredDir> {
+    let paths: Vec<&str> = paths.collect();
+    let qualifying = |segs: &[&str], depth: usize| -> bool {
+        // `depth` directories: segs[..depth]; the last one is the candidate.
+        is_fixture_segment(segs[depth - 1])
+            || segs[..depth - 1]
+                .iter()
+                .enumerate()
+                .any(|(i, s)| is_test_segment(s) && !matches!(segs[i + 1], "src" | "lib" | "source") && !(i > 0 && segs[i - 1] == "src"))
+    };
+    let mut named: HashMap<&str, usize> = HashMap::new();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for p in &paths {
+        let segs: Vec<&str> = p.split('/').collect();
+        if segs.len() < 2 || !segs[..segs.len() - 1].iter().any(|s| is_test_segment(s) || is_fixture_segment(s)) {
+            continue;
+        }
+        let mut end = 0;
+        for d in 1..segs.len() {
+            end += segs[d - 1].len() + usize::from(d > 1);
+            if qualifying(&segs, d) {
+                *counts.entry(&p[..end]).or_default() += 1;
+                if has_test_name(p) {
+                    *named.entry(&p[..end]).or_default() += 1;
+                }
+            }
+        }
+    }
+    let mut trees: HashMap<&str, usize> = HashMap::new();
+    for p in &paths {
+        let segs: Vec<&str> = p.split('/').collect();
+        let mut end = 0;
+        for d in 1..segs.len() {
+            end += segs[d - 1].len() + usize::from(d > 1);
+            if qualifying(&segs, d) {
+                let dir = &p[..end];
+                let n = counts.get(dir).copied().unwrap_or(0);
+                // Real tests (named like tests) are at least 10%: keep indexed.
+                if n >= min && named.get(dir).copied().unwrap_or(0) * 10 < n {
+                    *trees.entry(dir).or_default() += 1;
+                    break;
+                }
+            }
+        }
+    }
+    let mut v: Vec<DeferredDir> = trees.into_iter().map(|(dir, files)| DeferredDir { dir: dir.to_string(), files }).collect();
+    v.sort_by(|a, b| a.dir.cmp(&b.dir));
+    v
+}
+
+pub(super) fn under(path: &str, dir: &str) -> bool {
+    path.len() > dir.len() && path.starts_with(dir) && path.as_bytes()[dir.len()] == b'/'
+}
+
+pub fn included(path: &str, include: &[String]) -> bool {
+    include.iter().any(|i| {
+        let i = i.trim_matches('/');
+        !i.is_empty() && (path == i || under(path, i))
+    })
+}
+
+/// Split `candidates` into those to index and the fixture trees left out.
+pub(super) fn defer_fixtures(candidates: Vec<Candidate>, opts: &BuildOptions) -> (Vec<Candidate>, Vec<DeferredDir>) {
+    if opts.include_fixtures {
+        return (candidates, Vec::new());
+    }
+    let trees = fixture_trees(candidates.iter().map(|c| c.path.as_str()), opts.fixture_threshold);
+    if trees.is_empty() {
+        return (candidates, trees);
+    }
+    let mut left: Vec<DeferredDir> = trees.iter().map(|t| DeferredDir { dir: t.dir.clone(), files: 0 }).collect();
+    let mut kept = Vec::with_capacity(candidates.len());
+    for c in candidates {
+        match trees.iter().position(|t| under(&c.path, &t.dir)) {
+            Some(i) if !included(&c.path, &opts.include) => left[i].files += 1,
+            _ => kept.push(c),
+        }
+    }
+    left.retain(|d| d.files > 0);
+    (kept, left)
+}
+
+pub(super) struct Candidate {
+    pub(super) path: String,
+    pub(super) abs: PathBuf,
+    pub(super) size: u64,
+    pub(super) mtime: u64,
+    pub(super) lang: Option<Lang>,
+}
+
+pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
+    let mut ov = OverrideBuilder::new(root);
+    for d in DEFAULT_IGNORES {
+        ov.add(&format!("!{d}/"))?;
+    }
+    for f in IGNORED_FILES {
+        ov.add(&format!("!{f}"))?;
+    }
+    let overrides = ov.build()?;
+    let out = Mutex::new(Vec::new());
+    WalkBuilder::new(root)
+        .hidden(true)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .require_git(false)
+        .add_custom_ignore_filename(".repomapignore")
+        .overrides(overrides)
+        .build_parallel()
+        .run(|| {
+            let out = &out;
+            Box::new(move |entry| {
+                let Ok(entry) = entry else { return ignore::WalkState::Continue };
+                if !entry.file_type().is_some_and(|t| t.is_file()) {
+                    return ignore::WalkState::Continue;
+                }
+                let abs = entry.path();
+                let Ok(rel) = abs.strip_prefix(root) else { return ignore::WalkState::Continue };
+                let rel = rel.to_string_lossy().replace('\\', "/");
+                let lang = Lang::from_path(&rel);
+                if lang.is_none() && !is_searchable_text(&rel) {
+                    return ignore::WalkState::Continue;
+                }
+                let Ok(meta) = entry.metadata() else { return ignore::WalkState::Continue };
+                if meta.len() > MAX_FILE_BYTES || meta.len() == 0 {
+                    return ignore::WalkState::Continue;
+                }
+                let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+                out.lock().unwrap().push(Candidate { path: rel, abs: abs.to_path_buf(), size: meta.len(), mtime, lang });
+                ignore::WalkState::Continue
+            })
+        });
+    let mut v = out.into_inner().unwrap();
+    v.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(v)
+}
+
+pub(super) fn fingerprint_of(c: &[Candidate]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mut mix = |v: u64| {
+        h ^= v;
+        h = h.wrapping_mul(0x100000001b3);
+    };
+    for x in c {
+        for b in x.path.bytes() {
+            mix(b as u64);
+        }
+        mix(x.mtime);
+        mix(x.size);
+    }
+    h
+}
+
+/// Cheap change detection: walk and stat without parsing.
+pub fn fingerprint(root: &Path, opts: &BuildOptions) -> Result<u64> {
+    let root = root.canonicalize()?;
+    Ok(fingerprint_of(&defer_fixtures(walk(&root)?, opts).0))
+}
+
+pub(super) fn looks_generated(src: &str) -> bool {
+    let head = &src.as_bytes()[..src.len().min(8192)];
+    if head.contains(&0) {
+        return true;
+    }
+    let lines = src.lines().count().max(1);
+    src.len() > 20_000 && src.len() / lines > 400
+}
