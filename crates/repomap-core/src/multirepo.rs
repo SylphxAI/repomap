@@ -6,9 +6,7 @@
 //! back to the current root.
 
 use crate::index::Index;
-use crate::query::{
-    ContextOptions, Direction, ImpactOptions, MapOptions, SearchOptions, TraceOptions,
-};
+use crate::query::{ContextOptions, Direction, ImpactOptions, MapOptions, SearchOptions, TraceOptions};
 use crate::workspace_graph::{join_roots, JoinOptions, WorkspaceGraph};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -80,15 +78,9 @@ struct Cached {
 /// Most recently used last.
 type Cache = Mutex<Vec<Cached>>;
 
-fn graph_for(
-    roots: &[PathBuf],
-    prebuilt: impl FnOnce() -> HashMap<PathBuf, Arc<Index>>,
-) -> Option<Arc<Mutex<WorkspaceGraph>>> {
+fn graph_for(roots: &[PathBuf], prebuilt: impl FnOnce() -> HashMap<PathBuf, Arc<Index>>) -> Option<Arc<Mutex<WorkspaceGraph>>> {
     static CACHE: OnceLock<Cache> = OnceLock::new();
-    let mut key: Vec<PathBuf> = roots
-        .iter()
-        .map(|r| r.canonicalize().unwrap_or_else(|_| r.clone()))
-        .collect();
+    let mut key: Vec<PathBuf> = roots.iter().map(|r| r.canonicalize().unwrap_or_else(|_| r.clone())).collect();
     // The first root is the current one; the rest are a set, so order does not matter.
     if key.len() > 1 {
         key[1..].sort();
@@ -122,18 +114,11 @@ fn graph_for(
         }
         return Some(g);
     }
-    let opts = JoinOptions {
-        prebuilt: prebuilt(),
-        ..Default::default()
-    };
+    let opts = JoinOptions { prebuilt: prebuilt(), ..Default::default() };
     let g = Arc::new(Mutex::new(join_roots(roots, &opts).ok()?));
     let mut c = cache.lock().ok()?;
     c.retain(|e| e.key != key);
-    c.push(Cached {
-        key,
-        graph: g.clone(),
-        checked: Instant::now(),
-    });
+    c.push(Cached { key, graph: g.clone(), checked: Instant::now() });
     while c.len() > MAX_GRAPHS {
         c.remove(0);
     }
@@ -141,14 +126,11 @@ fn graph_for(
 }
 
 fn str_arg<'a>(args: &'a Value, keys: &[&str]) -> Option<&'a str> {
-    keys.iter()
-        .find_map(|k| args.get(*k).and_then(Value::as_str))
+    keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str))
 }
 
 fn num_arg(args: &Value, keys: &[&str]) -> Option<usize> {
-    keys.iter()
-        .find_map(|k| args.get(*k).and_then(Value::as_u64))
-        .map(|n| n as usize)
+    keys.iter().find_map(|k| args.get(*k).and_then(Value::as_u64)).map(|n| n as usize)
 }
 
 fn strings(args: &Value, keys: &[&str]) -> Vec<String> {
@@ -156,9 +138,7 @@ fn strings(args: &Value, keys: &[&str]) -> Vec<String> {
     for k in keys {
         match args.get(*k) {
             Some(Value::String(s)) => out.push(s.clone()),
-            Some(Value::Array(a)) => {
-                out.extend(a.iter().filter_map(|v| v.as_str().map(String::from)))
-            }
+            Some(Value::Array(a)) => out.extend(a.iter().filter_map(|v| v.as_str().map(String::from))),
             _ => {}
         }
     }
@@ -167,10 +147,7 @@ fn strings(args: &Value, keys: &[&str]) -> Vec<String> {
 
 fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
     fn joined<T: serde::Serialize>(text: String, v: &T) -> Option<Joined> {
-        Some(Joined {
-            text,
-            json: serde_json::to_value(v).ok()?,
-        })
+        Some(Joined { text, json: serde_json::to_value(v).ok()? })
     }
     match tool {
         "map" => {
@@ -192,10 +169,8 @@ fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
                 (None, Some(p), None) => p.to_string(),
                 _ => return None,
             };
-            let opts = ContextOptions {
-                code_lines: num_arg(args, &["code_lines"]).unwrap_or(60),
-                limit: num_arg(args, &["limit"]).unwrap_or(25),
-            };
+            let opts =
+                ContextOptions { code_lines: num_arg(args, &["code_lines"]).unwrap_or(60), limit: num_arg(args, &["limit"]).unwrap_or(25) };
             let r = g.context(&target, &opts).ok()?;
             joined(r.text(), &r)
         }
@@ -205,19 +180,13 @@ fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
                 path: str_arg(args, &["path", "path_filter"]).map(String::from),
                 kind: str_arg(args, &["kind"]).map(String::from),
                 snippet_lines: 4,
-                include_tests: args
-                    .get("include_tests")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
+                include_tests: args.get("include_tests").and_then(Value::as_bool).unwrap_or(true),
             };
             let r = g.search(str_arg(args, &["query", "q", "text"])?, &opts);
             joined(r.text(), &r)
         }
         "trace" => {
-            let from = str_arg(
-                args,
-                &["from", "source", "start", "symbol", "node", "target"],
-            )?;
+            let from = str_arg(args, &["from", "source", "start", "symbol", "node", "target"])?;
             let to = if str_arg(args, &["from", "source", "start"]).is_some() {
                 str_arg(args, &["to", "target", "end"])
             } else {
@@ -227,16 +196,7 @@ fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
                 Some("callers") | Some("up") | Some("in") | Some("incoming") => Direction::Callers,
                 _ => Direction::Callees,
             };
-            let r = g
-                .trace(
-                    from,
-                    to,
-                    &TraceOptions {
-                        direction,
-                        depth: num_arg(args, &["depth", "max_depth"]).unwrap_or(3),
-                    },
-                )
-                .ok()?;
+            let r = g.trace(from, to, &TraceOptions { direction, depth: num_arg(args, &["depth", "max_depth"]).unwrap_or(3) }).ok()?;
             joined(r.text(), &r)
         }
         "impact" => {
@@ -244,25 +204,9 @@ fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
                 depth: num_arg(args, &["depth", "max_depth"]).unwrap_or(3),
                 limit: num_arg(args, &["limit"]).unwrap_or(30),
             };
-            let targets = strings(
-                args,
-                &[
-                    "target",
-                    "targets",
-                    "symbol",
-                    "paths",
-                    "changed_paths",
-                    "files",
-                ],
-            );
-            let changed = args
-                .get("changed")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-                || args
-                    .get("use_git_diff")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
+            let targets = strings(args, &["target", "targets", "symbol", "paths", "changed_paths", "files"]);
+            let changed = args.get("changed").and_then(Value::as_bool).unwrap_or(false)
+                || args.get("use_git_diff").and_then(Value::as_bool).unwrap_or(false);
             let r = if changed || targets.is_empty() {
                 g.impact_changed(0, str_arg(args, &["base", "git_base"]), &opts)
             } else {
@@ -281,17 +225,9 @@ mod tests {
 
     #[test]
     fn untouched_tools_and_bad_roots_are_not_joined() {
-        let roots = [
-            PathBuf::from("/nonexistent/a"),
-            PathBuf::from("/nonexistent/b"),
-        ];
+        let roots = [PathBuf::from("/nonexistent/a"), PathBuf::from("/nonexistent/b")];
         for tool in ["map", "context", "db", "impact", "search", "trace"] {
-            assert_eq!(
-                join_workspace(&roots, tool, &Value::Null)
-                    .unwrap_err()
-                    .to_string(),
-                "not yet joined"
-            );
+            assert_eq!(join_workspace(&roots, tool, &Value::Null).unwrap_err().to_string(), "not yet joined");
         }
     }
 
@@ -307,22 +243,13 @@ mod tests {
         w(&a, "package.json", r#"{"name":"@x/a"}"#);
         w(&a, "src/f.ts", "export function fa() {\n  return 1;\n}\n");
         w(&b, "package.json", r#"{"name":"b"}"#);
-        w(
-            &b,
-            "src/g.ts",
-            "import { fa } from '@x/a';\nexport function gb() {\n  return fa();\n}\n",
-        );
+        w(&b, "src/g.ts", "import { fa } from '@x/a';\nexport function gb() {\n  return fa();\n}\n");
         let roots = [a, b];
-        let r =
-            join_workspace(&roots, "impact", &serde_json::json!({"target": "src/f.ts"})).unwrap();
+        let r = join_workspace(&roots, "impact", &serde_json::json!({"target": "src/f.ts"})).unwrap();
         assert!(r.text.contains("src/g.ts"), "{}", r.text);
         assert!(r.json["repos"]["b"]["direct"][0]["file"] == "src/g.ts");
         let r = join_workspace(&roots, "search", &serde_json::json!({"query": "gb"})).unwrap();
-        assert!(r.json["hits"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|h| h["repo"] == "b"));
+        assert!(r.json["hits"].as_array().unwrap().iter().any(|h| h["repo"] == "b"));
     }
 
     #[test]
@@ -337,26 +264,16 @@ mod tests {
         w(&a, "package.json", r#"{"name":"@x/liba"}"#);
         w(&a, "src/f.ts", "export function fa() {\n  return 1;\n}\n");
         w(&b, "package.json", r#"{"name":"appb"}"#);
-        w(
-            &b,
-            "src/g.ts",
-            "import { fa } from '@x/liba';\nexport function gb() {\n  return fa();\n}\n",
-        );
+        w(&b, "src/g.ts", "import { fa } from '@x/liba';\nexport function gb() {\n  return fa();\n}\n");
         let roots = [a, b];
         let m = join_workspace(&roots, "map", &Value::Null).unwrap();
         assert_eq!(m.json["repos"].as_array().unwrap().len(), 2);
         assert!(m.text.contains("## Repo liba") && m.text.contains("## Repo appb"));
         assert_eq!(m.json["links"][0]["from"], "appb");
-        let c = join_workspace(
-            &roots,
-            "context",
-            &serde_json::json!({"target": "src/f.ts"}),
-        )
-        .unwrap();
+        let c = join_workspace(&roots, "context", &serde_json::json!({"target": "src/f.ts"})).unwrap();
         assert_eq!(c.json["found_in"][0]["repo"], "liba");
         assert_eq!(c.json["found_in"][0]["used_by"][0], "appb:src/g.ts");
-        let c =
-            join_workspace(&roots, "context", &serde_json::json!({"path": "src/g.ts"})).unwrap();
+        let c = join_workspace(&roots, "context", &serde_json::json!({"path": "src/g.ts"})).unwrap();
         assert_eq!(c.json["found_in"][0]["repo"], "appb");
         // No target, or one nobody knows, is not joined (the binary answers for the current repo).
         assert!(join_workspace(&roots, "context", &Value::Null).is_err());

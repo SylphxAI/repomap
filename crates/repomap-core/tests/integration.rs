@@ -88,9 +88,7 @@ fn context_shows_callers() {
 #[test]
 fn trace_finds_call_path() {
     let idx = fixture();
-    let t = idx
-        .trace("handleRefresh", Some("decode"), &TraceOptions { direction: repomap_core::Direction::Callees, depth: 3 })
-        .unwrap();
+    let t = idx.trace("handleRefresh", Some("decode"), &TraceOptions { direction: repomap_core::Direction::Callees, depth: 3 }).unwrap();
     assert!(t.found);
     assert_eq!(t.level, "calls");
     assert_eq!(t.hops.len(), 3, "{:?}", t.hops);
@@ -174,9 +172,13 @@ fn map_budget_on_a_huge_focused_map_is_linear_and_exact() {
     use repomap_core::query::{estimate_tokens, KeyFile, Outline};
     let idx = fixture();
     let mut m = idx.map(&MapOptions { focus: None, limit: 10 });
-    m.key_files = (0..20_000).map(|i| KeyFile { path: format!("src/dir{}/file{i}.rs", i % 50), rank: 0.1, symbols: 3, imported_by: 2 }).collect();
+    m.key_files =
+        (0..20_000).map(|i| KeyFile { path: format!("src/dir{}/file{i}.rs", i % 50), rank: 0.1, symbols: 3, imported_by: 2 }).collect();
     m.outline = (0..20_000)
-        .map(|i| Outline { path: format!("src/f{i}.rs"), symbols: (0..30).map(|j| (format!("sym{j}"), "function", j, "fn sym()".to_string())).collect() })
+        .map(|i| Outline {
+            path: format!("src/f{i}.rs"),
+            symbols: (0..30).map(|j| (format!("sym{j}"), "function", j, "fn sym()".to_string())).collect(),
+        })
         .collect();
     let start = std::time::Instant::now();
     m.fit_tokens(2000);
@@ -210,7 +212,9 @@ fn impact_changed_rejects_option_like_base_and_accepts_real_refs() {
     git_in(&root, &["commit", "-q", "-am", "two"]);
     // An uncommitted edit, so every ref below has a non-empty diff.
     std::fs::write(root.join("a.ts"), "export function a() { return 3; }\n").unwrap();
-    let sha = String::from_utf8(std::process::Command::new("git").arg("-C").arg(&root).args(["rev-parse", "HEAD~1"]).output().unwrap().stdout).unwrap();
+    let sha =
+        String::from_utf8(std::process::Command::new("git").arg("-C").arg(&root).args(["rev-parse", "HEAD~1"]).output().unwrap().stdout)
+            .unwrap();
     let idx = Index::build(&root, &BuildOptions { use_cache: false, ..Default::default() }).expect("index");
     let opts = ImpactOptions::default();
 
@@ -252,26 +256,10 @@ void direct() { ::app::Dialog::hideTop(false); }
     let idx = Index::build(dir.path(), &BuildOptions::default()).unwrap();
     let result = idx.search("hideTop", &SearchOptions::default());
     let hit = result.hits[0].symbol.as_ref().unwrap();
-    assert_eq!(
-        (hit.kind, hit.name.as_str(), hit.line),
-        ("method", "Dialog.hideTop", 8)
-    );
-    for (direction, expected) in [
-        (Callers, "caller"),
-        (Callers, "direct"),
-        (Callees, "Dialog.close"),
-    ] {
-        let opts = TraceOptions {
-            direction,
-            depth: 1,
-        };
+    assert_eq!((hit.kind, hit.name.as_str(), hit.line), ("method", "Dialog.hideTop", 8));
+    for (direction, expected) in [(Callers, "caller"), (Callers, "direct"), (Callees, "Dialog.close")] {
+        let opts = TraceOptions { direction, depth: 1 };
         let trace = idx.trace("hideTop", None, &opts).unwrap();
-        assert!(
-            trace
-                .tree
-                .iter()
-                .any(|(depth, s, _)| *depth == 1 && s.name == expected),
-            "{trace:?}"
-        );
+        assert!(trace.tree.iter().any(|(depth, s, _)| *depth == 1 && s.name == expected), "{trace:?}");
     }
 }

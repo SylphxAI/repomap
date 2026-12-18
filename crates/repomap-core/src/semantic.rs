@@ -52,7 +52,11 @@ pub fn model() -> Option<&'static Model> {
 /// The id stored with cached facts, so a cache built without the model (or
 /// with another one) is rebuilt.
 pub fn model_id() -> &'static str {
-    if model().is_some() { SPEC.id } else { "" }
+    if model().is_some() {
+        SPEC.id
+    } else {
+        ""
+    }
 }
 
 /// Download the model if it is missing (once, with a message on stderr).

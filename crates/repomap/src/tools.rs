@@ -5,7 +5,6 @@ use repomap_core::query::Direction;
 use repomap_core::{ContextOptions, ImpactOptions, MapOptions, SearchOptions, TraceOptions};
 use serde_json::{json, Value};
 
-
 /// Legacy tool names from Spine and Locus, kept callable for one major.
 pub fn canonical(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -121,12 +120,28 @@ pub fn definitions(include_legacy: bool) -> Vec<Value> {
 /// README rows for each tool: (name, "ask it", "returns"). `repomap tools
 /// --markdown` renders the README table from these plus the registry above.
 pub const DOCS: &[(&str, &str, &str)] = &[
-    ("map", "\"Give me the lay of the land\" / `focus: \"src/server\"`", "Modules, central files, key symbols, entry points; an outline with line numbers when focused"),
-    ("search", "`\"where are failed requests retried\"`, `\"parseConfig\"`", "Ranked `file:line` ranges (functions, methods, classes) by keywords, names and meaning, with the matching lines"),
-    ("context", "`SessionStore.refresh`, `src/auth/token.ts`, `token.ts:42`", "Code, callers (with call sites), callees, subtypes, members, imports, importers, tests"),
+    (
+        "map",
+        "\"Give me the lay of the land\" / `focus: \"src/server\"`",
+        "Modules, central files, key symbols, entry points; an outline with line numbers when focused",
+    ),
+    (
+        "search",
+        "`\"where are failed requests retried\"`, `\"parseConfig\"`",
+        "Ranked `file:line` ranges (functions, methods, classes) by keywords, names and meaning, with the matching lines",
+    ),
+    (
+        "context",
+        "`SessionStore.refresh`, `src/auth/token.ts`, `token.ts:42`",
+        "Code, callers (with call sites), callees, subtypes, members, imports, importers, tests",
+    ),
     ("trace", "`from: handleRequest, to: db.query`", "Shortest call path, or the call tree above/below a symbol"),
     ("impact", "`target: verifyToken` or `changed: true`", "Risk level, callers by depth, importing files, modules, tests to run"),
-    ("db", "`table: users`, or `url_env: DATABASE_URL` for a live database", "Tables, keys, indexes, and the code (`file:line`) that queries each table"),
+    (
+        "db",
+        "`table: users`, or `url_env: DATABASE_URL` for a live database",
+        "Tables, keys, indexes, and the code (`file:line`) that queries each table",
+    ),
 ];
 
 const NUMBERS: [&str; 10] = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
@@ -135,7 +150,10 @@ const NUMBERS: [&str; 10] = ["Zero", "One", "Two", "Three", "Four", "Five", "Six
 pub fn markdown() -> String {
     let defs = definitions(false);
     let n = defs.len();
-    let mut o = format!("{} tools, each with an obvious job:\n\n| Tool | Ask it | Returns |\n|---|---|---|\n", NUMBERS.get(n).copied().unwrap_or("Many"));
+    let mut o = format!(
+        "{} tools, each with an obvious job:\n\n| Tool | Ask it | Returns |\n|---|---|---|\n",
+        NUMBERS.get(n).copied().unwrap_or("Many")
+    );
     for d in &defs {
         let name = d["name"].as_str().unwrap_or("");
         let (ask, ret) = DOCS.iter().find(|x| x.0 == name).map(|x| (x.1, x.2)).unwrap_or(("", ""));
@@ -187,12 +205,7 @@ pub fn call(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) ->
         args,
         || call_root(ws, name, args, root),
         // The free workspace's indexes, so a join does not index a root twice.
-        || {
-            roots
-                .iter()
-                .filter_map(|r| Some((r.canonicalize().ok()?, ws.get(r).ok()?)))
-                .collect()
-        },
+        || roots.iter().filter_map(|r| Some((r.canonicalize().ok()?, ws.get(r).ok()?))).collect(),
         // A database is not one graph: `db` answers once per root.
         || (tool == "db").then(|| db_per_root(ws, args, &roots)),
     )
@@ -244,14 +257,33 @@ fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Re
 fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -> Result<Output, String> {
     let tool = canonical(name).ok_or_else(|| format!("unknown tool `{name}`"))?;
     // A query that names a path inside a deferred fixture tree indexes it.
-    let targets: Vec<String> = ["target", "targets", "symbol", "paths", "changed_paths", "files", "focus", "path", "scope", "from", "to", "file", "source", "start", "end", "node", "id"]
-        .iter()
-        .flat_map(|k| strings(args, &[k]))
-        .collect();
+    let targets: Vec<String> = [
+        "target",
+        "targets",
+        "symbol",
+        "paths",
+        "changed_paths",
+        "files",
+        "focus",
+        "path",
+        "scope",
+        "from",
+        "to",
+        "file",
+        "source",
+        "start",
+        "end",
+        "node",
+        "id",
+    ]
+    .iter()
+    .flat_map(|k| strings(args, &[k]))
+    .collect();
     let mut targets = targets;
     // Edited files inside a deferred fixture tree must be indexed too.
     let changed_mode = canonical(name) == Some("impact")
-        && (args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false) || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false));
+        && (args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
+            || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false));
     if changed_mode {
         let base = repomap_core::index::check_ref(s(args, &["base", "git_base"]).unwrap_or("HEAD"))?;
         for a in [vec!["diff", "--name-only", "--end-of-options", base], vec!["ls-files", "--others", "--exclude-standard"]] {
@@ -305,7 +337,8 @@ fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -
         }
         "trace" => {
             let from = s(args, &["from", "source", "start", "symbol", "node", "target"]).ok_or("`from` is required")?;
-            let to = if s(args, &["from", "source", "start"]).is_some() { s(args, &["to", "target", "end"]) } else { s(args, &["to", "end"]) };
+            let to =
+                if s(args, &["from", "source", "start"]).is_some() { s(args, &["to", "target", "end"]) } else { s(args, &["to", "end"]) };
             let direction = match s(args, &["direction"]) {
                 Some("callers") | Some("up") | Some("in") | Some("incoming") => Direction::Callers,
                 _ => Direction::Callees,

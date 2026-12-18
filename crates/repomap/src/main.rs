@@ -1,8 +1,8 @@
 mod dblive;
 mod hook;
 mod mcp;
-mod serve;
 mod roots;
+mod serve;
 mod setup;
 mod tools;
 mod workspace;
@@ -62,7 +62,33 @@ impl Args {
     fn parse(raw: Vec<String>) -> Args {
         let mut positional = Vec::new();
         let mut flags = std::collections::HashMap::new();
-        let takes_value = ["badge-style", "badge-file", "token", "update-readme", "min", "url", "url-env", "table", "root", "C", "focus", "limit", "tokens", "path", "kind", "depth", "base", "port", "host", "out", "json-out", "client", "code-lines", "command", "workspace"];
+        let takes_value = [
+            "badge-style",
+            "badge-file",
+            "token",
+            "update-readme",
+            "min",
+            "url",
+            "url-env",
+            "table",
+            "root",
+            "C",
+            "focus",
+            "limit",
+            "tokens",
+            "path",
+            "kind",
+            "depth",
+            "base",
+            "port",
+            "host",
+            "out",
+            "json-out",
+            "client",
+            "code-lines",
+            "command",
+            "workspace",
+        ];
         let mut it = raw.into_iter().peekable();
         while let Some(a) = it.next() {
             if let Some(name) = a.strip_prefix("--").or_else(|| a.strip_prefix('-').filter(|n| n.len() == 1)) {

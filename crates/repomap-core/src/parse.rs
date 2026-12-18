@@ -55,10 +55,7 @@ impl Kind {
         }
     }
     pub fn is_container(self) -> bool {
-        matches!(
-            self,
-            Kind::Class | Kind::Struct | Kind::Interface | Kind::Trait | Kind::Enum | Kind::Module
-        )
+        matches!(self, Kind::Class | Kind::Struct | Kind::Interface | Kind::Trait | Kind::Enum | Kind::Module)
     }
     pub fn is_callable(self) -> bool {
         matches!(self, Kind::Function | Kind::Method | Kind::Macro)
@@ -129,11 +126,7 @@ const WINDOW: u32 = 60;
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
     let lines = line_starts.len() as u32;
-    let mut facts = FileFacts {
-        lang,
-        lines,
-        ..Default::default()
-    };
+    let mut facts = FileFacts { lang, lines, ..Default::default() };
     if let Some(lang) = lang {
         if lang == Lang::Kotlin {
             // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
@@ -243,7 +236,11 @@ pub(crate) fn kotlin_semicolons(src: &str) -> std::borrow::Cow<'_, str> {
 
 /// Line starts of `fixed`, reusing `starts` when nothing changed.
 fn line_starts_of(fixed: &str, starts: &[usize], src: &str) -> Vec<usize> {
-    if fixed.len() == src.len() { starts.to_vec() } else { line_starts(fixed) }
+    if fixed.len() == src.len() {
+        starts.to_vec()
+    } else {
+        line_starts(fixed)
+    }
 }
 
 fn line_starts(src: &str) -> Vec<usize> {
@@ -273,24 +270,18 @@ struct RawDef {
 
 /// Follow only the declarator/name spine, never parameter types or the body.
 /// C++ scopes nest to the right; the last scope is the graph's immediate owner.
-fn cpp_callable(
-    mut node: tree_sitter::Node,
-) -> Option<(Option<tree_sitter::Node>, tree_sitter::Node)> {
+fn cpp_callable(mut node: tree_sitter::Node) -> Option<(Option<tree_sitter::Node>, tree_sitter::Node)> {
     let mut owner = None;
     loop {
         node = match node.kind() {
-            "function_definition" | "function_declarator" | "pointer_declarator" => {
-                node.child_by_field_name("declarator")?
-            }
+            "function_definition" | "function_declarator" | "pointer_declarator" => node.child_by_field_name("declarator")?,
             "reference_declarator" | "parenthesized_declarator" => {
                 let mut cursor = node.walk();
                 let inner = node.named_children(&mut cursor).find(|n| !n.is_extra())?;
                 inner
             }
             "qualified_identifier" => {
-                owner = node
-                    .child_by_field_name("scope")
-                    .map(|scope| scope.child_by_field_name("name").unwrap_or(scope));
+                owner = node.child_by_field_name("scope").map(|scope| scope.child_by_field_name("name").unwrap_or(scope));
                 node.child_by_field_name("name")?
             }
             "template_function" | "template_method" => node.child_by_field_name("name")?,
@@ -347,13 +338,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
                 }
                 "cpp.call" => {
                     if let Some((scope, id)) = cpp_callable(cap.node) {
-                        calls.push((
-                            text(id),
-                            id.start_byte(),
-                            false,
-                            scope.map(text),
-                            scope.is_some(),
-                        ));
+                        calls.push((text(id), id.start_byte(), false, scope.map(text), scope.is_some()));
                     }
                 }
                 "name" => name = Some(text(cap.node)),
@@ -379,11 +364,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
             calls.push((name, byte, false, qual.take(), true));
         }
         if let (Some(from), Some(n)) = (import_from, import_name) {
-            let joined = if from.ends_with('.') {
-                format!("{from}{n}")
-            } else {
-                format!("{from}.{n}")
-            };
+            let joined = if from.ends_with('.') { format!("{from}{n}") } else { format!("{from}.{n}") };
             imports.push(joined);
         }
         if let (Some(node), Some(ty)) = (scope_impl, scope_type) {
@@ -404,11 +385,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
     }
 
     // Deduplicate: the same node may match several patterns (Go type specs).
-    defs.sort_by(|a, b| {
-        a.start_byte
-            .cmp(&b.start_byte)
-            .then(b.end_byte.cmp(&a.end_byte))
-    });
+    defs.sort_by(|a, b| a.start_byte.cmp(&b.start_byte).then(b.end_byte.cmp(&a.end_byte)));
     defs.dedup_by(|b, a| a.start_byte == b.start_byte && a.name == b.name);
 
     // Nesting via a stack of open definitions.
@@ -434,10 +411,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
             }
         }
         if owner.is_none() {
-            if let Some((_, _, ty)) = impls
-                .iter()
-                .filter(|(s, e, _)| *s <= d.start_byte && d.end_byte <= *e)
-                .min_by_key(|(s, e, _)| e - s)
+            if let Some((_, _, ty)) = impls.iter().filter(|(s, e, _)| *s <= d.start_byte && d.end_byte <= *e).min_by_key(|(s, e, _)| e - s)
             {
                 owner = Some(ty.clone());
             }
@@ -450,15 +424,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
         let sig_line = &src[line_starts[(start - 1) as usize]..];
         let sig_line = sig_line.lines().next().unwrap_or("").trim();
         let signature: String = sig_line.chars().take(160).collect();
-        symbols.push(SymbolFact {
-            name: d.name.clone(),
-            kind,
-            start,
-            end,
-            owner,
-            parent: parent.map(|p| p as u32),
-            signature,
-        });
+        symbols.push(SymbolFact { name: d.name.clone(), kind, start, end, owner, parent: parent.map(|p| p as u32), signature });
         spans.push((d.start_byte, d.end_byte));
         stack.push(symbols.len() - 1);
     }
@@ -470,14 +436,7 @@ fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFact
             continue;
         }
         let from = innermost(&spans, byte);
-        call_facts.push(CallFact {
-            name,
-            line: line_of(line_starts, byte),
-            from: from.map(|i| i as u32),
-            heritage,
-            qual,
-            member,
-        });
+        call_facts.push(CallFact { name, line: line_of(line_starts, byte), from: from.map(|i| i as u32), heritage, qual, member });
     }
     imports.retain(|s| !s.is_empty());
     imports.sort();
@@ -553,11 +512,7 @@ fn build_chunks(path: &str, src: &str, line_starts: &[usize], symbols: &[SymbolF
                 covered[l as usize] = true;
             }
         } else {
-            let first_child = children[i as usize]
-                .iter()
-                .map(|c| symbols[*c as usize].start)
-                .min()
-                .unwrap_or(s.end);
+            let first_child = children[i as usize].iter().map(|c| symbols[*c as usize].start).min().unwrap_or(s.end);
             let header_end = (first_child.saturating_sub(1)).max(s.start).min(s.start + 40);
             out.push((s.start, header_end, Some(i)));
             for l in s.start..=header_end {
@@ -588,11 +543,7 @@ fn build_chunks(path: &str, src: &str, line_starts: &[usize], symbols: &[SymbolF
     let mut chunks = Vec::with_capacity(out.len());
     for (start, end, sym) in out {
         let a = line_starts[(start - 1) as usize];
-        let b = if (end as usize) < line_starts.len() {
-            line_starts[end as usize]
-        } else {
-            src.len()
-        };
+        let b = if (end as usize) < line_starts.len() { line_starts[end as usize] } else { src.len() };
         let body = &src[a..b];
         if body.trim().is_empty() {
             continue;
@@ -612,15 +563,7 @@ fn build_chunks(path: &str, src: &str, line_starts: &[usize], symbols: &[SymbolF
             tfs.push(f);
         }
         let vec = model.and_then(|m| m.embed8(&crate::semantic::chunk_text(path, body)));
-        chunks.push(Chunk {
-            start,
-            end,
-            symbol: sym,
-            terms: joined,
-            tfs,
-            len,
-            vec,
-        });
+        chunks.push(Chunk { start, end, symbol: sym, terms: joined, tfs, len, vec });
     }
     chunks.sort_by_key(|c| c.start);
     chunks
@@ -709,7 +652,8 @@ type Alias = string;
 
     #[test]
     fn go_receiver() {
-        let src = "package x\nimport \"fmt\"\ntype Server struct{}\nfunc (s *Server) Start() { fmt.Println(\"hi\"); run() }\nfunc run() {}\n";
+        let src =
+            "package x\nimport \"fmt\"\ntype Server struct{}\nfunc (s *Server) Start() { fmt.Println(\"hi\"); run() }\nfunc run() {}\n";
         let f = extract("x.go", Some(Lang::Go), src);
         let n = names(&f);
         assert!(n.contains(&"method:Server.Start".into()), "{n:?}");

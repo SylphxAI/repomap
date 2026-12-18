@@ -169,7 +169,22 @@ fn upper(t: &str) -> String {
 }
 
 const COL_STOP: &[&str] = &[
-    "NOT", "NULL", "PRIMARY", "UNIQUE", "REFERENCES", "DEFAULT", "CONSTRAINT", "CHECK", "GENERATED", "COLLATE", "AUTO_INCREMENT", "AUTOINCREMENT", "COMMENT", "ON", "IDENTITY", "AS",
+    "NOT",
+    "NULL",
+    "PRIMARY",
+    "UNIQUE",
+    "REFERENCES",
+    "DEFAULT",
+    "CONSTRAINT",
+    "CHECK",
+    "GENERATED",
+    "COLLATE",
+    "AUTO_INCREMENT",
+    "AUTOINCREMENT",
+    "COMMENT",
+    "ON",
+    "IDENTITY",
+    "AS",
 ];
 
 fn parse_column(def: &str) -> Option<(Column, Option<ForeignKey>, bool)> {
@@ -261,7 +276,11 @@ fn apply_table_item(t: &mut Table, item: &str) {
         }
         "UNIQUE" | "KEY" | "INDEX" => {
             if let Some(list) = toks.iter().skip(k).find(|x| x.starts_with('(')) {
-                let name = if k + 1 < toks.len() && !toks[k + 1].starts_with('(') && upper(&toks[k + 1]) != "KEY" { unquote(&toks[k + 1]) } else { String::new() };
+                let name = if k + 1 < toks.len() && !toks[k + 1].starts_with('(') && upper(&toks[k + 1]) != "KEY" {
+                    unquote(&toks[k + 1])
+                } else {
+                    String::new()
+                };
                 t.indexes.push(IndexDef { name, columns: paren_list(list), unique: head == "UNIQUE" });
             }
         }

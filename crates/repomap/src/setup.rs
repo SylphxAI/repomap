@@ -21,13 +21,26 @@ pub fn run(flags: &HashMap<String, String>) -> Result<()> {
     if want_hooks || (opts.remove && settings.exists()) {
         // A native `repomap` on PATH starts in milliseconds; otherwise go through npx.
         let command = if setup::installed("repomap") { "repomap hook" } else { "npx -y @sylphx/repomap hook" };
-        let hook = Hook { event: "PreToolUse".into(), matcher: "Grep|Glob".into(), command: command.into(), marker: "repomap hook".into(), timeout_secs: 10 };
+        let hook = Hook {
+            event: "PreToolUse".into(),
+            matcher: "Grep|Glob".into(),
+            command: command.into(),
+            marker: "repomap hook".into(),
+            timeout_secs: 10,
+        };
         match setup::claude_hook(&settings, &hook, &opts) {
-            Ok(Change::Unchanged) if want_hooks => println!("  = {:<17} Grep/Glob hook already installed ({})", "Claude Code hook", settings.display()),
+            Ok(Change::Unchanged) if want_hooks => {
+                println!("  = {:<17} Grep/Glob hook already installed ({})", "Claude Code hook", settings.display())
+            }
             Ok(Change::Unchanged) => {}
             Ok(Change::Wrote(what)) => {
                 touched += 1;
-                println!("  + {:<17} {} {} (PreToolUse Grep|Glob -> `{command}`)", "Claude Code hook", setup::describe(what, opts.dry_run), settings.display());
+                println!(
+                    "  + {:<17} {} {} (PreToolUse Grep|Glob -> `{command}`)",
+                    "Claude Code hook",
+                    setup::describe(what, opts.dry_run),
+                    settings.display()
+                );
                 if !opts.remove && command.starts_with("npx") {
                     println!("    Tip: `npm i -g @sylphx/repomap` makes the hook start faster (it then runs `repomap hook`).");
                 }

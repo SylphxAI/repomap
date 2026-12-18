@@ -81,7 +81,9 @@ fn has_ext(seg: &str) -> bool {
 
 /// A file or module path in one whitespace-delimited token, when it is one.
 fn path_of(tok: &str) -> Option<String> {
-    let t = tok.trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '\'' | '"' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | '`' | '*'));
+    let t = tok.trim_matches(|c: char| {
+        matches!(c, '.' | ',' | ';' | ':' | '\'' | '"' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | '`' | '*')
+    });
     let t = t.rsplit("://").next().unwrap_or(t);
     // `path.py:12` and `path.py#L12`.
     let t = t.split(['#', '?']).next().unwrap_or(t);
@@ -104,7 +106,9 @@ fn path_of(tok: &str) -> Option<String> {
     // `pkg.sub.module`: every part an identifier, at least two of them.
     if !norm.contains('/') && norm.contains('.') {
         let parts: Vec<&str> = norm.split('.').collect();
-        if parts.len() >= 2 && parts.iter().all(|p| !p.is_empty() && p.chars().next().is_some_and(is_ident_start) && p.chars().all(is_ident_char)) {
+        if parts.len() >= 2
+            && parts.iter().all(|p| !p.is_empty() && p.chars().next().is_some_and(is_ident_start) && p.chars().all(is_ident_char))
+        {
             return Some(parts.join("/").to_ascii_lowercase());
         }
     }
@@ -194,10 +198,7 @@ pub fn path_mention(file: &str, paths: &[String]) -> f32 {
     for m in paths {
         let last = m.rsplit('/').next().unwrap_or(m);
         let v = if has_ext(last) {
-            if f == *m
-                || (m.contains('/') && f.ends_with(&format!("/{m}")))
-                || (m.ends_with(&format!("/{f}")) && f.contains('/'))
-            {
+            if f == *m || (m.contains('/') && f.ends_with(&format!("/{m}"))) || (m.ends_with(&format!("/{f}")) && f.contains('/')) {
                 1.0
             } else if !m.contains('/') && f.ends_with(&format!("/{m}")) {
                 0.5

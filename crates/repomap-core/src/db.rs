@@ -125,9 +125,10 @@ impl DbSchema {
 
     fn find_mut(&mut self, name: &str) -> Option<&mut Table> {
         let (schema, n) = split_name(name);
-        self.tables
-            .iter_mut()
-            .find(|t| t.name.eq_ignore_ascii_case(&n) && (schema.is_none() || t.schema.as_deref().map(|s| s.eq_ignore_ascii_case(schema.as_deref().unwrap())).unwrap_or(false)))
+        self.tables.iter_mut().find(|t| {
+            t.name.eq_ignore_ascii_case(&n)
+                && (schema.is_none() || t.schema.as_deref().map(|s| s.eq_ignore_ascii_case(schema.as_deref().unwrap())).unwrap_or(false))
+        })
     }
 }
 
@@ -200,7 +201,9 @@ pub fn from_repo(index: &Index) -> DbSchema {
             read(p).map(|s| parse_prisma(&mut schema, p, &s)).is_some()
         } else if lower.ends_with(".ts") || lower.ends_with(".js") || lower.ends_with(".mts") {
             match read(p) {
-                Some(s) if s.contains("drizzle-orm") && (s.contains("pgTable(") || s.contains("mysqlTable(") || s.contains("sqliteTable(")) => {
+                Some(s)
+                    if s.contains("drizzle-orm") && (s.contains("pgTable(") || s.contains("mysqlTable(") || s.contains("sqliteTable(")) =>
+                {
                     parse_drizzle(&mut schema, p, &s);
                     true
                 }
@@ -209,12 +212,21 @@ pub fn from_repo(index: &Index) -> DbSchema {
         } else if lower.ends_with(".py") {
             match read(p) {
                 // Alembic revisions describe changes, not models.
-                Some(s) if !lower.contains("/versions/") && !s.contains("from alembic import op") && (s.contains("__tablename__") || (s.contains("sqlalchemy") || s.contains("db.Model")) && (s.contains("Column(") || s.contains("mapped_column("))) => {
+                Some(s)
+                    if !lower.contains("/versions/")
+                        && !s.contains("from alembic import op")
+                        && (s.contains("__tablename__")
+                            || (s.contains("sqlalchemy") || s.contains("db.Model"))
+                                && (s.contains("Column(") || s.contains("mapped_column("))) =>
+                {
                     parse_sqlalchemy(&mut schema, p, &s);
                     true
                 }
                 // Django models: `models.py` and `models/` packages.
-                Some(s) if django::is_django_models_file(&lower) && (s.contains("models.Model") || s.contains("django.db") || s.contains("django.contrib")) => {
+                Some(s)
+                    if django::is_django_models_file(&lower)
+                        && (s.contains("models.Model") || s.contains("django.db") || s.contains("django.contrib")) =>
+                {
                     django_files.push(django::models_file(p, &s));
                     true
                 }
@@ -264,9 +276,27 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
     let esc = |s: &str| regex::escape(s);
     let names: Vec<String> = schema.tables.iter().map(|t| t.name.clone()).collect();
     let alt = names.iter().map(|n| esc(n)).collect::<Vec<_>>().join("|");
-    let Ok(re_sql) = Regex::new(&format!(r#"(?i)\b(?:from|join|into|update|table|exists)\s+["`\[]?(?:\w+["`\]]?\.["`\[]?)?({alt})\b"#)) else { return };
-    let prisma: Vec<(usize, String)> = schema.tables.iter().enumerate().flat_map(|(i, t)| t.aliases.iter().filter(|a| a.chars().next().is_some_and(|c| c.is_ascii_lowercase())).map(move |a| (i, a.clone()))).collect();
-    let re_prisma = if prisma.is_empty() { None } else { Regex::new(&format!(r"\b(?:prisma|db|tx|client)\.({})\s*\.\s*(?:find|create|update|delete|upsert|count|aggregate|groupBy)", prisma.iter().map(|(_, a)| esc(a)).collect::<Vec<_>>().join("|"))).ok() };
+    let Ok(re_sql) = Regex::new(&format!(r#"(?i)\b(?:from|join|into|update|table|exists)\s+["`\[]?(?:\w+["`\]]?\.["`\[]?)?({alt})\b"#))
+    else {
+        return;
+    };
+    let prisma: Vec<(usize, String)> = schema
+        .tables
+        .iter()
+        .enumerate()
+        .flat_map(|(i, t)| {
+            t.aliases.iter().filter(|a| a.chars().next().is_some_and(|c| c.is_ascii_lowercase())).map(move |a| (i, a.clone()))
+        })
+        .collect();
+    let re_prisma = if prisma.is_empty() {
+        None
+    } else {
+        Regex::new(&format!(
+            r"\b(?:prisma|db|tx|client)\.({})\s*\.\s*(?:find|create|update|delete|upsert|count|aggregate|groupBy)",
+            prisma.iter().map(|(_, a)| esc(a)).collect::<Vec<_>>().join("|")
+        ))
+        .ok()
+    };
     let re_diesel = Regex::new(&format!(r"\b({alt})::(?:table|dsl|columns)\b")).ok();
 
     // Candidate files: those whose index mentions a table name or alias.
@@ -290,7 +320,11 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
             }
         }
     }
-    let re_alias = if alias_home.is_empty() { None } else { Regex::new(&format!(r"\b({})\b", alias_home.keys().map(|a| esc(a)).collect::<Vec<_>>().join("|"))).ok() };
+    let re_alias = if alias_home.is_empty() {
+        None
+    } else {
+        Regex::new(&format!(r"\b({})\b", alias_home.keys().map(|a| esc(a)).collect::<Vec<_>>().join("|"))).ok()
+    };
 
     let by_name: HashMap<String, usize> = names.iter().enumerate().map(|(i, n)| (n.to_ascii_lowercase(), i)).collect();
     let mut refs: Vec<Vec<CodeRef>> = vec![Vec::new(); schema.tables.len()];
@@ -309,7 +343,13 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
             // Import / use lines name the model without querying it.
             let ls = line_starts[(line as usize - 1).min(line_starts.len() - 1)];
             let text = src[ls..].lines().next().unwrap_or("").trim_start();
-            if text.starts_with("import ") || text.starts_with("from ") || text.starts_with("use ") || text.starts_with("pub use ") || text.starts_with("export {") || text.starts_with("} from") {
+            if text.starts_with("import ")
+                || text.starts_with("from ")
+                || text.starts_with("use ")
+                || text.starts_with("pub use ")
+                || text.starts_with("export {")
+                || text.starts_with("} from")
+            {
                 return;
             }
             if refs[ti].iter().any(|r: &CodeRef| r.file == f.path && r.line == line) || refs[ti].len() >= 60 {
@@ -352,8 +392,6 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
     }
 }
 
-
 fn line_at(src: &str, byte: usize) -> u32 {
     src[..byte.min(src.len())].bytes().filter(|b| *b == b'\n').count() as u32 + 1
 }
-

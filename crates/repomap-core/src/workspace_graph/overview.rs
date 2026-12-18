@@ -29,18 +29,9 @@ impl WorkspaceGraph {
     /// `focus` path applies to every repo and repos with nothing under it are
     /// left out. A token budget is split evenly across the repos shown.
     pub fn map(&self, opts: &MapOptions, tokens: Option<usize>) -> WorkspaceMap {
-        let build = |m: &Member, limit: usize| RepoMap {
-            repo: m.name.clone(),
-            map: m.index.map(&MapOptions {
-                focus: opts.focus.clone(),
-                limit,
-            }),
-        };
-        let limit = if tokens.is_some() {
-            opts.limit.max(500)
-        } else {
-            opts.limit
-        };
+        let build =
+            |m: &Member, limit: usize| RepoMap { repo: m.name.clone(), map: m.index.map(&MapOptions { focus: opts.focus.clone(), limit }) };
+        let limit = if tokens.is_some() { opts.limit.max(500) } else { opts.limit };
         let mut repos: Vec<RepoMap> = self.members.iter().map(|m| build(m, limit)).collect();
         if opts.focus.is_some() && repos.iter().any(|r| r.map.code_files > 0) {
             repos.retain(|r| r.map.code_files > 0);
@@ -55,28 +46,13 @@ impl WorkspaceGraph {
         for e in &self.edges {
             let p = &self.packages[e.package];
             count
-                .entry((
-                    self.members[e.from_repo].name.clone(),
-                    self.members[p.repo].name.clone(),
-                    format!("{}:{}", p.kind, p.key),
-                ))
+                .entry((self.members[e.from_repo].name.clone(), self.members[p.repo].name.clone(), format!("{}:{}", p.kind, p.key)))
                 .or_default()
                 .insert((e.from_repo, e.from_file));
         }
-        let mut links: Vec<RepoLink> = count
-            .into_iter()
-            .map(|((from, to, package), files)| RepoLink {
-                from,
-                to,
-                package,
-                files: files.len(),
-            })
-            .collect();
-        links.sort_by(|a, b| {
-            b.files
-                .cmp(&a.files)
-                .then_with(|| (&a.from, &a.to, &a.package).cmp(&(&b.from, &b.to, &b.package)))
-        });
+        let mut links: Vec<RepoLink> =
+            count.into_iter().map(|((from, to, package), files)| RepoLink { from, to, package, files: files.len() }).collect();
+        links.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| (&a.from, &a.to, &a.package).cmp(&(&b.from, &b.to, &b.package))));
         WorkspaceMap { repos, links }
     }
 }
@@ -89,11 +65,7 @@ impl WorkspaceMap {
         } else {
             o.push_str("\n## Cross-repo links\n");
             for l in &self.links {
-                let _ = writeln!(
-                    o,
-                    "- {} imports {} from {} ({} files)",
-                    l.from, l.package, l.to, l.files
-                );
+                let _ = writeln!(o, "- {} imports {} from {} ({} files)", l.from, l.package, l.to, l.files);
             }
         }
         for r in &self.repos {
@@ -160,11 +132,7 @@ impl WorkspaceGraph {
                         })
                         .unwrap_or_default();
                     used_by.truncate(opts.limit);
-                    found_in.push(RepoContext {
-                        repo: m.name.clone(),
-                        context,
-                        used_by,
-                    });
+                    found_in.push(RepoContext { repo: m.name.clone(), context, used_by });
                 }
                 Err(e) => first_err = first_err.or(Some(e)),
             }
@@ -172,20 +140,13 @@ impl WorkspaceGraph {
         if found_in.is_empty() {
             return Err(first_err.unwrap_or_else(|| "empty workspace".into()));
         }
-        Ok(WorkspaceContext {
-            target: target.to_string(),
-            found_in,
-        })
+        Ok(WorkspaceContext { target: target.to_string(), found_in })
     }
 }
 
 impl WorkspaceContext {
     pub fn text(&self) -> String {
-        let mut o = format!(
-            "# Workspace context: {} (found in {} repos)\n",
-            self.target,
-            self.found_in.len()
-        );
+        let mut o = format!("# Workspace context: {} (found in {} repos)\n", self.target, self.found_in.len());
         for r in &self.found_in {
             let _ = write!(o, "\n## Repo {}\n\n{}", r.repo, r.context.text());
             if !o.ends_with('\n') {

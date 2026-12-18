@@ -1,8 +1,8 @@
 //! Linking: import resolution, call resolution, file graph, PageRank and
 //! Louvain communities.
 
-mod resolver;
 mod communities;
+mod resolver;
 pub use communities::*;
 
 use crate::index::{Community, EdgeKind, FileEdge, Index, SymEdge};
@@ -49,7 +49,10 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
         let base = entry.sym_start;
         let imported: HashSet<u32> = imports[i].iter().copied().collect();
         let dir = parent_dir(&entry.path);
-        let same_package = matches!(entry.lang, Some(Lang::Go) | Some(Lang::Java) | Some(Lang::CSharp) | Some(Lang::Rust) | Some(Lang::Kotlin) | Some(Lang::Swift));
+        let same_package = matches!(
+            entry.lang,
+            Some(Lang::Go) | Some(Lang::Java) | Some(Lang::CSharp) | Some(Lang::Rust) | Some(Lang::Kotlin) | Some(Lang::Swift)
+        );
         let mut seen: HashSet<(Option<u32>, u32)> = HashSet::new();
         for c in &f.calls {
             let Some(cands) = index.by_name.get(&c.name) else { continue };
@@ -97,9 +100,7 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     let mut agg: HashMap<(u32, u32), FileEdge> = HashMap::new();
     for (i, list) in imports.iter().enumerate() {
         for &t in list {
-            agg.entry((i as u32, t))
-                .or_insert(FileEdge { from: i as u32, to: t, imports: 0, calls: 0 })
-                .imports += 1;
+            agg.entry((i as u32, t)).or_insert(FileEdge { from: i as u32, to: t, imports: 0, calls: 0 }).imports += 1;
         }
     }
     for ((a, b), cnt) in file_calls {
@@ -152,14 +153,13 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
 
 /// Method names too generic to resolve by global uniqueness alone.
 const GENERIC_METHODS: &[&str] = &[
-    "get", "set", "has", "add", "delete", "remove", "push", "pop", "map", "filter", "reduce", "find", "some",
-    "every", "join", "split", "slice", "concat", "includes", "keys", "values", "entries", "then", "catch",
-    "on", "off", "emit", "send", "write", "read", "close", "open", "start", "stop", "run", "call", "apply",
-    "bind", "update", "clear", "next", "len", "iter", "unwrap", "expect", "clone", "into", "from", "new",
-    "default", "append", "extend", "insert", "items", "format", "log", "error", "warn", "info", "debug",
-    "init", "create", "load", "save", "parse", "render", "handle", "process", "execute", "build", "equals",
-    "size", "length", "contains", "copy", "reset", "flush", "wait", "lock", "use", "each", "list", "sort",
-    "test", "exec", "query", "fetch", "post", "put", "patch", "match", "replace", "trim", "lower", "upper",
+    "get", "set", "has", "add", "delete", "remove", "push", "pop", "map", "filter", "reduce", "find", "some", "every", "join", "split",
+    "slice", "concat", "includes", "keys", "values", "entries", "then", "catch", "on", "off", "emit", "send", "write", "read", "close",
+    "open", "start", "stop", "run", "call", "apply", "bind", "update", "clear", "next", "len", "iter", "unwrap", "expect", "clone", "into",
+    "from", "new", "default", "append", "extend", "insert", "items", "format", "log", "error", "warn", "info", "debug", "init", "create",
+    "load", "save", "parse", "render", "handle", "process", "execute", "build", "equals", "size", "length", "contains", "copy", "reset",
+    "flush", "wait", "lock", "use", "each", "list", "sort", "test", "exec", "query", "fetch", "post", "put", "patch", "match", "replace",
+    "trim", "lower", "upper",
 ];
 
 // allow-reason: private call-resolution helper; every argument is a distinct input of the choice.
@@ -212,11 +212,7 @@ fn choose_target(
     if cands.len() == 1 {
         return cands;
     }
-    let same_dir: Vec<u32> = cands
-        .iter()
-        .copied()
-        .filter(|s| parent_dir(&index.files[sym(s).file as usize].path) == dir)
-        .collect();
+    let same_dir: Vec<u32> = cands.iter().copied().filter(|s| parent_dir(&index.files[sym(s).file as usize].path) == dir).collect();
     if same_dir.len() == 1 || (same_package && !same_dir.is_empty() && same_dir.len() <= 3) {
         same_dir
     } else {

@@ -58,7 +58,6 @@ impl Index {
         }
     }
 
-
     pub fn sym_ref(&self, s: u32) -> SymRef {
         let sym = &self.symbols[s as usize];
         SymRef {
@@ -94,31 +93,17 @@ impl Index {
             return Ok((Target::File(f), vec![]));
         }
         let parts: Vec<&str> = q.split(['.', '#', ':']).filter(|s| !s.is_empty()).collect();
-        let (owner, name) = if parts.len() >= 2 {
-            (Some(parts[parts.len() - 2]), parts[parts.len() - 1])
-        } else {
-            (None, q)
-        };
+        let (owner, name) = if parts.len() >= 2 { (Some(parts[parts.len() - 2]), parts[parts.len() - 1]) } else { (None, q) };
         let mut cands: Vec<u32> = self.by_name.get(name).cloned().unwrap_or_default();
         if let Some(o) = owner {
-            let owned: Vec<u32> = cands
-                .iter()
-                .copied()
-                .filter(|s| self.symbols[*s as usize].owner.as_deref() == Some(o))
-                .collect();
+            let owned: Vec<u32> = cands.iter().copied().filter(|s| self.symbols[*s as usize].owner.as_deref() == Some(o)).collect();
             if !owned.is_empty() {
                 cands = owned;
             }
         }
         if cands.is_empty() {
             let lname = name.to_ascii_lowercase();
-            cands = self
-                .symbols
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| s.name.to_ascii_lowercase() == lname)
-                .map(|(i, _)| i as u32)
-                .collect();
+            cands = self.symbols.iter().enumerate().filter(|(_, s)| s.name.to_ascii_lowercase() == lname).map(|(i, _)| i as u32).collect();
         }
         if cands.is_empty() {
             return Err(format!("no file or symbol matches `{q}`. Try `search` first.{}", self.not_analysed_note()));
@@ -175,7 +160,11 @@ fn deferred_tail(files: usize, dirs: &[String]) -> String {
 }
 
 fn plural(n: usize, word: &str) -> String {
-    if n == 1 { format!("1 {word}") } else { format!("{n} {word}s") }
+    if n == 1 {
+        format!("1 {word}")
+    } else {
+        format!("{n} {word}s")
+    }
 }
 
 fn truncate(s: &str, n: usize) -> String {
@@ -189,10 +178,5 @@ fn truncate(s: &str, n: usize) -> String {
 }
 
 fn number(code: &str, start: u32) -> String {
-    code.lines()
-        .enumerate()
-        .map(|(i, l)| format!("{:>5}| {}", start + i as u32, l))
-        .collect::<Vec<_>>()
-        .join("\n")
+    code.lines().enumerate().map(|(i, l)| format!("{:>5}| {}", start + i as u32, l)).collect::<Vec<_>>().join("\n")
 }
-

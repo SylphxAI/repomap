@@ -19,12 +19,7 @@ struct Repomap {
 }
 
 impl Repomap {
-    fn answer(
-        &self,
-        name: &str,
-        args: &Value,
-        call: &Call,
-    ) -> Result<String, String> {
+    fn answer(&self, name: &str, args: &Value, call: &Call) -> Result<String, String> {
         let out = tools::call(&self.ws, name, args, &self.root(args, call)?)?;
         Ok(if args.get("format").and_then(|v| v.as_str()) == Some("json") {
             serde_json::to_string_pretty(&out.json).unwrap_or_default()
@@ -34,16 +29,8 @@ impl Repomap {
     }
 
     fn root(&self, args: &Value, call: &Call) -> Result<PathBuf, String> {
-        let explicit = ["root", "repo_root"]
-            .iter()
-            .find_map(|k| args.get(*k).and_then(|v| v.as_str()))
-            .map(PathBuf::from);
-        roots::pick(&Sources {
-            explicit,
-            env: ROOT_ENV,
-            default: self.default_root.clone(),
-            client: &call.client_roots,
-        })
+        let explicit = ["root", "repo_root"].iter().find_map(|k| args.get(*k).and_then(|v| v.as_str())).map(PathBuf::from);
+        roots::pick(&Sources { explicit, env: ROOT_ENV, default: self.default_root.clone(), client: &call.client_roots })
     }
 }
 
@@ -76,11 +63,7 @@ impl App for Repomap {
 
 pub fn serve(default_root: Option<PathBuf>) -> anyhow::Result<()> {
     let legacy = std::env::var("REPOMAP_LEGACY_TOOLS").is_ok_and(|v| v == "1" || v == "true");
-    run_stdio(Repomap {
-        ws: Workspace::default(),
-        default_root,
-        legacy,
-    })
+    run_stdio(Repomap { ws: Workspace::default(), default_root, legacy })
 }
 
 #[cfg(test)]
@@ -94,17 +77,9 @@ mod tests {
         for n in ["a", "b"] {
             let p = d.path().join(n);
             std::fs::create_dir_all(p.join("src")).unwrap();
-            std::fs::write(
-                p.join("src/f.ts"),
-                "export function hello() {\n  return 1;\n}\n",
-            )
-            .unwrap();
+            std::fs::write(p.join("src/f.ts"), "export function hello() {\n  return 1;\n}\n").unwrap();
         }
-        let app = Repomap {
-            ws: Workspace::default(),
-            default_root: None,
-            legacy: false,
-        };
+        let app = Repomap { ws: Workspace::default(), default_root: None, legacy: false };
         let args = json!({
             "query": "hello",
             "root": d.path().join("a").to_string_lossy(),

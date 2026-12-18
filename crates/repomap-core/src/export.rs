@@ -54,11 +54,8 @@ impl Index {
             }
             edges.push(json!([a, b, e.imports, e.calls]));
         }
-        let communities: Vec<Value> = self
-            .communities
-            .iter()
-            .map(|c| json!({ "id": c.id, "name": c.name, "size": c.files.len(), "kind": c.kind }))
-            .collect();
+        let communities: Vec<Value> =
+            self.communities.iter().map(|c| json!({ "id": c.id, "name": c.name, "size": c.files.len(), "kind": c.kind })).collect();
         json!({
             "version": version,
             "repo": self.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),

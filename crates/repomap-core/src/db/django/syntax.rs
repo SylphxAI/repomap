@@ -94,7 +94,11 @@ fn py_indexes(src: &str, node: tree_sitter::Node) -> Vec<IndexDef> {
         if columns.is_empty() {
             continue;
         }
-        out.push(IndexDef { name: kw.get("name").map(|n| py_value(src, *n)).unwrap_or_default(), columns, unique: ty == "UniqueConstraint" });
+        out.push(IndexDef {
+            name: kw.get("name").map(|n| py_value(src, *n)).unwrap_or_default(),
+            columns,
+            unique: ty == "UniqueConstraint",
+        });
     }
     out
 }
@@ -291,4 +295,3 @@ pub(super) fn django_classes(src: &str) -> Vec<DjangoClass> {
     let mut cur = root.walk();
     root.named_children(&mut cur).filter(|n| n.kind() == "class_definition").filter_map(|n| django_class(src, n)).collect()
 }
-

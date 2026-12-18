@@ -25,7 +25,13 @@ fn lower_first(s: &str) -> String {
 }
 
 fn bracket_list(s: &str) -> Vec<String> {
-    s.trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|x| x.split('(').next().unwrap_or(x).trim().trim_matches('"').to_string()).filter(|x| !x.is_empty()).collect()
+    s.trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .split(',')
+        .map(|x| x.split('(').next().unwrap_or(x).trim().trim_matches('"').to_string())
+        .filter(|x| !x.is_empty())
+        .collect()
 }
 
 pub fn parse_prisma(schema: &mut DbSchema, path: &str, src: &str) {
@@ -49,7 +55,13 @@ pub fn parse_prisma(schema: &mut DbSchema, path: &str, src: &str) {
         blocks.push((c[1].to_string(), c[2].to_string(), table, body.to_string(), line_at(src, c.get(0).unwrap().start())));
     }
     for (kind, model, table, body, line) in blocks {
-        let mut t = Table { name: table, kind: if kind == "view" { "view".into() } else { "table".into() }, source: format!("{path}:{line}"), aliases: vec![model.clone(), lower_first(&model)], ..Default::default() };
+        let mut t = Table {
+            name: table,
+            kind: if kind == "view" { "view".into() } else { "table".into() },
+            source: format!("{path}:{line}"),
+            aliases: vec![model.clone(), lower_first(&model)],
+            ..Default::default()
+        };
         let mut field_col: HashMap<String, String> = HashMap::new();
         for raw in body.lines() {
             let l = raw.trim();
@@ -78,7 +90,11 @@ pub fn parse_prisma(schema: &mut DbSchema, path: &str, src: &str) {
             if let Some(rel) = re_rel.captures(l) {
                 if let (Some(f), Some(r)) = (re_fields.captures(&rel[1]), re_refs.captures(&rel[1])) {
                     let cols: Vec<String> = bracket_list(&f[1]).into_iter().map(|x| field_col.get(&x).cloned().unwrap_or(x)).collect();
-                    t.foreign_keys.push(ForeignKey { columns: cols, ref_table: table_of.get(base).cloned().unwrap_or_else(|| base.to_string()), ref_columns: bracket_list(&r[1]) });
+                    t.foreign_keys.push(ForeignKey {
+                        columns: cols,
+                        ref_table: table_of.get(base).cloned().unwrap_or_else(|| base.to_string()),
+                        ref_columns: bracket_list(&r[1]),
+                    });
                 }
                 continue;
             }
@@ -87,7 +103,12 @@ pub fn parse_prisma(schema: &mut DbSchema, path: &str, src: &str) {
             }
             let colname = re_fmap.captures(l).map(|m| m[1].to_string()).unwrap_or_else(|| field.to_string());
             field_col.insert(field.to_string(), colname.clone());
-            t.columns.push(Column { name: colname.clone(), data_type: base.to_ascii_lowercase(), nullable: ty.ends_with('?'), primary_key: l.contains("@id") });
+            t.columns.push(Column {
+                name: colname.clone(),
+                data_type: base.to_ascii_lowercase(),
+                nullable: ty.ends_with('?'),
+                primary_key: l.contains("@id"),
+            });
             if l.contains("@unique") {
                 t.indexes.push(IndexDef { name: String::new(), columns: vec![colname], unique: true });
             }
@@ -95,7 +116,6 @@ pub fn parse_prisma(schema: &mut DbSchema, path: &str, src: &str) {
         schema.upsert(t);
     }
 }
-
 
 fn balanced(src: &str, open_at: usize) -> Option<(usize, &str)> {
     let b = src.as_bytes();
@@ -131,7 +151,10 @@ fn balanced(src: &str, open_at: usize) -> Option<(usize, &str)> {
 }
 
 pub fn parse_drizzle(schema: &mut DbSchema, path: &str, src: &str) {
-    let re_table = Regex::new(r#"(?:export\s+)?const\s+(\w+)\s*=\s*(?:\w+\.)?(pgTable|mysqlTable|sqliteTable|table)\s*\(\s*["'`]([^"'`]+)["'`]\s*,\s*"#).unwrap();
+    let re_table = Regex::new(
+        r#"(?:export\s+)?const\s+(\w+)\s*=\s*(?:\w+\.)?(pgTable|mysqlTable|sqliteTable|table)\s*\(\s*["'`]([^"'`]+)["'`]\s*,\s*"#,
+    )
+    .unwrap();
     let re_type = Regex::new(r#"^\s*(\w+)\s*\(\s*(?:["'`]([^"'`]+)["'`])?"#).unwrap();
     let re_ref = Regex::new(r"\.references\(\s*\(\)\s*(?::\s*\w+\s*)?=>\s*(\w+)\.(\w+)").unwrap();
     let mut var_table: HashMap<String, String> = HashMap::new();
@@ -149,7 +172,13 @@ pub fn parse_drizzle(schema: &mut DbSchema, path: &str, src: &str) {
             at += 1;
         }
         let Some((_, body)) = balanced(src, at) else { continue };
-        let mut t = Table { name: c[3].to_string(), kind: "table".into(), source: format!("{path}:{}", line_at(src, m.start())), aliases: vec![c[1].to_string()], ..Default::default() };
+        let mut t = Table {
+            name: c[3].to_string(),
+            kind: "table".into(),
+            source: format!("{path}:{}", line_at(src, m.start())),
+            aliases: vec![c[1].to_string()],
+            ..Default::default()
+        };
         for (_, prop) in split_top(body, ',') {
             let prop = prop.trim();
             let Some((key, val)) = prop.split_once(':') else { continue };
@@ -159,7 +188,12 @@ pub fn parse_drizzle(schema: &mut DbSchema, path: &str, src: &str) {
             }
             let Some(tc) = re_type.captures(val) else { continue };
             let colname = tc.get(2).map(|m| m.as_str().to_string()).unwrap_or_else(|| key.to_string());
-            let col = Column { name: colname.clone(), data_type: tc[1].to_ascii_lowercase(), nullable: !val.contains(".notNull()") && !val.contains(".primaryKey()"), primary_key: val.contains(".primaryKey()") };
+            let col = Column {
+                name: colname.clone(),
+                data_type: tc[1].to_ascii_lowercase(),
+                nullable: !val.contains(".notNull()") && !val.contains(".primaryKey()"),
+                primary_key: val.contains(".primaryKey()"),
+            };
             if val.contains(".unique()") {
                 t.indexes.push(IndexDef { name: String::new(), columns: vec![colname.clone()], unique: true });
             }
@@ -172,7 +206,6 @@ pub fn parse_drizzle(schema: &mut DbSchema, path: &str, src: &str) {
         schema.upsert(t);
     }
 }
-
 
 pub fn parse_sqlalchemy(schema: &mut DbSchema, path: &str, src: &str) {
     let re_class = Regex::new(r"(?m)^([ \t]*)class\s+(\w+)\s*(?:\([^)]*\))?\s*:").unwrap();
@@ -199,10 +232,20 @@ pub fn parse_sqlalchemy(schema: &mut DbSchema, path: &str, src: &str) {
         let header = c.get(0).unwrap().as_str();
         let name = match re_tn.captures(&text) {
             Some(tn) => tn[1].to_string(),
-            None if (header.contains("Model") || header.contains("Base")) && (text.contains("Column(") || text.contains("mapped_column(")) => to_snake(&c[2]),
+            None if (header.contains("Model") || header.contains("Base"))
+                && (text.contains("Column(") || text.contains("mapped_column(")) =>
+            {
+                to_snake(&c[2])
+            }
             None => continue,
         };
-        let mut t = Table { name, kind: "table".into(), source: format!("{path}:{start_line}"), aliases: vec![c[2].to_string()], ..Default::default() };
+        let mut t = Table {
+            name,
+            kind: "table".into(),
+            source: format!("{path}:{start_line}"),
+            aliases: vec![c[2].to_string()],
+            ..Default::default()
+        };
         // Join continuation lines of multi-line Column(...) calls.
         let mut stmts: Vec<String> = Vec::new();
         let mut depth = 0i32;
@@ -224,11 +267,20 @@ pub fn parse_sqlalchemy(schema: &mut DbSchema, path: &str, src: &str) {
             let attr = m[1].to_string();
             let args = &m[4];
             let name = re_str.captures(args).map(|x| x[1].to_string()).unwrap_or(attr);
-            let ty = m.get(2).and_then(|a| re_mapped.captures(a.as_str()).map(|x| x[1].to_string())).or_else(|| re_type.captures(args).map(|x| x[1].to_string())).unwrap_or_default();
+            let ty = m
+                .get(2)
+                .and_then(|a| re_mapped.captures(a.as_str()).map(|x| x[1].to_string()))
+                .or_else(|| re_type.captures(args).map(|x| x[1].to_string()))
+                .unwrap_or_default();
             let pk = args.contains("primary_key=True");
-            let nullable = !(args.contains("nullable=False") || pk) && !m.get(2).is_some_and(|a| !a.as_str().contains("Optional") && !a.as_str().contains("None"));
+            let nullable = !(args.contains("nullable=False") || pk)
+                && !m.get(2).is_some_and(|a| !a.as_str().contains("Optional") && !a.as_str().contains("None"));
             if let Some(fk) = re_fk.captures(args).or_else(|| re_fk_attr.captures(args)) {
-                t.foreign_keys.push(ForeignKey { columns: vec![name.clone()], ref_table: fk[1].to_string(), ref_columns: vec![fk[2].to_string()] });
+                t.foreign_keys.push(ForeignKey {
+                    columns: vec![name.clone()],
+                    ref_table: fk[1].to_string(),
+                    ref_columns: vec![fk[2].to_string()],
+                });
             }
             if args.contains("unique=True") {
                 t.indexes.push(IndexDef { name: String::new(), columns: vec![name.clone()], unique: true });
@@ -239,13 +291,17 @@ pub fn parse_sqlalchemy(schema: &mut DbSchema, path: &str, src: &str) {
     }
 }
 
-
 pub fn parse_diesel(schema: &mut DbSchema, path: &str, src: &str) {
-    let re_table = Regex::new(r"(?s)table!\s*\{\s*(?:(?:use\s[^;]*;|//[^\n]*|#\[[^\]]*\])\s*)*(?:(\w+)\.)?(\w+)\s*(?:\(([^)]*)\))?\s*\{([^}]*)\}").unwrap();
+    let re_table =
+        Regex::new(r"(?s)table!\s*\{\s*(?:(?:use\s[^;]*;|//[^\n]*|#\[[^\]]*\])\s*)*(?:(\w+)\.)?(\w+)\s*(?:\(([^)]*)\))?\s*\{([^}]*)\}")
+            .unwrap();
     let re_col = Regex::new(r"(?m)^\s*(?:#\[[^\]]*\]\s*)*(\w+)\s*->\s*([^,\n]+),?").unwrap();
     let re_join = Regex::new(r"joinable!\s*\(\s*(\w+)\s*->\s*(\w+)\s*\(\s*(\w+)\s*\)\s*\)").unwrap();
     for c in re_table.captures_iter(src) {
-        let pks: Vec<String> = c.get(3).map(|p| p.as_str().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_else(|| vec!["id".into()]);
+        let pks: Vec<String> = c
+            .get(3)
+            .map(|p| p.as_str().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_else(|| vec!["id".into()]);
         let mut t = Table {
             schema: c.get(1).map(|s| s.as_str().to_string()).filter(|s| s != "public"),
             name: c[2].to_string(),
@@ -256,7 +312,12 @@ pub fn parse_diesel(schema: &mut DbSchema, path: &str, src: &str) {
         };
         for col in re_col.captures_iter(&c[4]) {
             let ty = col[2].trim().to_string();
-            t.columns.push(Column { name: col[1].to_string(), nullable: ty.starts_with("Nullable<"), data_type: ty.to_ascii_lowercase(), primary_key: pks.contains(&col[1].to_string()) });
+            t.columns.push(Column {
+                name: col[1].to_string(),
+                nullable: ty.starts_with("Nullable<"),
+                data_type: ty.to_ascii_lowercase(),
+                primary_key: pks.contains(&col[1].to_string()),
+            });
         }
         schema.upsert(t);
     }

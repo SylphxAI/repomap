@@ -46,10 +46,22 @@ impl Index {
         let sources = self.symbols_of(ft);
         let targets: HashSet<u32> = self.symbols_of(tt).into_iter().collect();
         if let Some(path) = self.bfs_sym(&sources, &targets, false) {
-            return Ok(TraceResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(), from: from_label, to: Some(to_label), found: true, level: "calls", hops: path, tree: vec![], note: None });
+            return Ok(TraceResult {
+                deferred_files: self.deferred_files(),
+                deferred_dirs: self.deferred_dirs(),
+                from: from_label,
+                to: Some(to_label),
+                found: true,
+                level: "calls",
+                hops: path,
+                tree: vec![],
+                note: None,
+            });
         }
         if let Some(path) = self.bfs_sym(&self.symbols_of(tt), &sources.iter().copied().collect(), false) {
-            return Ok(TraceResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+            return Ok(TraceResult {
+                deferred_files: self.deferred_files(),
+                deferred_dirs: self.deferred_dirs(),
                 from: from_label,
                 to: Some(to_label),
                 found: true,
@@ -61,7 +73,9 @@ impl Index {
         }
         let (a, b) = (self.file_of(ft), self.file_of(tt));
         if let Some(path) = self.bfs_file(a, b) {
-            return Ok(TraceResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+            return Ok(TraceResult {
+                deferred_files: self.deferred_files(),
+                deferred_dirs: self.deferred_dirs(),
                 from: from_label,
                 to: Some(to_label),
                 found: true,
@@ -71,7 +85,9 @@ impl Index {
                 note: Some("No call path; this is the file dependency path.".into()),
             });
         }
-        Ok(TraceResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+        Ok(TraceResult {
+            deferred_files: self.deferred_files(),
+            deferred_dirs: self.deferred_dirs(),
             from: from_label,
             to: Some(to_label),
             found: false,
@@ -192,7 +208,9 @@ impl Index {
                 q.push_back((v, d + 1));
             }
         }
-        TraceResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+        TraceResult {
+            deferred_files: self.deferred_files(),
+            deferred_dirs: self.deferred_dirs(),
             from: label,
             to: None,
             found: !tree.is_empty(),

@@ -19,14 +19,46 @@ const MAX_FILE_BYTES: u64 = 1_000_000;
 
 /// Directories skipped even when they are not git-ignored.
 const DEFAULT_IGNORES: &[&str] = &[
-    "node_modules", "bower_components", "vendor", "third_party", "dist", "build", "out", "target",
-    "coverage", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache", ".next",
-    ".nuxt", ".svelte-kit", ".turbo", ".cache", ".gradle", ".idea", ".vscode", "Pods", "DerivedData",
+    "node_modules",
+    "bower_components",
+    "vendor",
+    "third_party",
+    "dist",
+    "build",
+    "out",
+    "target",
+    "coverage",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    ".gradle",
+    ".idea",
+    ".vscode",
+    "Pods",
+    "DerivedData",
 ];
 
 const IGNORED_FILES: &[&str] = &[
-    "*.min.js", "*.min.css", "*.map", "*.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
-    "bun.lockb", "*.pb.go", "*_pb2.py", "*.generated.*", "*.snap",
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+    "*.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lockb",
+    "*.pb.go",
+    "*_pb2.py",
+    "*.generated.*",
+    "*.snap",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,15 +165,21 @@ pub fn role_of(path: &str, is_test: bool) -> Role {
         // Split "watchOS Example", "runtime-tests", "jvmTest" into words.
         for w in crate::tokenize::tokenize(raw) {
             match w.as_str() {
-                "example" | "examples" | "sample" | "samples" | "demo" | "demos" | "playground" | "playgrounds" | "showcase" | "tutorial" | "tutorials" => return Role::Example,
+                "example" | "examples" | "sample" | "samples" | "demo" | "demos" | "playground" | "playgrounds" | "showcase"
+                | "tutorial" | "tutorials" => return Role::Example,
                 "docs" | "doc" | "documentation" | "website" => return Role::Doc,
                 "bench" | "benches" | "benchmark" | "benchmarks" => return Role::Bench,
-                "test" | "tests" | "__tests__" | "spec" | "specs" | "testdata" | "fixtures" | "__fixtures__" | "__mocks__" | "e2e" | "testing" => return Role::Test,
+                "test" | "tests" | "__tests__" | "spec" | "specs" | "testdata" | "fixtures" | "__fixtures__" | "__mocks__" | "e2e"
+                | "testing" => return Role::Test,
                 _ => {}
             }
         }
     }
-    if is_test { Role::Test } else { Role::Core }
+    if is_test {
+        Role::Test
+    } else {
+        Role::Core
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -433,18 +471,8 @@ fn walk(root: &Path) -> Result<Vec<Candidate>> {
                 if meta.len() > MAX_FILE_BYTES || meta.len() == 0 {
                     return ignore::WalkState::Continue;
                 }
-                let mtime = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_nanos() as u64);
-                out.lock().unwrap().push(Candidate {
-                    path: rel,
-                    abs: abs.to_path_buf(),
-                    size: meta.len(),
-                    mtime,
-                    lang,
-                });
+                let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+                out.lock().unwrap().push(Candidate { path: rel, abs: abs.to_path_buf(), size: meta.len(), mtime, lang });
                 ignore::WalkState::Continue
             })
         });
@@ -487,9 +515,7 @@ fn looks_generated(src: &str) -> bool {
 impl Index {
     pub fn build(root: &Path, opts: &BuildOptions) -> Result<Index> {
         let t0 = Instant::now();
-        let root = root
-            .canonicalize()
-            .with_context(|| format!("cannot open {}", root.display()))?;
+        let root = root.canonicalize().with_context(|| format!("cannot open {}", root.display()))?;
         // Load the embedding model while the walk runs.
         let loading = std::thread::spawn(|| {
             crate::semantic::model();
@@ -515,10 +541,8 @@ impl Index {
 
         let t1 = Instant::now();
         // Move cache hits out of the map so nothing is cloned.
-        let prior: Vec<Option<CacheEntry>> = candidates
-            .iter()
-            .map(|c| cache.remove(&c.path).filter(|hit| hit.mtime == c.mtime && hit.size == c.size))
-            .collect();
+        let prior: Vec<Option<CacheEntry>> =
+            candidates.iter().map(|c| cache.remove(&c.path).filter(|hit| hit.mtime == c.mtime && hit.size == c.size)).collect();
         // Entries for deferred trees stay in the cache (a later targeted query
         // reuses them) and do not count as stale.
         let keep_old: Vec<String> = cache.keys().filter(|p| deferred.iter().any(|d| under(p, &d.dir))).cloned().collect();
@@ -567,11 +591,7 @@ impl Index {
         stats.graph_ms = t2.elapsed().as_millis();
 
         if opts.use_cache && dirty {
-            let entries: HashMap<String, CacheEntry> = kept
-                .into_iter()
-                .map(|(c, e)| (c.path.clone(), e))
-                .chain(kept_old)
-                .collect();
+            let entries: HashMap<String, CacheEntry> = kept.into_iter().map(|(c, e)| (c.path.clone(), e)).chain(kept_old).collect();
             let file = CacheFile { version: CACHE_VERSION, embed: model_id.to_string(), entries };
             if let Ok(bytes) = postcard::to_stdvec(&file) {
                 let _ = std::fs::create_dir_all(cache_path.parent().unwrap());
@@ -845,7 +865,8 @@ mod fixture_tests {
     }
 
     fn repo() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("repomap-fixtures-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+        let root = std::env::temp_dir()
+            .join(format!("repomap-fixtures-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "src/main.ts");
         write(&root, "src/main.test.ts");

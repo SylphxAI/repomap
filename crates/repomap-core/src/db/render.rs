@@ -5,7 +5,11 @@ fn fk_edges(schema: &DbSchema) -> Vec<(usize, usize, usize)> {
     for (i, t) in schema.tables.iter().enumerate() {
         for (k, fk) in t.foreign_keys.iter().enumerate() {
             let (s, n) = split_name(&fk.ref_table);
-            let hit = schema.tables.iter().position(|x| x.name.eq_ignore_ascii_case(&n) && (s.is_none() || x.schema == s)).or_else(|| schema.tables.iter().position(|x| x.aliases.iter().any(|a| a == &n)));
+            let hit = schema
+                .tables
+                .iter()
+                .position(|x| x.name.eq_ignore_ascii_case(&n) && (s.is_none() || x.schema == s))
+                .or_else(|| schema.tables.iter().position(|x| x.aliases.iter().any(|a| a == &n)));
             if let Some(j) = hit {
                 out.push((i, j, k));
             }
@@ -57,7 +61,13 @@ impl DbSchema {
             if !t.indexes.is_empty() {
                 let _ = writeln!(o, "\n## Indexes");
                 for ix in &t.indexes {
-                    let _ = writeln!(o, "- {}{} ({})", if ix.unique { "UNIQUE " } else { "" }, if ix.name.is_empty() { "-" } else { &ix.name }, ix.columns.join(", "));
+                    let _ = writeln!(
+                        o,
+                        "- {}{} ({})",
+                        if ix.unique { "UNIQUE " } else { "" },
+                        if ix.name.is_empty() { "-" } else { &ix.name },
+                        ix.columns.join(", ")
+                    );
                 }
             }
             if let Some(rb) = referenced_by.get(&i) {
@@ -69,7 +79,14 @@ impl DbSchema {
             if !t.used_by.is_empty() {
                 let _ = writeln!(o, "\n## Queried from ({})", t.used_by.len());
                 for r in &t.used_by {
-                    let _ = writeln!(o, "- {}:{}{} [{}]", r.file, r.line, r.symbol.as_ref().map(|s| format!(" {s}")).unwrap_or_default(), r.via);
+                    let _ = writeln!(
+                        o,
+                        "- {}:{}{} [{}]",
+                        r.file,
+                        r.line,
+                        r.symbol.as_ref().map(|s| format!(" {s}")).unwrap_or_default(),
+                        r.via
+                    );
                 }
             }
             return o;
@@ -90,9 +107,23 @@ impl DbSchema {
             format!("live {}, read-only", self.origin)
         };
         let _ = writeln!(o, "# Database map ({origin})");
-        let _ = writeln!(o, "{} tables, {} foreign keys, {} indexes, {} code references.", self.tables.len(), fk_total, self.tables.iter().map(|t| t.indexes.len()).sum::<usize>(), self.tables.iter().map(|t| t.used_by.len()).sum::<usize>());
+        let _ = writeln!(
+            o,
+            "{} tables, {} foreign keys, {} indexes, {} code references.",
+            self.tables.len(),
+            fk_total,
+            self.tables.iter().map(|t| t.indexes.len()).sum::<usize>(),
+            self.tables.iter().map(|t| t.used_by.len()).sum::<usize>()
+        );
         for (i, t) in self.tables.iter().enumerate() {
-            let _ = writeln!(o, "\n## {}{} — {} columns ({})", t.key(), if t.kind == "view" { " (view)" } else { "" }, t.columns.len(), t.source);
+            let _ = writeln!(
+                o,
+                "\n## {}{} — {} columns ({})",
+                t.key(),
+                if t.kind == "view" { " (view)" } else { "" },
+                t.columns.len(),
+                t.source
+            );
             let cols: Vec<String> = t.columns.iter().take(14).map(|c| col_summary(t, c)).collect();
             if !cols.is_empty() {
                 let _ = writeln!(o, "  {}{}", cols.join(" · "), if t.columns.len() > 14 { " · …" } else { "" });
@@ -101,8 +132,18 @@ impl DbSchema {
                 let _ = writeln!(o, "  referenced by: {}", rb.join(", "));
             }
             if !t.used_by.is_empty() {
-                let top: Vec<String> = t.used_by.iter().take(5).map(|r| format!("{}:{}{}", r.file, r.line, r.symbol.as_ref().map(|s| format!(" ({s})")).unwrap_or_default())).collect();
-                let _ = writeln!(o, "  queried from: {}{}", top.join(", "), if t.used_by.len() > 5 { format!(" … ({} total)", t.used_by.len()) } else { String::new() });
+                let top: Vec<String> = t
+                    .used_by
+                    .iter()
+                    .take(5)
+                    .map(|r| format!("{}:{}{}", r.file, r.line, r.symbol.as_ref().map(|s| format!(" ({s})")).unwrap_or_default()))
+                    .collect();
+                let _ = writeln!(
+                    o,
+                    "  queried from: {}{}",
+                    top.join(", "),
+                    if t.used_by.len() > 5 { format!(" … ({} total)", t.used_by.len()) } else { String::new() }
+                );
             }
         }
         o
@@ -158,10 +199,23 @@ impl DbSchema {
                     .iter()
                     .map(|c| {
                         let is_fk = t.foreign_keys.iter().any(|f| f.columns.iter().any(|x| x.eq_ignore_ascii_case(&c.name)));
-                        json!([format!("{}: {}", c.name, c.data_type), if c.primary_key { "pk" } else if is_fk { "fk" } else { "column" }, 0, 0, 0])
+                        json!([
+                            format!("{}: {}", c.name, c.data_type),
+                            if c.primary_key {
+                                "pk"
+                            } else if is_fk {
+                                "fk"
+                            } else {
+                                "column"
+                            },
+                            0,
+                            0,
+                            0
+                        ])
                     })
                     .collect();
-                let (src_file, src_line) = t.source.rsplit_once(':').map(|(f, l)| (f.to_string(), l.parse::<u32>().unwrap_or(0))).unwrap_or((String::new(), 0));
+                let (src_file, src_line) =
+                    t.source.rsplit_once(':').map(|(f, l)| (f.to_string(), l.parse::<u32>().unwrap_or(0))).unwrap_or((String::new(), 0));
                 json!({
                     "p": t.key(),
                     "c": comm[i],

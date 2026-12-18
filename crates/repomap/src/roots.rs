@@ -21,24 +21,11 @@ pub use repomap_core::workspace_graph::WORKSPACE_FILE;
 /// every root, the current root first, or an empty list when there is one.
 pub fn named_roots(args: &Value, root: &Path) -> Vec<PathBuf> {
     let listed = match args.get("workspace") {
-        Some(Value::Array(v)) => v
-            .iter()
-            .filter_map(|x| x.as_str())
-            .map(|s| root.join(s))
-            .collect(),
-        Some(Value::String(s)) if s.contains(',') => s
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(|p| root.join(p))
-            .collect(),
+        Some(Value::Array(v)) => v.iter().filter_map(|x| x.as_str()).map(|s| root.join(s)).collect(),
+        Some(Value::String(s)) if s.contains(',') => s.split(',').map(str::trim).filter(|p| !p.is_empty()).map(|p| root.join(p)).collect(),
         Some(Value::String(s)) if !s.trim().is_empty() => {
             let p = root.join(s.trim());
-            let file = if p.is_dir() {
-                p.join(WORKSPACE_FILE)
-            } else {
-                p.clone()
-            };
+            let file = if p.is_dir() { p.join(WORKSPACE_FILE) } else { p.clone() };
             if file.is_file() {
                 read_roots(&file)
             } else {
@@ -46,9 +33,7 @@ pub fn named_roots(args: &Value, root: &Path) -> Vec<PathBuf> {
             }
         }
         Some(_) => Vec::new(),
-        None => find_workspace_file(root)
-            .map(|f| read_roots(&f))
-            .unwrap_or_default(),
+        None => find_workspace_file(root).map(|f| read_roots(&f)).unwrap_or_default(),
     };
     let key = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let mut roots = vec![root.to_path_buf()];
@@ -60,10 +45,7 @@ pub fn named_roots(args: &Value, root: &Path) -> Vec<PathBuf> {
         // A root must be an existing directory, and never `/`, the home
         // directory or a parent of the current root (indexing those would
         // walk the whole machine).
-        let unsafe_root = !k.is_dir()
-            || k.parent().is_none()
-            || home.as_ref() == Some(&k)
-            || current.starts_with(&k);
+        let unsafe_root = !k.is_dir() || k.parent().is_none() || home.as_ref() == Some(&k) || current.starts_with(&k);
         if !unsafe_root && !seen.contains(&k) {
             seen.push(k);
             roots.push(p);
@@ -97,16 +79,15 @@ pub fn join(
         return answer;
     }
     match multirepo::join_workspace_with(roots, tool, args, prebuilt) {
-        Ok(joined) => Ok(Output {
-            text: joined.text,
-            json: joined.json,
-        }),
+        Ok(joined) => Ok(Output { text: joined.text, json: joined.json }),
         Err(NotJoined) => {
             let mut out = single()?;
             if !out.text.ends_with('\n') {
                 out.text.push('\n');
             }
-            out.text.push_str("\nThe other repos in this workspace were not joined (not yet joined); this answers for the current repo only.\n");
+            out.text.push_str(
+                "\nThe other repos in this workspace were not joined (not yet joined); this answers for the current repo only.\n",
+            );
             Ok(out)
         }
     }
@@ -121,11 +102,7 @@ mod tests {
     fn workspace_file_is_read_by_the_core_parser() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(WORKSPACE_FILE);
-        std::fs::write(
-            &f,
-            "# repos\nroots = [\n  \"../api\", # the api\n  '../web',\n]\n",
-        )
-        .unwrap();
+        std::fs::write(&f, "# repos\nroots = [\n  \"../api\", # the api\n  '../web',\n]\n").unwrap();
         assert_eq!(read_roots(&f).len(), 2);
         std::fs::write(&f, "[other]\nroots = [\"../x\"]\n").unwrap();
         assert!(read_roots(&f).is_empty());
@@ -162,29 +139,17 @@ mod tests {
         for n in ["app", "api", "web"] {
             std::fs::create_dir_all(d.path().join(n)).unwrap();
         }
-        assert_eq!(
-            named_roots(&json!({"workspace": ["../api", "../web"]}), &r).len(),
-            3
-        );
-        assert_eq!(
-            named_roots(&json!({"workspace": "../api, ../web"}), &r).len(),
-            3
-        );
+        assert_eq!(named_roots(&json!({"workspace": ["../api", "../web"]}), &r).len(), 3);
+        assert_eq!(named_roots(&json!({"workspace": "../api, ../web"}), &r).len(), 3);
         assert_eq!(named_roots(&json!({"workspace": "../api"}), &r).len(), 2);
         std::fs::write(r.join(WORKSPACE_FILE), "roots = [\"../api\", \"../web\"]\n").unwrap();
         assert_eq!(named_roots(&json!({}), &r).len(), 3);
         assert_eq!(named_roots(&json!({"workspace": "."}), &r).len(), 3);
-        assert_eq!(
-            named_roots(&json!({"workspace": WORKSPACE_FILE}), &r).len(),
-            3
-        );
+        assert_eq!(named_roots(&json!({"workspace": WORKSPACE_FILE}), &r).len(), 3);
     }
 
     fn single() -> Result<Output, String> {
-        Ok(Output {
-            text: "one repo".into(),
-            json: json!({"root": "a"}),
-        })
+        Ok(Output { text: "one repo".into(), json: json!({"root": "a"}) })
     }
 
     /// Guard for the end of repomap Team: a multi-root request never needs a
@@ -199,10 +164,7 @@ mod tests {
             assert!(!out.text.contains("licence"), "{tool}: {}", out.text);
         }
         let out = join(&roots, "db", &json!({}), single, Default::default, || {
-            Some(Ok(Output {
-                text: "per root".into(),
-                json: json!({"repos": {}}),
-            }))
+            Some(Ok(Output { text: "per root".into(), json: json!({"repos": {}}) }))
         })
         .unwrap();
         assert_eq!(out.text, "per root");

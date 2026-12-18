@@ -54,12 +54,23 @@ fn table_entry<'a>(map: &'a mut BTreeMap<String, Table>, schema: &str, name: &st
         Some(s) => format!("{s}.{name}"),
         None => name.to_string(),
     };
-    map.entry(key).or_insert_with(|| Table { schema: sch, name: name.to_string(), kind: "table".into(), source: origin.to_string(), ..Default::default() })
+    map.entry(key).or_insert_with(|| Table {
+        schema: sch,
+        name: name.to_string(),
+        kind: "table".into(),
+        source: origin.to_string(),
+        ..Default::default()
+    })
 }
 
 fn index_cols(def: &str) -> Vec<String> {
     let Some(open) = def.rfind('(') else { return Vec::new() };
-    def[open + 1..].trim_end_matches(')').split(',').map(|c| c.trim().trim_matches('"').split_whitespace().next().unwrap_or("").to_string()).filter(|c| !c.is_empty()).collect()
+    def[open + 1..]
+        .trim_end_matches(')')
+        .split(',')
+        .map(|c| c.trim().trim_matches('"').split_whitespace().next().unwrap_or("").to_string())
+        .filter(|c| !c.is_empty())
+        .collect()
 }
 
 async fn postgres(url: &str) -> Result<DbSchema> {
@@ -95,7 +106,11 @@ async fn postgres(url: &str) -> Result<DbSchema> {
                     c.primary_key = true;
                 }
             }
-            "f" => t.foreign_keys.push(ForeignKey { columns: cols, ref_table: if fs == "public" { ft } else { format!("{fs}.{ft}") }, ref_columns: fcols }),
+            "f" => t.foreign_keys.push(ForeignKey {
+                columns: cols,
+                ref_table: if fs == "public" { ft } else { format!("{fs}.{ft}") },
+                ref_columns: fcols,
+            }),
             _ => t.indexes.push(IndexDef { name, columns: cols, unique: true }),
         }
     }
@@ -166,29 +181,53 @@ async fn sqlite(url: &str) -> Result<DbSchema> {
     let mut conn = sqlx::SqliteConnection::connect_with(&opts).await?;
     sqlx::raw_sql("PRAGMA query_only = 1").execute(&mut conn).await?;
     let mut tables: BTreeMap<String, Table> = BTreeMap::new();
-    let list: Vec<(String, String)> = sqlx::query("select name, type from sqlite_master where type in ('table','view') and name not like 'sqlite_%' order by name")
-        .fetch_all(&mut conn)
-        .await?
-        .into_iter()
-        .map(|r| (r.get::<String, _>(0), r.get::<String, _>(1)))
-        .collect();
+    let list: Vec<(String, String)> =
+        sqlx::query("select name, type from sqlite_master where type in ('table','view') and name not like 'sqlite_%' order by name")
+            .fetch_all(&mut conn)
+            .await?
+            .into_iter()
+            .map(|r| (r.get::<String, _>(0), r.get::<String, _>(1)))
+            .collect();
     for (name, kind) in list {
         let mut t = Table { name: name.clone(), kind: kind.clone(), source: "sqlite".into(), ..Default::default() };
         for r in sqlx::query("select name, type, \"notnull\", pk from pragma_table_info(?)").bind(&name).fetch_all(&mut conn).await? {
-            t.columns.push(Column { name: r.try_get(0)?, data_type: r.try_get::<String, _>(1)?.to_ascii_lowercase(), nullable: r.try_get::<i64, _>(2)? == 0, primary_key: r.try_get::<i64, _>(3)? > 0 });
+            t.columns.push(Column {
+                name: r.try_get(0)?,
+                data_type: r.try_get::<String, _>(1)?.to_ascii_lowercase(),
+                nullable: r.try_get::<i64, _>(2)? == 0,
+                primary_key: r.try_get::<i64, _>(3)? > 0,
+            });
         }
         let mut fks: BTreeMap<i64, ForeignKey> = BTreeMap::new();
-        for r in sqlx::query("select id, \"table\", \"from\", \"to\" from pragma_foreign_key_list(?) order by id, seq").bind(&name).fetch_all(&mut conn).await? {
-            let e = fks.entry(r.try_get(0)?).or_insert_with(|| ForeignKey { ref_table: r.try_get(1).unwrap_or_default(), ..Default::default() });
+        for r in sqlx::query("select id, \"table\", \"from\", \"to\" from pragma_foreign_key_list(?) order by id, seq")
+            .bind(&name)
+            .fetch_all(&mut conn)
+            .await?
+        {
+            let e = fks
+                .entry(r.try_get(0)?)
+                .or_insert_with(|| ForeignKey { ref_table: r.try_get(1).unwrap_or_default(), ..Default::default() });
             e.columns.push(r.try_get(2)?);
             if let Ok(to) = r.try_get::<String, _>(3) {
                 e.ref_columns.push(to);
             }
         }
         t.foreign_keys = fks.into_values().collect();
-        let idx: Vec<(String, i64)> = sqlx::query("select name, \"unique\" from pragma_index_list(?)").bind(&name).fetch_all(&mut conn).await?.into_iter().map(|r| (r.get::<String, _>(0), r.get::<i64, _>(1))).collect();
+        let idx: Vec<(String, i64)> = sqlx::query("select name, \"unique\" from pragma_index_list(?)")
+            .bind(&name)
+            .fetch_all(&mut conn)
+            .await?
+            .into_iter()
+            .map(|r| (r.get::<String, _>(0), r.get::<i64, _>(1)))
+            .collect();
         for (iname, unique) in idx {
-            let cols: Vec<String> = sqlx::query("select name from pragma_index_info(?)").bind(&iname).fetch_all(&mut conn).await?.into_iter().filter_map(|r| r.try_get::<String, _>(0).ok()).collect();
+            let cols: Vec<String> = sqlx::query("select name from pragma_index_info(?)")
+                .bind(&iname)
+                .fetch_all(&mut conn)
+                .await?
+                .into_iter()
+                .filter_map(|r| r.try_get::<String, _>(0).ok())
+                .collect();
             t.indexes.push(IndexDef { name: iname, columns: cols, unique: unique == 1 });
         }
         tables.insert(name, t);

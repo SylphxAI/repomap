@@ -74,7 +74,8 @@ impl Workspace {
         let mut index = Arc::new(Index::build(&root, &opts)?);
         // A first call may already target a fixture tree: include and rebuild
         // (the per-file cache makes the second build cheap).
-        let extra: Vec<String> = targets.iter().filter_map(|t| deferred_target(&index, t, &include)).filter(|p| !include.contains(p)).collect();
+        let extra: Vec<String> =
+            targets.iter().filter_map(|t| deferred_target(&index, t, &include)).filter(|p| !include.contains(p)).collect();
         if !extra.is_empty() {
             include.extend(extra);
             let opts = BuildOptions { include: include.clone(), ..Default::default() };
@@ -102,9 +103,5 @@ fn deferred_target(index: &Index, target: &str, include: &[String]) -> Option<St
         return None;
     }
     let under = |a: &str, b: &str| a.len() > b.len() && a.starts_with(b) && a.as_bytes()[b.len()] == b'/';
-    index
-        .deferred
-        .iter()
-        .any(|d| d.dir == t || under(t, &d.dir) || under(&d.dir, t))
-        .then(|| t.to_string())
+    index.deferred.iter().any(|d| d.dir == t || under(t, &d.dir) || under(&d.dir, t)).then(|| t.to_string())
 }

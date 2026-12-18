@@ -41,24 +41,12 @@ impl WorkspaceGraph {
                             .collect()
                     })
                     .unwrap_or_default();
-                hits.push(WorkspaceHit {
-                    repo: m.name.clone(),
-                    hit,
-                    used_by,
-                });
+                hits.push(WorkspaceHit { repo: m.name.clone(), hit, used_by });
             }
         }
-        hits.sort_by(|a, b| {
-            b.hit
-                .score
-                .partial_cmp(&a.hit.score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        hits.sort_by(|a, b| b.hit.score.partial_cmp(&a.hit.score).unwrap_or(std::cmp::Ordering::Equal));
         hits.truncate(opts.limit);
-        WorkspaceSearch {
-            query: query.to_string(),
-            hits,
-        }
+        WorkspaceSearch { query: query.to_string(), hits }
     }
 }
 
@@ -66,11 +54,7 @@ impl WorkspaceSearch {
     pub fn text(&self) -> String {
         let mut o = format!("# Workspace search: {}\n", self.query);
         for h in &self.hits {
-            let _ = write!(
-                o,
-                "\n{}:{}:{}-{} (score {:.2})",
-                h.repo, h.hit.file, h.hit.start, h.hit.end, h.hit.score
-            );
+            let _ = write!(o, "\n{}:{}:{}-{} (score {:.2})", h.repo, h.hit.file, h.hit.start, h.hit.end, h.hit.score);
             if !h.used_by.is_empty() {
                 let _ = write!(o, "  [used by {}]", h.used_by.join(", "));
             }

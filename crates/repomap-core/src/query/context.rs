@@ -58,18 +58,11 @@ impl Index {
             .iter()
             .map(|&e| {
                 let e = &self.sym_edges[e as usize];
-                Site {
-                    symbol: self.sym_ref(e.to),
-                    at: e.line,
-                    via: if e.kind == EdgeKind::Extends { "extends" } else { "call" },
-                }
+                Site { symbol: self.sym_ref(e.to), at: e.line, via: if e.kind == EdgeKind::Extends { "extends" } else { "call" } }
             })
             .collect();
-        let members: Vec<SymRef> = self
-            .file_symbols(sym.file)
-            .filter(|i| self.symbols[*i].parent == Some(s))
-            .map(|i| self.sym_ref(i as u32))
-            .collect();
+        let members: Vec<SymRef> =
+            self.file_symbols(sym.file).filter(|i| self.symbols[*i].parent == Some(s)).map(|i| self.sym_ref(i as u32)).collect();
         let code = if opts.code_lines > 0 {
             let end = sym.end.min(sym.start + opts.code_lines as u32 - 1);
             self.read_lines(sym.file, sym.start, end).map(|c| {
@@ -87,7 +80,9 @@ impl Index {
         callers.truncate(opts.limit);
         let mut callees = callees;
         callees.truncate(opts.limit);
-        ContextResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+        ContextResult {
+            deferred_files: self.deferred_files(),
+            deferred_dirs: self.deferred_dirs(),
             target: self.target_label(Target::Symbol(s)),
             module: self.community_name(sym.file).to_string(),
             symbol: Some(self.sym_ref(s)),
@@ -108,10 +103,8 @@ impl Index {
 
     fn file_context(&self, f: u32, alternatives: Vec<String>, opts: &ContextOptions) -> ContextResult {
         let file = &self.files[f as usize];
-        let imports: Vec<String> = self.file_out[f as usize]
-            .iter()
-            .map(|&e| self.files[self.file_edges[e as usize].to as usize].path.clone())
-            .collect();
+        let imports: Vec<String> =
+            self.file_out[f as usize].iter().map(|&e| self.files[self.file_edges[e as usize].to as usize].path.clone()).collect();
         let mut imported_by: Vec<(String, f32)> = self.file_in[f as usize]
             .iter()
             .map(|&e| {
@@ -139,7 +132,9 @@ impl Index {
         callers.dedup_by(|a, b| a.symbol.name == b.symbol.name && a.symbol.file == b.symbol.file);
         callers.truncate(opts.limit);
         let syms: Vec<u32> = self.file_symbols(f).map(|s| s as u32).collect();
-        ContextResult { deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(),
+        ContextResult {
+            deferred_files: self.deferred_files(),
+            deferred_dirs: self.deferred_dirs(),
             target: file.path.clone(),
             module: self.community_name(f).to_string(),
             symbol: None,

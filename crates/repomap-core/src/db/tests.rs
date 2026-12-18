@@ -1,9 +1,13 @@
-    use super::*;
 
-    #[test]
-    fn sql_migrations() {
-        let mut s = DbSchema::default();
-        parse_sql(&mut s, "m/001.sql", r#"
+use super::*;
+
+#[test]
+fn sql_migrations() {
+    let mut s = DbSchema::default();
+    parse_sql(
+        &mut s,
+        "m/001.sql",
+        r#"
 -- users
 CREATE TABLE IF NOT EXISTS "public"."users" (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -21,25 +25,29 @@ CREATE TABLE posts (
 );
 CREATE UNIQUE INDEX posts_author_idx ON posts USING btree (author_id, id);
 CREATE FUNCTION f() RETURNS trigger AS $$ BEGIN; select 1; END; $$ LANGUAGE plpgsql;
-"#);
-        parse_sql(&mut s, "m/002.sql", "ALTER TABLE posts ADD COLUMN title text NOT NULL, DROP COLUMN body; ALTER TABLE users RENAME COLUMN email TO email_address; DROP TABLE IF EXISTS orgs CASCADE;");
-        let users = s.table("users").unwrap();
-        assert!(users.columns.iter().any(|c| c.name == "id" && c.primary_key));
-        assert!(users.columns.iter().any(|c| c.name == "email_address" && !c.nullable && c.data_type == "varchar(255)"), "{:?}", users.columns);
-        assert_eq!(users.foreign_keys[0].ref_table, "orgs");
-        let posts = s.table("posts").unwrap();
-        assert!(posts.columns.iter().any(|c| c.name == "id" && c.primary_key));
-        assert!(posts.columns.iter().any(|c| c.name == "title"));
-        assert!(!posts.columns.iter().any(|c| c.name == "body"));
-        assert_eq!(posts.foreign_keys[0].columns, vec!["author_id"]);
-        assert!(posts.indexes.iter().any(|i| i.unique && i.columns == vec!["author_id", "id"]));
-        assert!(s.table("orgs").is_none());
-    }
+"#,
+    );
+    parse_sql(&mut s, "m/002.sql", "ALTER TABLE posts ADD COLUMN title text NOT NULL, DROP COLUMN body; ALTER TABLE users RENAME COLUMN email TO email_address; DROP TABLE IF EXISTS orgs CASCADE;");
+    let users = s.table("users").unwrap();
+    assert!(users.columns.iter().any(|c| c.name == "id" && c.primary_key));
+    assert!(users.columns.iter().any(|c| c.name == "email_address" && !c.nullable && c.data_type == "varchar(255)"), "{:?}", users.columns);
+    assert_eq!(users.foreign_keys[0].ref_table, "orgs");
+    let posts = s.table("posts").unwrap();
+    assert!(posts.columns.iter().any(|c| c.name == "id" && c.primary_key));
+    assert!(posts.columns.iter().any(|c| c.name == "title"));
+    assert!(!posts.columns.iter().any(|c| c.name == "body"));
+    assert_eq!(posts.foreign_keys[0].columns, vec!["author_id"]);
+    assert!(posts.indexes.iter().any(|i| i.unique && i.columns == vec!["author_id", "id"]));
+    assert!(s.table("orgs").is_none());
+}
 
-    #[test]
-    fn prisma() {
-        let mut s = DbSchema::default();
-        parse_prisma(&mut s, "prisma/schema.prisma", r#"
+#[test]
+fn prisma() {
+    let mut s = DbSchema::default();
+    parse_prisma(
+        &mut s,
+        "prisma/schema.prisma",
+        r#"
 model User {
   id        String   @id @default(cuid())
   email     String   @unique
@@ -55,20 +63,24 @@ model Post {
   authorId String @map("author_id")
   @@index([authorId])
 }
-"#);
-        let u = s.table("users").unwrap();
-        assert!(u.columns.iter().any(|c| c.name == "created_at"));
-        assert!(!u.columns.iter().any(|c| c.name == "posts"));
-        assert!(u.aliases.contains(&"user".to_string()));
-        let p = s.table("Post").unwrap();
-        assert_eq!(p.foreign_keys[0].ref_table, "users");
-        assert_eq!(p.foreign_keys[0].columns, vec!["authorId"]);
-    }
+"#,
+    );
+    let u = s.table("users").unwrap();
+    assert!(u.columns.iter().any(|c| c.name == "created_at"));
+    assert!(!u.columns.iter().any(|c| c.name == "posts"));
+    assert!(u.aliases.contains(&"user".to_string()));
+    let p = s.table("Post").unwrap();
+    assert_eq!(p.foreign_keys[0].ref_table, "users");
+    assert_eq!(p.foreign_keys[0].columns, vec!["authorId"]);
+}
 
-    #[test]
-    fn drizzle_sqlalchemy_diesel() {
-        let mut s = DbSchema::default();
-        parse_drizzle(&mut s, "src/db/schema.ts", r#"
+#[test]
+fn drizzle_sqlalchemy_diesel() {
+    let mut s = DbSchema::default();
+    parse_drizzle(
+        &mut s,
+        "src/db/schema.ts",
+        r#"
 import { pgTable, serial, text, integer } from "drizzle-orm/pg-core";
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -78,11 +90,15 @@ export const posts = pgTable("posts", {
   id: serial("id").primaryKey(),
   authorId: integer("author_id").references(() => users.id),
 });
-"#);
-        let p = s.table("posts").unwrap();
-        assert_eq!(p.foreign_keys[0].ref_table, "users");
-        assert_eq!(p.foreign_keys[0].columns, vec!["author_id"]);
-        parse_sqlalchemy(&mut s, "app/models.py", r#"
+"#,
+    );
+    let p = s.table("posts").unwrap();
+    assert_eq!(p.foreign_keys[0].ref_table, "users");
+    assert_eq!(p.foreign_keys[0].columns, vec!["author_id"]);
+    parse_sqlalchemy(
+        &mut s,
+        "app/models.py",
+        r#"
 class Order(Base):
     __tablename__ = "orders"
     id = Column(Integer, primary_key=True)
@@ -90,20 +106,24 @@ class Order(Base):
         Integer, ForeignKey("users.id"), nullable=False
     )
     total: Mapped[int] = mapped_column()
-"#);
-        let o = s.table("orders").unwrap();
-        assert_eq!(o.foreign_keys[0].ref_table, "users");
-        assert!(o.columns.iter().any(|c| c.name == "total" && c.data_type == "int"));
-        parse_diesel(&mut s, "src/schema.rs", "diesel::table! {\n    /// Representation of the `comments` table.\n    ///\n    /// (Automatically generated by Diesel.)\n    comments (id) {\n        id -> Int4,\n        post_id -> Int4,\n        body -> Nullable<Text>,\n    }\n}\ndiesel::joinable!(comments -> posts (post_id));\n");
-        let c = s.table("comments").unwrap();
-        assert_eq!(c.foreign_keys[0].ref_table, "posts");
-        assert!(c.columns.iter().any(|x| x.name == "body" && x.nullable));
-    }
+"#,
+    );
+    let o = s.table("orders").unwrap();
+    assert_eq!(o.foreign_keys[0].ref_table, "users");
+    assert!(o.columns.iter().any(|c| c.name == "total" && c.data_type == "int"));
+    parse_diesel(&mut s, "src/schema.rs", "diesel::table! {\n    /// Representation of the `comments` table.\n    ///\n    /// (Automatically generated by Diesel.)\n    comments (id) {\n        id -> Int4,\n        post_id -> Int4,\n        body -> Nullable<Text>,\n    }\n}\ndiesel::joinable!(comments -> posts (post_id));\n");
+    let c = s.table("comments").unwrap();
+    assert_eq!(c.foreign_keys[0].ref_table, "posts");
+    assert!(c.columns.iter().any(|x| x.name == "body" && x.nullable));
+}
 
-    #[test]
-    fn django() {
-        let mut s = DbSchema::default();
-        parse_django(&mut s, "blog/models.py", r#"
+#[test]
+fn django() {
+    let mut s = DbSchema::default();
+    parse_django(
+        &mut s,
+        "blog/models.py",
+        r#"
 from django.db import models
 
 
@@ -144,39 +164,43 @@ class Tag(models.Model):
 class FeaturedPost(Post):
     class Meta:
         proxy = True
-"#);
-        // Meta.db_table, the implicit id, and a column from the abstract base.
-        let a = s.table("writers").unwrap();
-        assert!(a.columns.iter().any(|c| c.name == "created_at" && !c.nullable), "{:?}", a.columns);
-        assert!(a.columns.iter().any(|c| c.name == "id" && c.primary_key), "{:?}", a.columns);
-        assert!(a.columns.iter().any(|c| c.name == "biography" && c.nullable));
-        assert!(a.columns.iter().any(|c| c.name == "email"));
-        assert!(a.indexes.iter().any(|i| i.unique && i.columns == vec!["email"]));
-        assert!(a.indexes.iter().any(|i| !i.unique && i.columns == vec!["name", "rating"]));
-        assert!(a.aliases.contains(&"Author".to_string()));
-        // Foreign keys: a class reference, a self reference, and M2M.
-        let p = s.table("blog_post").unwrap();
-        assert!(p.columns.iter().any(|c| c.name == "author_id" && !c.nullable));
-        assert_eq!(p.foreign_keys[0].ref_table, "writers");
-        assert_eq!(p.foreign_keys[0].columns, vec!["author_id"]);
-        assert_eq!(p.foreign_keys[0].ref_columns, vec!["id"]);
-        assert!(p.foreign_keys.iter().any(|f| f.ref_table == "blog_post" && f.columns == vec!["parent_id"]));
-        assert!(p.indexes.iter().any(|i| i.unique && i.columns == vec!["title", "slug"]));
-        // M2M: the implicit join table, its keys and its unique pair.
-        let j = s.table("blog_post_tags").unwrap();
-        assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
-        assert_eq!(j.foreign_keys[0].ref_table, "blog_post");
-        assert_eq!(j.foreign_keys[1].ref_table, "blog_tag");
-        assert!(j.indexes.iter().any(|i| i.unique && i.columns == vec!["post_id", "tag_id"]));
-        // A proxy model is not a table.
-        assert!(s.table("blog_featuredpost").is_none());
-        assert!(s.table("Tag").is_some());
-    }
+"#,
+    );
+    // Meta.db_table, the implicit id, and a column from the abstract base.
+    let a = s.table("writers").unwrap();
+    assert!(a.columns.iter().any(|c| c.name == "created_at" && !c.nullable), "{:?}", a.columns);
+    assert!(a.columns.iter().any(|c| c.name == "id" && c.primary_key), "{:?}", a.columns);
+    assert!(a.columns.iter().any(|c| c.name == "biography" && c.nullable));
+    assert!(a.columns.iter().any(|c| c.name == "email"));
+    assert!(a.indexes.iter().any(|i| i.unique && i.columns == vec!["email"]));
+    assert!(a.indexes.iter().any(|i| !i.unique && i.columns == vec!["name", "rating"]));
+    assert!(a.aliases.contains(&"Author".to_string()));
+    // Foreign keys: a class reference, a self reference, and M2M.
+    let p = s.table("blog_post").unwrap();
+    assert!(p.columns.iter().any(|c| c.name == "author_id" && !c.nullable));
+    assert_eq!(p.foreign_keys[0].ref_table, "writers");
+    assert_eq!(p.foreign_keys[0].columns, vec!["author_id"]);
+    assert_eq!(p.foreign_keys[0].ref_columns, vec!["id"]);
+    assert!(p.foreign_keys.iter().any(|f| f.ref_table == "blog_post" && f.columns == vec!["parent_id"]));
+    assert!(p.indexes.iter().any(|i| i.unique && i.columns == vec!["title", "slug"]));
+    // M2M: the implicit join table, its keys and its unique pair.
+    let j = s.table("blog_post_tags").unwrap();
+    assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
+    assert_eq!(j.foreign_keys[0].ref_table, "blog_post");
+    assert_eq!(j.foreign_keys[1].ref_table, "blog_tag");
+    assert!(j.indexes.iter().any(|i| i.unique && i.columns == vec!["post_id", "tag_id"]));
+    // A proxy model is not a table.
+    assert!(s.table("blog_featuredpost").is_none());
+    assert!(s.table("Tag").is_some());
+}
 
-    #[test]
-    fn django_meta_inheritance_and_mti() {
-        let mut s = DbSchema::default();
-        parse_django(&mut s, "blog/models.py", r#"
+#[test]
+fn django_meta_inheritance_and_mti() {
+    let mut s = DbSchema::default();
+    parse_django(
+        &mut s,
+        "blog/models.py",
+        r#"
 from django.contrib.auth.models import AbstractUser
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
@@ -273,59 +297,62 @@ class Memo(Searchable):
         db_table = "memos"
         indexes = []
         indexes.extend(Searchable.Meta.indexes)
-"#);
-        // No Meta of its own: the abstract base's Meta applies.
-        let e = s.table("blog_editor").unwrap();
-        assert!(e.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", e.indexes);
-        assert!(s.table("blog_timestamped").is_none() && s.table("blog_tagged").is_none());
-        // Its own Meta replaces the abstract base's, and backend index classes
-        // (`GinIndex`) count.
-        let p = s.table("articles").unwrap();
-        assert!(p.indexes.iter().any(|i| i.columns == vec!["body"]), "{:?}", p.indexes);
-        assert!(!p.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", p.indexes);
-        // `to_field` points at the target field's column.
-        assert_eq!(p.foreign_keys[0].ref_table, "blog_author");
-        assert_eq!(p.foreign_keys[0].ref_columns, vec!["author_name"]);
-        // `class Meta(Base.Meta)` extends the base's Meta.
-        let st = s.table("stories").unwrap();
-        assert!(st.indexes.iter().any(|i| !i.unique && i.columns == vec!["tag", "slug"]), "{:?}", st.indexes);
-        // `indexes = [*Base.Meta.indexes, …]` splices the base's list in, with
-        // `%(class)s` filled in per model.
-        let a = s.table("articles_search").unwrap();
-        assert!(a.indexes.iter().any(|i| i.name == "article_search_idx" && i.columns == vec!["search_document"]), "{:?}", a.indexes);
-        assert!(a.indexes.iter().any(|i| i.name == "article_title_gin"), "{:?}", a.indexes);
-        // `indexes.extend(Base.Meta.indexes)` does the same after the fact.
-        let n = s.table("memos").unwrap();
-        assert!(n.indexes.iter().any(|i| i.name == "memo_search_idx"), "{:?}", n.indexes);
-        // `constraints` does not shadow the inherited `indexes`.
-        let no = s.table("notices").unwrap();
-        assert!(no.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", no.indexes);
-        assert!(no.indexes.iter().any(|i| i.unique && i.columns == vec!["pinned"]), "{:?}", no.indexes);
-        // Multi-table inheritance: the child links to the parent and holds only
-        // its own columns (the parent's table keeps the inherited ones).
-        let b = s.table("blogposts").unwrap();
-        assert_eq!(b.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["post_ptr_id", "subtitle"]);
-        assert!(b.columns[0].primary_key);
-        assert_eq!(b.foreign_keys[0].ref_table, "articles");
-        assert_eq!(b.foreign_keys[0].ref_columns, vec!["id"]);
-        // A base from a library (`AbstractUser`) still makes a model.
-        assert!(s.table("users").unwrap().columns.iter().any(|c| c.name == "uuid" && c.primary_key));
-        // The parent's M2M join table is named after its `db_table`.
-        let j = s.table("articles_tags").unwrap();
-        assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
-    }
+"#,
+    );
+    // No Meta of its own: the abstract base's Meta applies.
+    let e = s.table("blog_editor").unwrap();
+    assert!(e.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", e.indexes);
+    assert!(s.table("blog_timestamped").is_none() && s.table("blog_tagged").is_none());
+    // Its own Meta replaces the abstract base's, and backend index classes
+    // (`GinIndex`) count.
+    let p = s.table("articles").unwrap();
+    assert!(p.indexes.iter().any(|i| i.columns == vec!["body"]), "{:?}", p.indexes);
+    assert!(!p.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", p.indexes);
+    // `to_field` points at the target field's column.
+    assert_eq!(p.foreign_keys[0].ref_table, "blog_author");
+    assert_eq!(p.foreign_keys[0].ref_columns, vec!["author_name"]);
+    // `class Meta(Base.Meta)` extends the base's Meta.
+    let st = s.table("stories").unwrap();
+    assert!(st.indexes.iter().any(|i| !i.unique && i.columns == vec!["tag", "slug"]), "{:?}", st.indexes);
+    // `indexes = [*Base.Meta.indexes, …]` splices the base's list in, with
+    // `%(class)s` filled in per model.
+    let a = s.table("articles_search").unwrap();
+    assert!(a.indexes.iter().any(|i| i.name == "article_search_idx" && i.columns == vec!["search_document"]), "{:?}", a.indexes);
+    assert!(a.indexes.iter().any(|i| i.name == "article_title_gin"), "{:?}", a.indexes);
+    // `indexes.extend(Base.Meta.indexes)` does the same after the fact.
+    let n = s.table("memos").unwrap();
+    assert!(n.indexes.iter().any(|i| i.name == "memo_search_idx"), "{:?}", n.indexes);
+    // `constraints` does not shadow the inherited `indexes`.
+    let no = s.table("notices").unwrap();
+    assert!(no.indexes.iter().any(|i| i.columns == vec!["created_at"]), "{:?}", no.indexes);
+    assert!(no.indexes.iter().any(|i| i.unique && i.columns == vec!["pinned"]), "{:?}", no.indexes);
+    // Multi-table inheritance: the child links to the parent and holds only
+    // its own columns (the parent's table keeps the inherited ones).
+    let b = s.table("blogposts").unwrap();
+    assert_eq!(b.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["post_ptr_id", "subtitle"]);
+    assert!(b.columns[0].primary_key);
+    assert_eq!(b.foreign_keys[0].ref_table, "articles");
+    assert_eq!(b.foreign_keys[0].ref_columns, vec!["id"]);
+    // A base from a library (`AbstractUser`) still makes a model.
+    assert!(s.table("users").unwrap().columns.iter().any(|c| c.name == "uuid" && c.primary_key));
+    // The parent's M2M join table is named after its `db_table`.
+    let j = s.table("articles_tags").unwrap();
+    assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
+}
 
-    #[test]
-    fn django_project() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let write = |path: &str, body: &str| {
-            let p = root.join(path);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, body).unwrap();
-        };
-        write("project/settings.py", "INSTALLED_APPS = [\"blog\", \"accounts\"]\nAUTH_USER_MODEL = \"accounts.User\"\n");
-        write("accounts/models.py", r#"
+#[test]
+fn django_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |path: &str, body: &str| {
+        let p = root.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, body).unwrap();
+    };
+    write("project/settings.py", "INSTALLED_APPS = [\"blog\", \"accounts\"]\nAUTH_USER_MODEL = \"accounts.User\"\n");
+    write(
+        "accounts/models.py",
+        r#"
 from django.db import models
 
 
@@ -335,8 +362,11 @@ class User(models.Model):
 
     class Meta:
         db_table = "users"
-"#);
-        write("blog/models.py", r#"
+"#,
+    );
+    write(
+        "blog/models.py",
+        r#"
 from django.conf import settings
 from django.db import models
 
@@ -366,8 +396,11 @@ class Rating(TimestampedModel):
 class Review(TimestampedModel):
     post = models.ForeignKey("Post", on_delete=models.CASCADE)
     raters = models.ManyToManyField("accounts.User", through=Rating)
-"#);
-        write("shared/models.py", r#"
+"#,
+    );
+    write(
+        "shared/models.py",
+        r#"
 from django.db import models
 
 
@@ -376,41 +409,45 @@ class TimestampedModel(models.Model):
 
     class Meta:
         abstract = True
-"#);
-        // Another app queries the model, so the table links back to the code.
-        write("blog/views.py", r#"
+"#,
+    );
+    // Another app queries the model, so the table links back to the code.
+    write(
+        "blog/views.py",
+        r#"
 from .models import Post
 
 
 def index(request):
     return Post.objects.filter(author=request.user)
-"#);
-        let index = Index::build(root, &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let mut s = from_repo(&index);
-        link_code(&index, &mut s);
-        // App label from the directory; Meta.db_table wins over it.
-        assert!(s.table("articles").is_some(), "{:?}", s.tables.iter().map(|t| t.key()).collect::<Vec<_>>());
-        assert!(s.table("blog_tag").is_some());
-        assert!(s.table("blog_rating").is_some());
-        // The abstract base in another app contributes its column.
-        let p = s.table("articles").unwrap();
-        assert!(p.columns.iter().any(|c| c.name == "created_at"), "{:?}", p.columns);
-        // `settings.AUTH_USER_MODEL` resolves through the settings file.
-        assert_eq!(p.foreign_keys[0].ref_table, "users");
-        assert_eq!(p.foreign_keys[0].ref_columns, vec!["uuid"], "the target's primary key");
-        // M2M to another app: join tables per target, columns named after the models.
-        let j = s.table("articles_tags").unwrap();
-        assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
-        assert_eq!(j.foreign_keys[1].ref_table, "blog_tag");
-        let r = s.table("articles_reviewers").unwrap();
-        assert_eq!(r.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "user_id"]);
-        assert_eq!(r.foreign_keys[1].ref_table, "users");
-        // `through=` names a model, so no join table is invented for it.
-        assert!(s.table("articles_raters").is_none());
-        assert!(s.table("blog_rating").unwrap().foreign_keys.iter().any(|f| f.ref_table == "articles"));
-        // Classification stays with Django (`updated_at` is a column, `save` is not).
-        assert!(!p.columns.iter().any(|c| c.name == "save"));
-        // Code links: `Post.objects.filter(...)` in a file that imports the models.
-        assert!(p.used_by.iter().any(|u| u.file == "blog/views.py"), "{:?}", p.used_by);
-        assert!(s.sources.iter().any(|s| s == "blog/models.py"));
-    }
+"#,
+    );
+    let index = Index::build(root, &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+    let mut s = from_repo(&index);
+    link_code(&index, &mut s);
+    // App label from the directory; Meta.db_table wins over it.
+    assert!(s.table("articles").is_some(), "{:?}", s.tables.iter().map(|t| t.key()).collect::<Vec<_>>());
+    assert!(s.table("blog_tag").is_some());
+    assert!(s.table("blog_rating").is_some());
+    // The abstract base in another app contributes its column.
+    let p = s.table("articles").unwrap();
+    assert!(p.columns.iter().any(|c| c.name == "created_at"), "{:?}", p.columns);
+    // `settings.AUTH_USER_MODEL` resolves through the settings file.
+    assert_eq!(p.foreign_keys[0].ref_table, "users");
+    assert_eq!(p.foreign_keys[0].ref_columns, vec!["uuid"], "the target's primary key");
+    // M2M to another app: join tables per target, columns named after the models.
+    let j = s.table("articles_tags").unwrap();
+    assert_eq!(j.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "tag_id"]);
+    assert_eq!(j.foreign_keys[1].ref_table, "blog_tag");
+    let r = s.table("articles_reviewers").unwrap();
+    assert_eq!(r.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["id", "post_id", "user_id"]);
+    assert_eq!(r.foreign_keys[1].ref_table, "users");
+    // `through=` names a model, so no join table is invented for it.
+    assert!(s.table("articles_raters").is_none());
+    assert!(s.table("blog_rating").unwrap().foreign_keys.iter().any(|f| f.ref_table == "articles"));
+    // Classification stays with Django (`updated_at` is a column, `save` is not).
+    assert!(!p.columns.iter().any(|c| c.name == "save"));
+    // Code links: `Post.objects.filter(...)` in a file that imports the models.
+    assert!(p.used_by.iter().any(|u| u.file == "blog/views.py"), "{:?}", p.used_by);
+    assert!(s.sources.iter().any(|s| s == "blog/models.py"));
+}

@@ -148,8 +148,7 @@ impl Lang {
         static CACHE: [OnceLock<Query>; 14] = [const { OnceLock::new() }; 14];
         let idx = Lang::ALL.iter().position(|l| *l == self).expect("lang in table");
         CACHE[idx].get_or_init(|| {
-            Query::new(&self.grammar(), &self.source())
-                .unwrap_or_else(|err| panic!("query for {} failed: {err}", self.name()))
+            Query::new(&self.grammar(), &self.source()).unwrap_or_else(|err| panic!("query for {} failed: {err}", self.name()))
         })
     }
 }
@@ -158,10 +157,7 @@ impl Lang {
 pub fn is_searchable_text(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let name = lower.rsplit('/').next().unwrap_or(&lower);
-    if matches!(
-        name,
-        "dockerfile" | "makefile" | "justfile" | "gemfile" | "rakefile" | "procfile" | "readme"
-    ) {
+    if matches!(name, "dockerfile" | "makefile" | "justfile" | "gemfile" | "rakefile" | "procfile" | "readme") {
         return true;
     }
     let Some((_, ext)) = name.rsplit_once('.') else {
@@ -197,7 +193,6 @@ pub fn is_searchable_text(path: &str) -> bool {
             | "vue"
             | "svelte"
             | "astro"
-
             | "scala"
             | "lua"
             | "ex"

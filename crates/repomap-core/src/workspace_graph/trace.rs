@@ -29,20 +29,13 @@ impl WorkspaceGraph {
     fn neighbours(&self, (r, f): (usize, u32), forward: bool) -> Vec<((usize, u32), &'static str)> {
         let idx = &self.members[r].index;
         let mut out = Vec::new();
-        let (list, pick): (&Vec<u32>, fn(&crate::index::FileEdge) -> u32) = if forward {
-            (&idx.file_out[f as usize], |e| e.to)
-        } else {
-            (&idx.file_in[f as usize], |e| e.from)
-        };
+        let (list, pick): (&Vec<u32>, fn(&crate::index::FileEdge) -> u32) =
+            if forward { (&idx.file_out[f as usize], |e| e.to) } else { (&idx.file_in[f as usize], |e| e.from) };
         for &e in list {
             out.push(((r, pick(&idx.file_edges[e as usize])), "imports"));
         }
         if forward {
-            for e in self
-                .edges
-                .iter()
-                .filter(|e| e.from_repo == r && e.from_file == f)
-            {
+            for e in self.edges.iter().filter(|e| e.from_repo == r && e.from_file == f) {
                 for t in self.package_files(e.package, e.sub.as_ref()) {
                     out.push(((self.packages[e.package].repo, t), "cross-repo import"));
                 }
@@ -64,11 +57,7 @@ impl WorkspaceGraph {
                 let mut hops = Vec::new();
                 let mut cur = to;
                 while let Some(&(p, via)) = prev.get(&cur) {
-                    hops.push(WorkspaceHop {
-                        from: self.label(p.0, p.1),
-                        to: self.label(cur.0, cur.1),
-                        via,
-                    });
+                    hops.push(WorkspaceHop { from: self.label(p.0, p.1), to: self.label(cur.0, cur.1), via });
                     cur = p;
                 }
                 hops.reverse();
@@ -87,12 +76,7 @@ impl WorkspaceGraph {
     /// Trace from `from` to `to`, or the neighbours of `from` when `to` is
     /// `None`. A path inside one repo is answered by that repo's own trace;
     /// otherwise the search runs over file imports and cross-repo imports.
-    pub fn trace(
-        &self,
-        from: &str,
-        to: Option<&str>,
-        opts: &TraceOptions,
-    ) -> Result<WorkspaceTrace, String> {
+    pub fn trace(&self, from: &str, to: Option<&str>, opts: &TraceOptions) -> Result<WorkspaceTrace, String> {
         let (fr, fl) = self.locate(from)?;
         let mut t = WorkspaceTrace {
             from: format!("{}:{}", self.members[fr].name, fl),
@@ -111,19 +95,7 @@ impl WorkspaceGraph {
                 for (n, via) in self.neighbours((fr, file), forward) {
                     if n.0 != fr {
                         let (a, b) = (self.label(fr, file), self.label(n.0, n.1));
-                        t.crossings.push(if forward {
-                            WorkspaceHop {
-                                from: a,
-                                to: b,
-                                via,
-                            }
-                        } else {
-                            WorkspaceHop {
-                                from: b,
-                                to: a,
-                                via,
-                            }
-                        });
+                        t.crossings.push(if forward { WorkspaceHop { from: a, to: b, via } } else { WorkspaceHop { from: b, to: a, via } });
                     }
                 }
             }
@@ -158,7 +130,9 @@ impl WorkspaceGraph {
             t.hops = h;
             t.note = Some("No path in that direction; this is the reverse path (the target reaches the source).".into());
         } else {
-            t.note = Some("No import path found, within or across repos (dynamic dispatch, contracts and config wiring are not followed).".into());
+            t.note = Some(
+                "No import path found, within or across repos (dynamic dispatch, contracts and config wiring are not followed).".into(),
+            );
         }
         Ok(t)
     }

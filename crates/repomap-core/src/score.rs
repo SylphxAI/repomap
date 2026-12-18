@@ -88,19 +88,31 @@ fn pts(max: u32, frac: f32) -> u32 {
     (max as f32 * frac.clamp(0.0, 1.0)).round() as u32
 }
 
-const AGENT_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", ".cursorrules", "GEMINI.md", ".windsurfrules", "agents.md", ".claude/CLAUDE.md"];
+const AGENT_FILES: &[&str] = &[
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".github/copilot-instructions.md",
+    ".cursorrules",
+    "GEMINI.md",
+    ".windsurfrules",
+    "agents.md",
+    ".claude/CLAUDE.md",
+];
 
 fn has_command_words(text: &str) -> bool {
     let l = text.to_ascii_lowercase();
     (l.contains("```") || l.contains('`'))
-        && ["test", "build", "lint", "cargo ", "npm ", "pnpm ", "yarn ", "bun ", "pytest", "go test", "make ", "just ", "gradle", "mvn "].iter().any(|w| l.contains(w))
+        && ["test", "build", "lint", "cargo ", "npm ", "pnpm ", "yarn ", "bun ", "pytest", "go test", "make ", "just ", "gradle", "mvn "]
+            .iter()
+            .any(|w| l.contains(w))
 }
 
 impl Index {
     pub fn agent_score(&self) -> Score {
         let root = self.root.as_path();
         let mut checks = Vec::new();
-        let readme_path = ["README.md", "README.rst", "README.txt", "README", "readme.md", "Readme.md"].into_iter().find(|p| exists(root, p));
+        let readme_path =
+            ["README.md", "README.rst", "README.txt", "README", "readme.md", "Readme.md"].into_iter().find(|p| exists(root, p));
         let readme = readme_path.and_then(|p| read(root, p)).unwrap_or_default();
 
         // 1. Agent instructions (20)
@@ -119,7 +131,14 @@ impl Index {
             if text.len() >= 400 {
                 s += 4;
             } else if !found.is_empty() {
-                fixes.push((4, format!("Expand {}: it is only {} characters. Say what the project does, its conventions, and what not to touch.", found[0].0, text.len())));
+                fixes.push((
+                    4,
+                    format!(
+                        "Expand {}: it is only {} characters. Say what the project does, its conventions, and what not to touch.",
+                        found[0].0,
+                        text.len()
+                    ),
+                ));
             }
             if has_command_words(&text) {
                 s += 4;
@@ -141,7 +160,11 @@ impl Index {
             let detail = if found.is_empty() && rules == 0 {
                 "no AGENTS.md, CLAUDE.md, Copilot or Cursor instructions".to_string()
             } else {
-                format!("{}{}", found.iter().map(|(f, t)| format!("{f} ({} chars)", t.len())).collect::<Vec<_>>().join(", "), if rules > 0 { format!(" + {rules} rule/skill files") } else { String::new() })
+                format!(
+                    "{}{}",
+                    found.iter().map(|(f, t)| format!("{f} ({} chars)", t.len())).collect::<Vec<_>>().join(", "),
+                    if rules > 0 { format!(" + {rules} rule/skill files") } else { String::new() }
+                )
             };
             checks.push(Check { id: "instructions", name: "Agent instructions", score: s, max: 20, detail, fixes });
         }
@@ -182,12 +205,32 @@ impl Index {
                 if let Some(t) = read(root, f) {
                     let l = t.to_ascii_lowercase();
                     if l.contains("test") {
-                        test_cmd.get_or_insert(format!("{} test", if f.starts_with('M') { "make" } else if f.starts_with('j') || f.starts_with('J') { "just" } else if f.starts_with('T') { "task" } else { "rake" }));
+                        test_cmd.get_or_insert(format!(
+                            "{} test",
+                            if f.starts_with('M') {
+                                "make"
+                            } else if f.starts_with('j') || f.starts_with('J') {
+                                "just"
+                            } else if f.starts_with('T') {
+                                "task"
+                            } else {
+                                "rake"
+                            }
+                        ));
                     }
                     build_cmd.get_or_insert(format!("see {f}"));
                 }
             }
-            for f in ["pom.xml", "build.gradle", "build.gradle.kts", "Package.swift", "composer.json", "Gemfile", "CMakeLists.txt", "meson.build"] {
+            for f in [
+                "pom.xml",
+                "build.gradle",
+                "build.gradle.kts",
+                "Package.swift",
+                "composer.json",
+                "Gemfile",
+                "CMakeLists.txt",
+                "meson.build",
+            ] {
                 if exists(root, f) {
                     build_cmd.get_or_insert(format!("see {f}"));
                     if matches!(f, "pom.xml" | "build.gradle" | "build.gradle.kts" | "Package.swift") {
@@ -217,7 +260,8 @@ impl Index {
             } else {
                 fixes.push((3, "Write the build and test commands in README.md or AGENTS.md so agents do not have to guess.".into()));
             }
-            let detail = format!("test: {} · build: {}", test_cmd.as_deref().unwrap_or("not found"), build_cmd.as_deref().unwrap_or("not found"));
+            let detail =
+                format!("test: {} · build: {}", test_cmd.as_deref().unwrap_or("not found"), build_cmd.as_deref().unwrap_or("not found"));
             checks.push(Check { id: "commands", name: "Build & test commands", score: s, max: 15, detail, fixes });
         }
 
@@ -236,19 +280,22 @@ impl Index {
             let mut fixes = Vec::new();
             if s < 15 {
                 // Suggest the most central untested files.
-                let tested: std::collections::HashSet<u32> = self
-                    .file_edges
-                    .iter()
-                    .filter(|e| self.files[e.from as usize].role == Role::Test)
-                    .map(|e| e.to)
-                    .collect();
-                let mut untested: Vec<u32> = self.code_files().filter(|(i, f)| f.role == Role::Core && !tested.contains(i)).map(|(i, _)| i).collect();
-                untested.sort_by(|a, b| self.file_rank[*b as usize].partial_cmp(&self.file_rank[*a as usize]).unwrap_or(std::cmp::Ordering::Equal));
+                let tested: std::collections::HashSet<u32> =
+                    self.file_edges.iter().filter(|e| self.files[e.from as usize].role == Role::Test).map(|e| e.to).collect();
+                let mut untested: Vec<u32> =
+                    self.code_files().filter(|(i, f)| f.role == Role::Core && !tested.contains(i)).map(|(i, _)| i).collect();
+                untested.sort_by(|a, b| {
+                    self.file_rank[*b as usize].partial_cmp(&self.file_rank[*a as usize]).unwrap_or(std::cmp::Ordering::Equal)
+                });
                 let names: Vec<&str> = untested.iter().take(3).map(|f| self.files[*f as usize].path.as_str()).collect();
                 let target = ((core as f32 * 0.4).ceil() as usize).saturating_sub(tests);
                 fixes.push((15 - s, format!("Add tests (about {target} more test files for a 0.4 test/source ratio). Start with the most central untested files: {}.", if names.is_empty() { "-".into() } else { names.join(", ") })));
             }
-            let detail = if inline > 0 { format!("{tests} test files (incl. {inline} with inline tests) for {core} source files ({ratio:.2})") } else { format!("{tests} test files for {core} source files ({ratio:.2})") };
+            let detail = if inline > 0 {
+                format!("{tests} test files (incl. {inline} with inline tests) for {core} source files ({ratio:.2})")
+            } else {
+                format!("{tests} test files for {core} source files ({ratio:.2})")
+            };
             checks.push(Check { id: "tests", name: "Tests", score: s, max: 15, detail, fixes });
         }
 
@@ -264,7 +311,15 @@ impl Index {
                     }
                 }
             }
-            for f in [".gitlab-ci.yml", ".circleci/config.yml", "azure-pipelines.yml", "Jenkinsfile", ".buildkite/pipeline.yml", ".travis.yml", "bitbucket-pipelines.yml"] {
+            for f in [
+                ".gitlab-ci.yml",
+                ".circleci/config.yml",
+                "azure-pipelines.yml",
+                "Jenkinsfile",
+                ".buildkite/pipeline.yml",
+                ".travis.yml",
+                "bitbucket-pipelines.yml",
+            ] {
                 if let Some(t) = read(root, f) {
                     found.push(f.to_string());
                     ci_text.push_str(&t);
@@ -282,7 +337,14 @@ impl Index {
             } else if !found.is_empty() {
                 fixes.push((4, "Run the test suite in CI, not only builds or lint.".into()));
             }
-            checks.push(Check { id: "ci", name: "CI", score: s, max: 10, detail: if found.is_empty() { "no CI configuration".into() } else { format!("{} pipeline file(s)", found.len()) }, fixes });
+            checks.push(Check {
+                id: "ci",
+                name: "CI",
+                score: s,
+                max: 10,
+                detail: if found.is_empty() { "no CI configuration".into() } else { format!("{} pipeline file(s)", found.len()) },
+                fixes,
+            });
         }
 
         // 5. Module boundaries (10)
@@ -313,7 +375,18 @@ impl Index {
                 }
             }
             let modules = self.communities.iter().filter(|c| c.kind == "core").count();
-            checks.push(Check { id: "modules", name: "Module boundaries", score: s, max: 10, detail: if small { format!("small codebase ({} source files)", core.len()) } else { format!("{modules} modules, {:.0}% of dependencies stay inside a module", share * 100.0) }, fixes });
+            checks.push(Check {
+                id: "modules",
+                name: "Module boundaries",
+                score: s,
+                max: 10,
+                detail: if small {
+                    format!("small codebase ({} source files)", core.len())
+                } else {
+                    format!("{modules} modules, {:.0}% of dependencies stay inside a module", share * 100.0)
+                },
+                fixes,
+            });
         }
 
         // 6. File sizes (10)
@@ -326,10 +399,20 @@ impl Index {
             let mut fixes = Vec::new();
             if s < 10 {
                 let top: Vec<String> = core.iter().take(4).map(|(f, l)| format!("{} ({l} lines)", self.files[*f as usize].path)).collect();
-                fixes.push((10 - s, format!("Split very large files (agents read whole files; {big} are over 1000 lines): {}.", top.join(", "))));
+                fixes.push((
+                    10 - s,
+                    format!("Split very large files (agents read whole files; {big} are over 1000 lines): {}.", top.join(", ")),
+                ));
             }
             let largest = core.first().map(|(f, l)| format!("; largest {} ({l})", self.files[*f as usize].path)).unwrap_or_default();
-            checks.push(Check { id: "files", name: "File sizes", score: s, max: 10, detail: format!("{big} of {} source files over 1000 lines{largest}", core.len()), fixes });
+            checks.push(Check {
+                id: "files",
+                name: "File sizes",
+                score: s,
+                max: 10,
+                detail: format!("{big} of {} source files over 1000 lines{largest}", core.len()),
+                fixes,
+            });
         }
 
         // 7. Docs (10)
@@ -350,13 +433,27 @@ impl Index {
             } else if !readme.is_empty() {
                 fixes.push((2, "Structure the README with sections (## Install, ## Usage, ## Development).".into()));
             }
-            let extra = ["docs", "doc", "ARCHITECTURE.md", "CONTRIBUTING.md", "docs/architecture.md", "DESIGN.md"].iter().filter(|p| exists(root, p)).count();
+            let extra = ["docs", "doc", "ARCHITECTURE.md", "CONTRIBUTING.md", "docs/architecture.md", "DESIGN.md"]
+                .iter()
+                .filter(|p| exists(root, p))
+                .count();
             if extra > 0 {
                 s += 3;
             } else {
                 fixes.push((3, "Add ARCHITECTURE.md or CONTRIBUTING.md (or a docs/ folder) describing the design and workflow.".into()));
             }
-            checks.push(Check { id: "docs", name: "Docs", score: s, max: 10, detail: format!("README {} chars, {headings} sections{}", readme.len(), if extra > 0 { ", design/contributing docs" } else { "" }), fixes });
+            checks.push(Check {
+                id: "docs",
+                name: "Docs",
+                score: s,
+                max: 10,
+                detail: format!(
+                    "README {} chars, {headings} sections{}",
+                    readme.len(),
+                    if extra > 0 { ", design/contributing docs" } else { "" }
+                ),
+                fixes,
+            });
         }
 
         // 8. Types (10)
@@ -373,10 +470,34 @@ impl Index {
             let mut weighted = 0f32;
             for (lang, lines) in &lines_by {
                 let q = match lang {
-                    Lang::TypeScript | Lang::Tsx => if ts_strict { 1.0 } else { 0.75 },
-                    Lang::JavaScript => if exists(root, "jsconfig.json") || tsconfig.contains("checkJs") { 0.5 } else { 0.2 },
-                    Lang::Python => if py_typed { 0.9 } else { 0.4 },
-                    Lang::Ruby => if exists(root, "sorbet") { 0.8 } else { 0.2 },
+                    Lang::TypeScript | Lang::Tsx => {
+                        if ts_strict {
+                            1.0
+                        } else {
+                            0.75
+                        }
+                    }
+                    Lang::JavaScript => {
+                        if exists(root, "jsconfig.json") || tsconfig.contains("checkJs") {
+                            0.5
+                        } else {
+                            0.2
+                        }
+                    }
+                    Lang::Python => {
+                        if py_typed {
+                            0.9
+                        } else {
+                            0.4
+                        }
+                    }
+                    Lang::Ruby => {
+                        if exists(root, "sorbet") {
+                            0.8
+                        } else {
+                            0.2
+                        }
+                    }
                     Lang::Php => 0.5,
                     _ => 1.0,
                 };
@@ -402,7 +523,12 @@ impl Index {
             }
             let mut mix: Vec<(Lang, u32)> = lines_by.into_iter().collect();
             mix.sort_by_key(|a| std::cmp::Reverse(a.1));
-            let detail = mix.iter().take(3).map(|(l, n)| format!("{} {}%", l.name(), (n * 100).checked_div(total).unwrap_or(0))).collect::<Vec<_>>().join(", ");
+            let detail = mix
+                .iter()
+                .take(3)
+                .map(|(l, n)| format!("{} {}%", l.name(), (n * 100).checked_div(total).unwrap_or(0)))
+                .collect::<Vec<_>>()
+                .join(", ");
             checks.push(Check { id: "types", name: "Types", score: s, max: 10, detail, fixes });
         }
 
@@ -418,7 +544,13 @@ impl Score {
         let mut o = String::new();
         let _ = writeln!(o, "# Agent-readiness: {}/100 ({})\n", self.score, self.color);
         for c in &self.checks {
-            let mark = if c.score == c.max { "✓" } else if c.score * 2 >= c.max { "~" } else { "✗" };
+            let mark = if c.score == c.max {
+                "✓"
+            } else if c.score * 2 >= c.max {
+                "~"
+            } else {
+                "✗"
+            };
             let _ = writeln!(o, "  {mark} {:<22} {:>2}/{:<2}  {}", c.name, c.score, c.max, c.detail);
         }
         let mut fixes: Vec<&(u32, String)> = self.checks.iter().flat_map(|c| c.fixes.iter()).collect();
@@ -445,7 +577,10 @@ pub fn update_badge(readme: &str, markdown: &str, insert: bool) -> Option<String
             return Some(format!("{}{start}{markdown}{end}{}", &readme[..a], &readme[b + end.len()..]));
         }
     }
-    let re = regex::Regex::new(r"\[!\[agent-ready[^\]]*\]\((?:https://mark\.sylphx\.com/badge/agent--ready-[^)]*|[^)]*agent-ready\.svg)\)\]\([^)]*\)").unwrap();
+    let re = regex::Regex::new(
+        r"\[!\[agent-ready[^\]]*\]\((?:https://mark\.sylphx\.com/badge/agent--ready-[^)]*|[^)]*agent-ready\.svg)\)\]\([^)]*\)",
+    )
+    .unwrap();
     if re.is_match(readme) {
         return Some(re.replace(readme, regex::NoExpand(markdown)).to_string());
     }
@@ -528,7 +663,9 @@ mod tests {
         let md = "[![agent-ready 90/100](https://mark.sylphx.com/badge/agent--ready-90%2F100-brightgreen)](x)";
         let r = update_badge("# T\n<!-- repomap:agent-ready -->old<!-- /repomap:agent-ready -->\nbody", md, false).unwrap();
         assert!(r.contains(md) && !r.contains("old"));
-        let r2 = update_badge("# T\n[![agent-ready 50/100](https://mark.sylphx.com/badge/agent--ready-50%2F100-orange)](y) more", md, false).unwrap();
+        let r2 =
+            update_badge("# T\n[![agent-ready 50/100](https://mark.sylphx.com/badge/agent--ready-50%2F100-orange)](y) more", md, false)
+                .unwrap();
         assert!(r2.contains("90%2F100") && r2.ends_with(" more"));
         assert!(update_badge("# T\nnothing", md, false).is_none());
         let stat = badge_markdown(91, ".github/agent-ready.svg");

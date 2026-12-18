@@ -52,13 +52,7 @@ impl Bm25 {
             for c in &facts.chunks {
                 file_len[fi as usize] += c.len;
                 let id = chunks.len() as u32;
-                chunks.push(ChunkRef {
-                    file: fi,
-                    start: c.start,
-                    end: c.end,
-                    symbol: c.symbol.map(|s| s + entry.sym_start),
-                    len: c.len,
-                });
+                chunks.push(ChunkRef { file: fi, start: c.start, end: c.end, symbol: c.symbol.map(|s| s + entry.sym_start), len: c.len });
                 total += c.len as u64;
                 for (t, f) in c.terms.split(' ').zip(c.tfs.iter()) {
                     match postings.get_mut(t) {
@@ -72,7 +66,8 @@ impl Bm25 {
         }
         let avg_len = if chunks.is_empty() { 1.0 } else { total as f32 / chunks.len() as f32 };
         let files_with_chunks = file_len.iter().filter(|l| **l > 0).count() as u32;
-        let avg_file_len = if files_with_chunks == 0 { 1.0 } else { file_len.iter().map(|l| *l as u64).sum::<u64>() as f32 / files_with_chunks as f32 };
+        let avg_file_len =
+            if files_with_chunks == 0 { 1.0 } else { file_len.iter().map(|l| *l as u64).sum::<u64>() as f32 / files_with_chunks as f32 };
         Bm25 { chunks, postings, avg_len, file_span, file_len, avg_file_len, files_with_chunks }
     }
 
@@ -92,7 +87,11 @@ impl Bm25 {
         let n = self.chunks.len() as f32;
         let weight = |t: &(String, f32)| -> f32 {
             let df = self.postings.get(&t.0).map_or(0.0, |l| l.len() as f32);
-            if df == 0.0 { 0.0 } else { t.1 * ((n - df + 0.5) / (df + 0.5) + 1.0).ln() }
+            if df == 0.0 {
+                0.0
+            } else {
+                t.1 * ((n - df + 0.5) / (df + 0.5) + 1.0).ln()
+            }
         };
         terms.sort_by(|a, b| weight(b).total_cmp(&weight(a)).then(a.0.cmp(&b.0)));
         terms.truncate(cap);
@@ -101,10 +100,7 @@ impl Bm25 {
 
     /// Files that contain `term` (lowercased token) anywhere in a chunk.
     pub fn files_with(&self, term: &str) -> std::collections::HashSet<u32> {
-        self.postings
-            .get(term)
-            .map(|v| v.iter().map(|(c, _)| self.chunks[*c as usize].file).collect())
-            .unwrap_or_default()
+        self.postings.get(term).map(|v| v.iter().map(|(c, _)| self.chunks[*c as usize].file).collect()).unwrap_or_default()
     }
 
     pub fn terms(&self) -> usize {
@@ -121,7 +117,14 @@ impl Bm25 {
 
     /// Chunks and, from the same postings, whole files (their chunks' term
     /// counts summed) for weighted query terms. `file_limit` 0 skips the files.
-    pub fn search_terms(&self, terms: &[(String, f32)], limit: usize, file_limit: usize, k1_file: f32, filter: impl Fn(&ChunkRef) -> bool) -> (Vec<Hit>, Vec<(u32, f32)>) {
+    pub fn search_terms(
+        &self,
+        terms: &[(String, f32)],
+        limit: usize,
+        file_limit: usize,
+        k1_file: f32,
+        filter: impl Fn(&ChunkRef) -> bool,
+    ) -> (Vec<Hit>, Vec<(u32, f32)>) {
         let n = self.chunks.len() as f32;
         let nf = self.files_with_chunks as f32;
         let mut scores: HashMap<u32, (f32, Vec<String>)> = HashMap::new();

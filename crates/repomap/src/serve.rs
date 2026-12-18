@@ -93,7 +93,9 @@ impl Guard {
         let presented = presented_query
             .clone()
             .or_else(|| header("Authorization").and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string())))
-            .or_else(|| header("Cookie").and_then(|c| c.split(';').find_map(|kv| kv.trim().strip_prefix("repomap_token=").map(String::from))));
+            .or_else(|| {
+                header("Cookie").and_then(|c| c.split(';').find_map(|kv| kv.trim().strip_prefix("repomap_token=").map(String::from)))
+            });
         match presented {
             Some(p) if ct_eq(p.as_bytes(), want.as_bytes()) => Ok(presented_query.is_some()),
             _ => Err(text(401, "unauthorized: open the URL printed by `repomap serve` (it carries ?token=…)", "text/plain")),
@@ -148,9 +150,16 @@ where
                     let resp = match guard.check(&req, &q) {
                         Err(r) => r,
                         Ok(set_cookie) => {
-                            let r = if *req.method() != Method::Get { text(405, "method not allowed", "text/plain") } else { handle(&req, path, &q) };
+                            let r = if *req.method() != Method::Get {
+                                text(405, "method not allowed", "text/plain")
+                            } else {
+                                handle(&req, path, &q)
+                            };
                             match (set_cookie, guard.token()) {
-                                (true, Some(t)) => r.with_header(Header::from_bytes("Set-Cookie", format!("repomap_token={t}; Path=/; HttpOnly; SameSite=Strict")).unwrap()),
+                                (true, Some(t)) => r.with_header(
+                                    Header::from_bytes("Set-Cookie", format!("repomap_token={t}; Path=/; HttpOnly; SameSite=Strict"))
+                                        .unwrap(),
+                                ),
                                 _ => r,
                             }
                         }
@@ -170,22 +179,12 @@ pub fn run(root: &Path, host: &str, port: u16, open: bool, token: Option<String>
     let ws = Arc::new(Workspace::default());
     let t = std::time::Instant::now();
     let idx = ws.get(&root)?;
-    eprintln!(
-        "repomap: indexed {} files, {} symbols in {} ms",
-        idx.code_files().count(),
-        idx.symbols.len(),
-        t.elapsed().as_millis()
-    );
+    eprintln!("repomap: indexed {} files, {} symbols in {} ms", idx.code_files().count(), idx.symbols.len(), t.elapsed().as_millis());
     let (server, bound) = bind(host, port)?;
     let guard = Guard::new(host, bound, token);
     announce(&root.display().to_string(), host, bound, &guard, open);
     let title = format!("{} · repomap", root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
-    let shell = page(
-        &html_escape(&title),
-        "<link rel=\"stylesheet\" href=\"app.css\">",
-        "<script src=\"app.js\"></script>",
-        "",
-    );
+    let shell = page(&html_escape(&title), "<link rel=\"stylesheet\" href=\"app.css\">", "<script src=\"app.js\"></script>", "");
     serve_pool(server, guard, move |_req, path, q| route(&ws, &root, path, q, &shell));
     Ok(())
 }
@@ -263,16 +262,14 @@ pub fn decode(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < b.len() => {
-                match (hex(b[i + 1]), hex(b[i + 2])) {
-                    (Some(h), Some(l)) => {
-                        out.push(h << 4 | l);
-                        i += 3;
-                        continue;
-                    }
-                    _ => out.push(b'%'),
+            b'%' if i + 2 < b.len() => match (hex(b[i + 1]), hex(b[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push(h << 4 | l);
+                    i += 3;
+                    continue;
                 }
-            }
+                _ => out.push(b'%'),
+            },
             c => out.push(c),
         }
         i += 1;
@@ -300,7 +297,11 @@ pub fn serve_static(html: &str, host: &str, port: u16, open: bool, token: Option
     announce("the database map", host, bound, &guard, open);
     let html = html.to_string();
     serve_pool(server, guard, move |_req, path, _q| {
-        if path == "/" || path == "/index.html" { text(200, &html, "text/html; charset=utf-8") } else { text(404, "not found", "text/plain") }
+        if path == "/" || path == "/index.html" {
+            text(200, &html, "text/html; charset=utf-8")
+        } else {
+            text(404, "not found", "text/plain")
+        }
     });
     Ok(())
 }

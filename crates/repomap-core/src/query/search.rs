@@ -87,7 +87,11 @@ impl Index {
                 } else if qtoks.len() > 1 {
                     let ntoks = tokenize(&s.name);
                     let hit = qtoks.iter().filter(|t| ntoks.contains(t)).count();
-                    if hit >= 2 { hit as f32 / qtoks.len() as f32 } else { 0.0 }
+                    if hit >= 2 {
+                        hit as f32 / qtoks.len() as f32
+                    } else {
+                        0.0
+                    }
                 } else {
                     0.0
                 };
@@ -266,7 +270,7 @@ impl Index {
                 }
             })
             .collect();
-        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs(), }
+        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }
 
     /// The first line plus the lines that best match the query terms.
@@ -299,10 +303,7 @@ impl Index {
         }
         pick.sort();
         pick.dedup();
-        pick.into_iter()
-            .filter(|i| *i < lines.len())
-            .map(|i| (start + i as u32, truncate(lines[i].trim_end(), 160)))
-            .collect()
+        pick.into_iter().filter(|i| *i < lines.len()).map(|i| (start + i as u32, truncate(lines[i].trim_end(), 160))).collect()
     }
 }
 
@@ -349,8 +350,8 @@ fn looks_like_symbol(q: &str) -> bool {
 }
 
 const STOPWORDS: &[&str] = &[
-    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from", "has", "have", "how", "if", "in", "is", "it",
-    "not", "of", "on", "or", "the", "to", "was", "what", "when", "where", "which", "who", "why", "with", "into", "its", "this", "that",
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from", "has", "have", "how", "if", "in", "is", "it", "not",
+    "of", "on", "or", "the", "to", "was", "what", "when", "where", "which", "who", "why", "with", "into", "its", "this", "that",
 ];
 
 /// Lowercased query words of 3+ letters that are not stopwords.
@@ -386,7 +387,11 @@ fn path_match(path: &str, words: &[String]) -> f32 {
         })
         .count();
     let r = hit as f32 / words.len() as f32;
-    if r >= 0.1 { r } else { 0.0 }
+    if r >= 0.1 {
+        r
+    } else {
+        0.0
+    }
 }
 
 /// Tests, examples, docs, compatibility shims and re-export files rank lower.

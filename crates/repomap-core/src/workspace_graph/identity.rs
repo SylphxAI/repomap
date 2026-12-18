@@ -27,12 +27,7 @@ pub trait IdentitySource: Send + Sync {
 
 /// The built-in package ecosystems.
 pub fn builtin_sources() -> Vec<Arc<dyn IdentitySource>> {
-    vec![
-        Arc::new(Npm),
-        Arc::new(CargoCrates),
-        Arc::new(GoModules),
-        Arc::new(PythonProjects),
-    ]
+    vec![Arc::new(Npm), Arc::new(CargoCrates), Arc::new(GoModules), Arc::new(PythonProjects)]
 }
 
 fn manifests<'a>(m: &'a Member, name: &'a str) -> impl Iterator<Item = (String, String)> + 'a {
@@ -48,10 +43,7 @@ fn manifests<'a>(m: &'a Member, name: &'a str) -> impl Iterator<Item = (String, 
         })
 }
 
-fn import_files<'a>(
-    m: &'a Member,
-    langs: &'a [Lang],
-) -> impl Iterator<Item = (u32, &'a Vec<String>)> + 'a {
+fn import_files<'a>(m: &'a Member, langs: &'a [Lang]) -> impl Iterator<Item = (u32, &'a Vec<String>)> + 'a {
     m.index
         .files
         .iter()
@@ -92,11 +84,7 @@ impl IdentitySource for Npm {
             .filter_map(|(dir, text)| {
                 let v: serde_json::Value = serde_json::from_str(&text).ok()?;
                 let name = v.get("name")?.as_str()?.to_string();
-                Some(Published {
-                    kind: "npm".into(),
-                    key: name,
-                    dir,
-                })
+                Some(Published { kind: "npm".into(), key: name, dir })
             })
             .collect()
     }
@@ -106,17 +94,12 @@ impl IdentitySource for Npm {
             .filter_map(|(file, specs)| {
                 let candidates: Vec<_> = specs
                     .iter()
-                    .filter(|s| {
-                        !s.starts_with('.') && !s.starts_with('/') && !s.starts_with("node:")
-                    })
+                    .filter(|s| !s.starts_with('.') && !s.starts_with('/') && !s.starts_with("node:"))
                     .map(|s| {
                         let n = if s.starts_with('@') { 2 } else { 1 };
                         let mut it = s.splitn(n + 1, '/');
                         let name: Vec<&str> = it.by_ref().take(n).collect();
-                        (
-                            name.join("/"),
-                            it.next().filter(|r| !r.is_empty()).map(str::to_string),
-                        )
+                        (name.join("/"), it.next().filter(|r| !r.is_empty()).map(str::to_string))
                     })
                     .collect();
                 (!candidates.is_empty()).then_some(Consumed { file, candidates })
@@ -137,11 +120,7 @@ impl IdentitySource for CargoCrates {
                 let name = toml_value(&text, "package", "name")?;
                 // The import identifier is the `[lib] name`, else the package name.
                 let ident = toml_value(&text, "lib", "name").unwrap_or(name);
-                Some(Published {
-                    kind: "cargo".into(),
-                    key: ident.replace('-', "_"),
-                    dir,
-                })
+                Some(Published { kind: "cargo".into(), key: ident.replace('-', "_"), dir })
             })
             .collect()
     }
@@ -153,13 +132,8 @@ impl IdentitySource for CargoCrates {
                     .filter(|s| !s.starts_with("mod:"))
                     .filter_map(|s| {
                         let first = s.trim_start_matches("::").split("::").next()?.trim();
-                        let ok = !first.is_empty()
-                            && first.chars().all(|c| c.is_alphanumeric() || c == '_');
-                        (ok && !matches!(
-                            first,
-                            "crate" | "self" | "super" | "std" | "core" | "alloc"
-                        ))
-                        .then(|| (first.to_string(), None))
+                        let ok = !first.is_empty() && first.chars().all(|c| c.is_alphanumeric() || c == '_');
+                        (ok && !matches!(first, "crate" | "self" | "super" | "std" | "core" | "alloc")).then(|| (first.to_string(), None))
                     })
                     .collect();
                 (!candidates.is_empty()).then_some(Consumed { file, candidates })
@@ -177,14 +151,8 @@ impl IdentitySource for GoModules {
     fn published(&self, m: &Member) -> Vec<Published> {
         manifests(m, "go.mod")
             .filter_map(|(dir, text)| {
-                let line = text
-                    .lines()
-                    .find_map(|l| l.trim().strip_prefix("module "))?;
-                Some(Published {
-                    kind: "go".into(),
-                    key: line.trim().trim_matches('"').to_string(),
-                    dir,
-                })
+                let line = text.lines().find_map(|l| l.trim().strip_prefix("module "))?;
+                Some(Published { kind: "go".into(), key: line.trim().trim_matches('"').to_string(), dir })
             })
             .collect()
     }
@@ -219,43 +187,19 @@ impl IdentitySource for PythonProjects {
     fn published(&self, m: &Member) -> Vec<Published> {
         let mut out = Vec::new();
         for (dir, text) in manifests(m, "pyproject.toml") {
-            let Some(name) = toml_value(&text, "project", "name")
-                .or_else(|| toml_value(&text, "tool.poetry", "name"))
-            else {
+            let Some(name) = toml_value(&text, "project", "name").or_else(|| toml_value(&text, "tool.poetry", "name")) else {
                 continue;
             };
-            out.push(Published {
-                kind: "python".into(),
-                key: py_norm(&name),
-                dir: dir.clone(),
-            });
+            out.push(Published { kind: "python".into(), key: py_norm(&name), dir: dir.clone() });
             // The import name often differs: a top-level package dir (also under `src/`).
-            for base in [
-                dir.clone(),
-                if dir.is_empty() {
-                    "src".to_string()
-                } else {
-                    format!("{dir}/src")
-                },
-            ] {
-                let prefix = if base.is_empty() {
-                    String::new()
-                } else {
-                    format!("{base}/")
-                };
+            for base in [dir.clone(), if dir.is_empty() { "src".to_string() } else { format!("{dir}/src") }] {
+                let prefix = if base.is_empty() { String::new() } else { format!("{base}/") };
                 let mut seen = BTreeSet::new();
                 for f in &m.index.files {
                     if let Some(rest) = f.path.strip_prefix(&prefix) {
-                        if let Some((pkg, "__init__.py")) = rest
-                            .split_once('/')
-                            .and_then(|(p, r)| (!r.contains('/')).then_some((p, r)))
-                        {
+                        if let Some((pkg, "__init__.py")) = rest.split_once('/').and_then(|(p, r)| (!r.contains('/')).then_some((p, r))) {
                             if seen.insert(pkg.to_string()) {
-                                out.push(Published {
-                                    kind: "python".into(),
-                                    key: py_norm(pkg),
-                                    dir: format!("{prefix}{pkg}"),
-                                });
+                                out.push(Published { kind: "python".into(), key: py_norm(pkg), dir: format!("{prefix}{pkg}") });
                             }
                         }
                     }

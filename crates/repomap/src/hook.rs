@@ -63,7 +63,45 @@ pub fn words(pattern: &str) -> Vec<String> {
             out.push(w.to_string());
         }
     }
-    const NOISE: &[&str] = &["function", "class", "const", "let", "var", "def", "func", "fn", "pub", "import", "from", "export", "return", "async", "await", "impl", "struct", "interface", "type", "src", "test", "tests", "spec", "tsx", "jsx", "js", "ts", "rs", "py", "go", "java", "kt", "swift", "rb", "php", "cpp", "hpp"];
+    const NOISE: &[&str] = &[
+        "function",
+        "class",
+        "const",
+        "let",
+        "var",
+        "def",
+        "func",
+        "fn",
+        "pub",
+        "import",
+        "from",
+        "export",
+        "return",
+        "async",
+        "await",
+        "impl",
+        "struct",
+        "interface",
+        "type",
+        "src",
+        "test",
+        "tests",
+        "spec",
+        "tsx",
+        "jsx",
+        "js",
+        "ts",
+        "rs",
+        "py",
+        "go",
+        "java",
+        "kt",
+        "swift",
+        "rb",
+        "php",
+        "cpp",
+        "hpp",
+    ];
     out.retain(|w| !NOISE.contains(&w.to_ascii_lowercase().as_str()));
     out.sort_by_key(|w| std::cmp::Reverse(w.len()));
     out.truncate(3);
@@ -94,7 +132,9 @@ fn context_for(input: &Value) -> Option<String> {
         "Glob" => glob_context(&index, &ws),
         _ => None,
     }?;
-    let mut text = format!("repomap (code map) for this search:\n{text}Next: repomap `context <symbol>` for code + callers, `impact <symbol>` before editing.");
+    let mut text = format!(
+        "repomap (code map) for this search:\n{text}Next: repomap `context <symbol>` for code + callers, `impact <symbol>` before editing."
+    );
     if text.len() > MAX_CHARS {
         let mut cut = MAX_CHARS;
         while !text.is_char_boundary(cut) {
@@ -107,12 +147,7 @@ fn context_for(input: &Value) -> Option<String> {
 }
 
 fn module_of(index: &Index, file: u32) -> String {
-    index
-        .community
-        .get(file as usize)
-        .and_then(|c| index.communities.get(*c as usize))
-        .map(|c| c.name.clone())
-        .unwrap_or_default()
+    index.community.get(file as usize).and_then(|c| index.communities.get(*c as usize)).map(|c| c.name.clone()).unwrap_or_default()
 }
 
 fn grep_context(index: &Index, words: &[String]) -> Option<String> {
@@ -126,8 +161,16 @@ fn grep_context(index: &Index, words: &[String]) -> Option<String> {
             let sym = &index.symbols[s as usize];
             let file = &index.files[sym.file as usize].path;
             let callers = &index.sym_in[s as usize];
-            out.push_str(&format!("- {} `{}` defined at {}:{} (module {}); {} caller{}",
-                sym.kind.as_str(), sym.qualified(), file, sym.start, module_of(index, sym.file), callers.len(), if callers.len() == 1 { "" } else { "s" }));
+            out.push_str(&format!(
+                "- {} `{}` defined at {}:{} (module {}); {} caller{}",
+                sym.kind.as_str(),
+                sym.qualified(),
+                file,
+                sym.start,
+                module_of(index, sym.file),
+                callers.len(),
+                if callers.len() == 1 { "" } else { "s" }
+            ));
             let sites: Vec<String> = callers
                 .iter()
                 .take(4)
@@ -177,7 +220,13 @@ fn glob_context(index: &Index, words: &[String]) -> Option<String> {
         hits.sort_by(|a, b| index.file_rank[*b as usize].partial_cmp(&index.file_rank[*a as usize]).unwrap_or(std::cmp::Ordering::Equal));
         for &f in hits.iter().take(5) {
             let entry = &index.files[f as usize];
-            out.push_str(&format!("- {} (module {}, {} symbols, used by {} files)\n", entry.path, module_of(index, f), index.file_symbols(f).len(), index.file_in[f as usize].len()));
+            out.push_str(&format!(
+                "- {} (module {}, {} symbols, used by {} files)\n",
+                entry.path,
+                module_of(index, f),
+                index.file_symbols(f).len(),
+                index.file_in[f as usize].len()
+            ));
         }
     }
     (!out.is_empty()).then_some(out)

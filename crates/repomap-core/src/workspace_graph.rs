@@ -33,8 +33,8 @@ pub use overview::*;
 use crate::index::{BuildOptions, Index};
 use crate::lang::Lang;
 use crate::query::{
-    ContextOptions, ContextResult, Direction, ImpactOptions, ImpactResult, MapOptions, MapResult,
-    SearchHit, SearchOptions, Target, TraceOptions, TraceResult,
+    ContextOptions, ContextResult, Direction, ImpactOptions, ImpactResult, MapOptions, MapResult, SearchHit, SearchOptions, Target,
+    TraceOptions, TraceResult,
 };
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -59,8 +59,7 @@ const MAX_REPO_HOPS: usize = 3;
 /// a top-level `roots = ["../api", "../web"]`, over one or several lines (a
 /// `roots` key inside a `[table]` is not read).
 pub fn read_workspace_file(file: &Path) -> Result<Vec<PathBuf>> {
-    let text =
-        std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
+    let text = std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
     let base = file.parent().unwrap_or(Path::new("."));
     let mut roots = Vec::new();
     let mut in_roots = false;
@@ -98,20 +97,14 @@ pub fn read_workspace_file(file: &Path) -> Result<Vec<PathBuf>> {
         }
     }
     if roots.is_empty() {
-        bail!(
-            "{} lists no roots (expected `roots = [\"../a\", \"../b\"]`)",
-            file.display()
-        );
+        bail!("{} lists no roots (expected `roots = [\"../a\", \"../b\"]`)", file.display());
     }
     Ok(roots)
 }
 
 /// The nearest `repomap.workspace.toml` at or above `start`.
 pub fn find_workspace_file(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .map(|d| d.join(WORKSPACE_FILE))
-        .find(|p| p.is_file())
+    start.ancestors().map(|d| d.join(WORKSPACE_FILE)).find(|p| p.is_file())
 }
 
 // ----------------------------------------------------------------- graph
@@ -173,10 +166,7 @@ pub struct WorkspaceGraph {
 }
 
 fn build_opts(use_cache: bool) -> BuildOptions {
-    BuildOptions {
-        use_cache,
-        ..Default::default()
-    }
+    BuildOptions { use_cache, ..Default::default() }
 }
 
 /// Join the graphs of `roots` into one workspace graph.
@@ -192,9 +182,7 @@ pub fn join_roots(roots: &[PathBuf], opts: &JoinOptions) -> Result<WorkspaceGrap
     let mut members: Vec<Member> = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
     for r in roots {
-        let root = r
-            .canonicalize()
-            .with_context(|| format!("cannot open {}", r.display()))?;
+        let root = r.canonicalize().with_context(|| format!("cannot open {}", r.display()))?;
         if !seen.insert(root.clone()) {
             continue;
         }
@@ -202,9 +190,7 @@ pub fn join_roots(roots: &[PathBuf], opts: &JoinOptions) -> Result<WorkspaceGrap
             Some(i) => i.clone(),
             None => Arc::new(Index::build(&root, &build_opts(!opts.no_cache))?),
         };
-        let base = root
-            .file_name()
-            .map_or("repo".to_string(), |n| n.to_string_lossy().to_string());
+        let base = root.file_name().map_or("repo".to_string(), |n| n.to_string_lossy().to_string());
         let mut name = base.clone();
         let mut n = 2;
         while members.iter().any(|m| m.name == name) {
@@ -259,12 +245,7 @@ impl WorkspaceGraph {
                 let id = format!("{}\u{0}{}", p.kind, p.key);
                 // First repo listed wins a duplicate identity.
                 ix.entry(id).or_insert_with(|| {
-                    self.packages.push(Package {
-                        kind: p.kind.clone(),
-                        key: p.key.clone(),
-                        repo,
-                        dir: p.dir.clone(),
-                    });
+                    self.packages.push(Package { kind: p.kind.clone(), key: p.key.clone(), repo, dir: p.dir.clone() });
                     self.packages.len() - 1
                 });
             }
@@ -280,18 +261,11 @@ impl WorkspaceGraph {
                     if self.packages[pkg].repo == repo {
                         continue;
                     }
-                    let sub = sub.clone().filter(|sub| {
-                        *sub_ok
-                            .entry((pkg, sub.clone()))
-                            .or_insert_with(|| !self.package_files(pkg, Some(sub)).is_empty())
-                    });
+                    let sub = sub
+                        .clone()
+                        .filter(|sub| *sub_ok.entry((pkg, sub.clone())).or_insert_with(|| !self.package_files(pkg, Some(sub)).is_empty()));
                     if seen.insert((repo, c.file, pkg, sub.clone())) {
-                        edges.push(CrossEdge {
-                            from_repo: repo,
-                            from_file: c.file,
-                            package: pkg,
-                            sub,
-                        });
+                        edges.push(CrossEdge { from_repo: repo, from_file: c.file, package: pkg, sub });
                     }
                     break;
                 }
@@ -330,26 +304,16 @@ impl WorkspaceGraph {
     /// The member named `name` or rooted at `root`.
     pub fn member(&self, name_or_root: &str) -> Option<usize> {
         let canon = Path::new(name_or_root).canonicalize().ok();
-        self.members
-            .iter()
-            .position(|m| m.name == name_or_root || Some(&m.root) == canon.as_ref())
+        self.members.iter().position(|m| m.name == name_or_root || Some(&m.root) == canon.as_ref())
     }
 
     /// Files of `pkg` that `sub` names (all code files under the package dir when `None`).
     fn package_files(&self, pkg: usize, sub: Option<&String>) -> Vec<u32> {
         let p = &self.packages[pkg];
         let idx = &self.members[p.repo].index;
-        let prefix = if p.dir.is_empty() {
-            String::new()
-        } else {
-            format!("{}/", p.dir)
-        };
+        let prefix = if p.dir.is_empty() { String::new() } else { format!("{}/", p.dir) };
         idx.code_files()
-            .filter(|(_, f)| {
-                f.path
-                    .strip_prefix(&prefix)
-                    .is_some_and(|rel| sub.is_none_or(|s| sub_matches(rel, s)))
-            })
+            .filter(|(_, f)| f.path.strip_prefix(&prefix).is_some_and(|rel| sub.is_none_or(|s| sub_matches(rel, s))))
             .map(|(i, _)| i)
             .collect()
     }
@@ -359,13 +323,8 @@ impl WorkspaceGraph {
         let path = &self.members[repo].index.files[file as usize].path;
         let mut deepest: HashMap<&str, usize> = HashMap::new();
         for (i, p) in self.packages.iter().enumerate() {
-            let inside =
-                p.repo == repo && (p.dir.is_empty() || path.starts_with(&format!("{}/", p.dir)));
-            if inside
-                && deepest
-                    .get(p.kind.as_str())
-                    .is_none_or(|&j| self.packages[j].dir.len() < p.dir.len())
-            {
+            let inside = p.repo == repo && (p.dir.is_empty() || path.starts_with(&format!("{}/", p.dir)));
+            if inside && deepest.get(p.kind.as_str()).is_none_or(|&j| self.packages[j].dir.len() < p.dir.len()) {
                 deepest.insert(p.kind.as_str(), i);
             }
         }
@@ -384,10 +343,7 @@ impl WorkspaceGraph {
     }
 
     fn label(&self, repo: usize, file: u32) -> String {
-        format!(
-            "{}:{}",
-            self.members[repo].name, self.members[repo].index.files[file as usize].path
-        )
+        format!("{}:{}", self.members[repo].name, self.members[repo].index.files[file as usize].path)
     }
 
     /// Split an optional `repo:` prefix from a target; unprefixed targets
@@ -396,10 +352,7 @@ impl WorkspaceGraph {
         if let Some((p, rest)) = q.split_once(':') {
             if let Some(i) = self.members.iter().position(|m| m.name == p) {
                 if !rest.is_empty() {
-                    return self.members[i]
-                        .index
-                        .resolve(rest)
-                        .map(|_| (i, rest.to_string()));
+                    return self.members[i].index.resolve(rest).map(|_| (i, rest.to_string()));
                 }
             }
         }
@@ -428,4 +381,3 @@ fn sub_matches(rel: &str, sub: &str) -> bool {
     let stem = rel.rsplit_once('.').map_or(rel, |(s, _)| s);
     stem == sub || rel.starts_with(&format!("{sub}/")) || stem.starts_with(&format!("{sub}/"))
 }
-

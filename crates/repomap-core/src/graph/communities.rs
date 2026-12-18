@@ -217,7 +217,21 @@ fn is_generic_dir(d: &str) -> bool {
     }
     matches!(
         d,
-        "" | "src" | "lib" | "pkg" | "internal" | "source" | "sources" | "packages" | "crates" | "(root)" | "main" | "java" | "kotlin" | "scala" | "go" | "python"
+        "" | "src"
+            | "lib"
+            | "pkg"
+            | "internal"
+            | "source"
+            | "sources"
+            | "packages"
+            | "crates"
+            | "(root)"
+            | "main"
+            | "java"
+            | "kotlin"
+            | "scala"
+            | "go"
+            | "python"
     )
 }
 
@@ -290,7 +304,8 @@ fn unique_name(index: &Index, files: &[u32], used: &mut HashSet<String>) -> Stri
             let p = &index.files[*f as usize].path;
             let st = strip_ext(p.rsplit('/').next().unwrap_or(p));
             let st = st.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
-            (!st.is_empty() && !matches!(st, "index" | "mod" | "lib" | "main" | "__init__" | "types" | "utils") && st != last).then(|| st.to_string())
+            (!st.is_empty() && !matches!(st, "index" | "mod" | "lib" | "main" | "__init__" | "types" | "utils") && st != last)
+                .then(|| st.to_string())
         });
         let stem = stem.unwrap_or_else(|| "misc".into());
         name = match base {

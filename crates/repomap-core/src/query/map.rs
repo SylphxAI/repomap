@@ -40,7 +40,11 @@ pub struct BudgetCut {
 }
 
 fn entry_points_line(e: &[String]) -> String {
-    if e.is_empty() { String::new() } else { format!("Entry points: {}\n", e.join(", ")) }
+    if e.is_empty() {
+        String::new()
+    } else {
+        format!("Entry points: {}\n", e.join(", "))
+    }
 }
 
 fn module_line(m: &ModuleSummary) -> String {
@@ -144,7 +148,8 @@ pub struct MapOptions {
 
 impl Index {
     pub fn map(&self, opts: &MapOptions) -> MapResult {
-        let focus = opts.focus.as_deref().map(|f| f.trim_start_matches("./").trim_matches('/').to_string()).filter(|f| !f.is_empty() && f != ".");
+        let focus =
+            opts.focus.as_deref().map(|f| f.trim_start_matches("./").trim_matches('/').to_string()).filter(|f| !f.is_empty() && f != ".");
         let in_focus = |path: &str| match &focus {
             Some(f) => path == f || path.starts_with(&format!("{f}/")),
             None => true,
@@ -180,11 +185,8 @@ impl Index {
             })
             .collect();
         syms.sort_by(|a, b| self.sym_rank[*b as usize].partial_cmp(&self.sym_rank[*a as usize]).unwrap());
-        let key_symbols: Vec<KeySymbol> = syms
-            .iter()
-            .take(limit)
-            .map(|&s| KeySymbol { symbol: self.sym_ref(s), callers: self.sym_in[s as usize].len() })
-            .collect();
+        let key_symbols: Vec<KeySymbol> =
+            syms.iter().take(limit).map(|&s| KeySymbol { symbol: self.sym_ref(s), callers: self.sym_in[s as usize].len() }).collect();
 
         // Modules: communities intersecting the focus.
         let mut modules = Vec::new();
@@ -247,7 +249,10 @@ impl Index {
         let mut outline = Vec::new();
         if focus.is_some() {
             for &f in ranked.iter().take(limit.max(20)) {
-                let mut ss: Vec<usize> = self.file_symbols(f).filter(|s| self.symbols[*s].parent.is_none_or(|p| self.symbols[p as usize].kind.is_container())).collect();
+                let mut ss: Vec<usize> = self
+                    .file_symbols(f)
+                    .filter(|s| self.symbols[*s].parent.is_none_or(|p| self.symbols[p as usize].kind.is_container()))
+                    .collect();
                 ss.truncate(30);
                 outline.push(Outline {
                     path: self.files[f as usize].path.clone(),

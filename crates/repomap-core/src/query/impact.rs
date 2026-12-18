@@ -198,11 +198,7 @@ impl Index {
             .collect();
         modules.sort();
         let direct = by_depth.first().map_or(0, |v| v.len());
-        let max_rank = targets
-            .iter()
-            .flat_map(|t| self.symbols_of(*t))
-            .map(|s| self.sym_rank[s as usize])
-            .fold(0f32, f32::max);
+        let max_rank = targets.iter().flat_map(|t| self.symbols_of(*t)).map(|s| self.sym_rank[s as usize]).fold(0f32, f32::max);
         let hot = {
             let mut r: Vec<f32> = self.sym_rank.clone();
             r.sort_by(|a, b| b.partial_cmp(a).unwrap());
@@ -272,7 +268,14 @@ impl ImpactResult {
         if self.deferred_files > 0 {
             let _ = writeln!(o, "\n## Not analysed\n{} fixture files in {} (callers there are not shown; target the dir or pass --include-fixtures); the risk above excludes them.", self.deferred_files, self.deferred_dirs.join(", "));
         }
-        let titles = ["Direct callers (will break if the contract changes)", "Indirect (depth 2)", "Indirect (depth 3)", "Depth 4", "Depth 5", "Depth 6"];
+        let titles = [
+            "Direct callers (will break if the contract changes)",
+            "Indirect (depth 2)",
+            "Indirect (depth 3)",
+            "Depth 4",
+            "Depth 5",
+            "Depth 6",
+        ];
         for (i, level) in self.by_depth.iter().enumerate() {
             let _ = writeln!(o, "\n## {}", titles[i.min(5)]);
             for s in level {
