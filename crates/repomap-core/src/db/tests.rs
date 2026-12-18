@@ -48,7 +48,7 @@ fn prisma() {
         "prisma/schema.prisma",
         r#"
 model User {
-  id        String   @id @default(cuid())
+  id        String   @id @default(uuid(7))
   email     String   @unique
   posts     Post[]
   createdAt DateTime @default(now()) @map("created_at")

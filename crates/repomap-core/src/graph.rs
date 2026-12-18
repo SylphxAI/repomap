@@ -263,6 +263,9 @@ fn pick_closest(index: &Index, from: u32, cands: &[u32]) -> Option<u32> {
     cands.iter().copied().max_by_key(|c| common_prefix(p, &index.files[*c as usize].path))
 }
 
+/// Compute file centrality with weighted PageRank. Each dependency receives a
+/// share of its caller's rank proportional to the edge weight. Files without
+/// outgoing edges redistribute their weight uniformly, as does teleportation.
 pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
     if n == 0 {
         return Vec::new();
