@@ -1,0 +1,5 @@
+[ci]
+classes = ["release"]
+formal = "lean4"
+formal_oracle = "formal/resolver/OracleMain.lean"
+formal_differential_test = "crates/repomap-core/tests/lean_differential.rs"

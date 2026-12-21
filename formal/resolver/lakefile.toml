@@ -1,0 +1,10 @@
+name = "resolver"
+version = "0.1.0"
+defaultTargets = ["ResolverSpec", "resolver-oracle"]
+
+[[lean_lib]]
+name = "ResolverSpec"
+
+[[lean_exe]]
+name = "resolver-oracle"
+root = "OracleMain"
