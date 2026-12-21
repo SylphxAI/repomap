@@ -45,3 +45,11 @@ tree-sitter-swift = "0.7"
 
 [dev-dependencies]
 tempfile = "3"
+
+[features]
+lean-oracle = []
+
+[[test]]
+name = "lean_differential"
+path = "tests/lean_differential.rs"
+required-features = ["lean-oracle"]

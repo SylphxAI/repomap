@@ -1,66 +1,85 @@
 name: ci
 
-# One build per pull request, shared by every job that needs the binary.
-# The merge queue runs only what the queue adds (macOS and Windows tests),
-# never the pull request checks a second time. `ci` is the one required check.
-
 on:
+  push:
+    branches: [main]
   pull_request:
   merge_group:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    if: github.repository_visibility == 'public' && github.event_name != 'merge_group'
+  static-and-policy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     timeout-minutes: 5
-    outputs:
-      db: ${{ steps.f.outputs.db }}
-      docker: ${{ steps.f.outputs.docker }}
-      code: ${{ steps.c.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
-        id: f
         with:
-          filters: |
-            db:
-              - 'crates/repomap-core/src/db.rs'
-              - 'crates/repomap-core/src/db/**'
-              - 'crates/repomap/src/dblive.rs'
-              - 'crates/repomap/src/tools.rs'
-              - 'Cargo.lock'
-              - '.github/workflows/ci.yml'
-            docker:
-              - 'Dockerfile*'
-              - '.dockerignore'
-              - 'crates/repomap/src/mcp.rs'
-              - '.github/workflows/ci.yml'
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
-        id: c
+          persist-credentials: false
+          fetch-depth: 0
+          path: source
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!.github/ISSUE_TEMPLATE/**'
-              - '!LICENSE'
-              - '!CHANGELOG.md'
-              - '!CONTRIBUTING.md'
-              - '!SECURITY.md'
+          repository: SylphxAI/.github
+          ref: f02d2bdd33ef1ceb62392b88d1db14b0a3611ebb
+          persist-credentials: false
+          path: policy
+      # Forward-only ratchet pending central classes for existing publishers,
+      # docs, benchmarks and Money workflows. Never execute source scripts here.
+      - name: Check tree against the shared CI standard
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
+        run: |
+          python3 -m pip install --only-binary=:all: --target "$RUNNER_TEMP/yaml" PyYAML==6.0.4
+          PYTHONPATH="$RUNNER_TEMP/yaml" python3 -P policy/.github/actions/stack-conformance/ci_standard.py check --repo source --repository "$GITHUB_REPOSITORY" --mode staged --base "$BASE"
 
-  # Skipped (so `ci` still passes) when a change touches only files no check
-  # reads: licence, changelog, contributing, security, issue templates.
-  build:
-    needs: changes
-    if: github.repository_visibility == 'public' && (github.event_name == 'workflow_dispatch' || (github.event_name != 'merge_group' && needs.changes.outputs.code == 'true'))
+
+  formal-proofs:
+    needs: static-and-policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install pinned Lean and verify both stages
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
+          bash formal/resolver/verify.sh
+
+  scale-and-chaos:
+    needs: static-and-policy
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Enforce time and size budgets on 600k symbols
+        run: |
+          set -eo pipefail
+          cargo test --locked -p sylphx-repomap-core --test integration map_budget_on_a_huge_focused_map_is_linear_and_exact -- --exact | tee "$RUNNER_TEMP/scale"
+          grep -F '1 passed; 0 failed' "$RUNNER_TEMP/scale"
+
+  real-contracts:
+    needs: static-and-policy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -84,9 +103,8 @@ jobs:
           name: repomap-linux-x64
           path: target/release/repomap
 
-  checks:
-    if: github.repository_visibility == 'public'
-    needs: build
+  e2e-and-live-truth:
+    needs: real-contracts
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -176,8 +194,7 @@ jobs:
         run: node scripts/graph-responsive.mjs
 
   action:
-    if: github.repository_visibility == 'public'
-    needs: build
+    needs: real-contracts
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -196,8 +213,7 @@ jobs:
       - run: test "${{ steps.s.outputs.score }}" -ge 0
 
   live-db:
-    needs: [changes, build]
-    if: github.repository_visibility == 'public' && needs.changes.outputs.db == 'true'
+    needs: real-contracts
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -205,7 +221,7 @@ jobs:
       id-token: write
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env: { POSTGRES_PASSWORD: pw, POSTGRES_DB: app }
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
@@ -232,29 +248,44 @@ jobs:
           create index posts_author_idx on posts(author_id);
           SQL
           PGPASSWORD=pw psql -h 127.0.0.1 -U postgres -d app -v ON_ERROR_STOP=1 -f /tmp/schema.sql
+          app_pass=$(openssl rand -hex 16)
+          echo "::add-mask::$app_pass"
+          PGPASSWORD=pw psql -h 127.0.0.1 -U postgres -d app -v ON_ERROR_STOP=1 -v app_pass="$app_pass" <<'SQL'
+          CREATE ROLE repomap_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'app_pass';
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO repomap_app;
+          SQL
+          PGPASSWORD="$app_pass" psql -h 127.0.0.1 -U repomap_app -d app -tAc "select not rolsuper and not rolbypassrls from pg_roles where rolname=current_user" | grep -qx t
           mysql -h 127.0.0.1 -uroot -ppw app < /tmp/schema.sql
+          echo "app_pass=$app_pass" >> "$GITHUB_ENV"
       - name: Introspect read-only and check nothing was written
         env:
-          PG_URL: postgres://postgres:pw@127.0.0.1:5432/app
           MY_URL: mysql://root:pw@127.0.0.1:3306/app
         run: |
           set -euo pipefail
           B=bin/repomap
           F=crates/repomap-core/tests/fixture
+          pg_host=127.0.0.1:5432/app
+          printf -v PG_URL 'postgres://%s:%s@%s' repomap_app "$app_pass" "$pg_host"
+          export PG_URL
           for v in PG_URL MY_URL; do
             $B db --url-env $v --json -C $F > /tmp/$v.json
             jq -e '.tables | map(select(.name=="posts"))[0].foreign_keys[0].ref_table == "users"' /tmp/$v.json
             jq -e '.tables | map(select(.name=="users"))[0].foreign_keys[0].ref_table == "orgs"' /tmp/$v.json
+            if grep -Fq "$app_pass" /tmp/$v.json; then exit 1; fi
             ! grep -q 'pw@' /tmp/$v.json
             $B db posts --url-env $v -C $F | grep -q author_id
           done
-          PGPASSWORD=pw psql -h 127.0.0.1 -U postgres -d app -tAc "select count(*) from information_schema.tables where table_schema='public'" | grep -qx 3
-          if $B db --url postgres://postgres:wrongsecret@127.0.0.1:5432/app 2> /tmp/err.txt; then exit 1; fi
+          PGPASSWORD="$app_pass" psql -h 127.0.0.1 -U repomap_app -d app -tAc "select count(*) from information_schema.tables where table_schema='public'" | grep -qx 3
+          bad_pass=wrongsecret
+          printf -v bad_url 'postgres://%s:%s@%s' repomap_app "$bad_pass" "$pg_host"
+          if $B db --url "$bad_url" 2> /tmp/err.txt; then exit 1; fi
           ! grep -q wrongsecret /tmp/err.txt
 
   docker:
-    needs: [changes, build]
-    if: github.repository_visibility == 'public' && needs.changes.outputs.docker == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+    needs: real-contracts
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -283,7 +314,11 @@ jobs:
           grep -q 'verifyToken' /tmp/out.jsonl
 
   plain-language:
-    if: github.repository_visibility == 'public' && github.event_name != 'merge_group'
+    needs: static-and-policy
+    permissions:
+      contents: read
+      pull-requests: read
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -293,7 +328,10 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/plain-language@main
 
   chat-senders:
-    if: github.repository_visibility == 'public'
+    needs: static-and-policy
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -305,6 +343,10 @@ jobs:
           mode: fail
 
   rust-size:
+    needs: static-and-policy
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -315,7 +357,11 @@ jobs:
         run: python3 scripts/check-rust-size.py
 
   identifiers:
-    if: github.repository_visibility == 'public' && github.event_name != 'merge_group'
+    needs: static-and-policy
+    permissions:
+      contents: read
+      pull-requests: read
+    if: github.event_name != 'merge_group'
     name: Identifiers
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -331,7 +377,11 @@ jobs:
   # plain name: GitHub adds the matrix value, and a skipped run does not show
   # an unexpanded `${{ matrix.os }}`.
   other-os:
-    if: github.repository_visibility == 'public' && github.event_name == 'merge_group'
+    needs: static-and-policy
+    permissions:
+      contents: read
+      pull-requests: read
+    if: github.event_name == 'merge_group'
     name: test other OS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -345,44 +395,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo test --locked --workspace
 
-  ci:
-    if: ${{ always() && github.repository_visibility == 'public' }}
-    needs: [changes, build, checks, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Every job that ran passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for r in $RESULTS; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
-          done
-
-  # The org-wide required check name. Skipped lanes pass; a failed or
-  # cancelled lane fails.
   ci-ok:
     if: always()
-    needs: [changes, build, checks, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
-    # The reserved gate pool (Kueue queue scale-set-gate, never lends): an
-    # `if: always()` verdict still runs after its run is cancelled, and that run
-    # keeps its concurrency group until it does, so on a busy build pool a
-    # superseded run held the next one (SylphxAI/agents#4222, 2026-10-02).
+    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     steps:
-      - uses: SylphxAI/.github/.github/actions/needs-pass@main # main
+      - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
           required: >-
-            chat-senders,
-            ${{ (github.event_name != 'merge_group') && 'changes,identifiers' || '' }},
-            ${{ (github.event_name == 'merge_group') && 'other-os' || '' }},
-            ${{ (needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name != 'merge_group' && needs.changes.outputs.code == 'true'))) && 'build' || '' }},
-            ${{ (needs.build.result == 'success') && 'checks,action' || '' }},
-            ${{ (needs.changes.result == 'success' && needs.build.result == 'success' && needs.changes.outputs.db == 'true') && 'live-db' || '' }},
-            ${{ (needs.changes.result == 'success' && needs.build.result == 'success' && needs.changes.outputs.docker == 'true') && 'docker' || '' }}
+            static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,
+            action,live-db,docker,chat-senders,rust-size,
+            ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers' }}

@@ -337,3 +337,10 @@ mod tests {
         assert_eq!(strip_ext("a/b.test.ts"), "a/b");
     }
 }
+
+/// Test bridge keeping the resolver private in normal builds.
+#[cfg(feature = "lean-oracle")]
+#[doc(hidden)]
+pub fn resolve_relative_js(index: &Index, spec: &str) -> Vec<u32> {
+    resolver::Resolver::new(index).resolve(0, Lang::TypeScript, spec)
+}
