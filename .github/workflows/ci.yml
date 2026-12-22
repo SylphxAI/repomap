@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: SylphxAI/.github
-          ref: f02d2bdd33ef1ceb62392b88d1db14b0a3611ebb
+          ref: 8a12a51cba9de9703f9b328256d6dbd94dcc1217
           persist-credentials: false
           path: policy
       # Forward-only ratchet pending central classes for existing publishers,
@@ -53,13 +53,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Install pinned Lean and verify both stages
+      - name: Verify Lean proofs and resolver differential (A/B)
         run: |
           set -euo pipefail
           curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
           bash formal/resolver/verify.sh
+      - name: Verify Rust boundaries with Kani 0.68.0 (Stage C)
+        run: |
+          set -euo pipefail
+          cargo install --locked kani-verifier --version '=0.68.0'
+          cargo kani setup
+          kani --version | grep -F 'Kani Rust Verifier 0.68.0 '
+          kani crates/repomap-core/src/kani_proofs.rs --output-format terse | tee "$RUNNER_TEMP/kani.log"
+          grep -Fx 'Complete - 3 successfully verified harnesses, 0 failures, 3 total.' "$RUNNER_TEMP/kani.log"
 
   scale-and-chaos:
     needs: static-and-policy

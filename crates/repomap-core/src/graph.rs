@@ -246,13 +246,8 @@ fn join(dir: &str, rel: &str) -> String {
     }
 }
 
-fn strip_ext(path: &str) -> &str {
-    let name_start = path.rfind('/').map_or(0, |i| i + 1);
-    match path[name_start..].find('.') {
-        Some(i) => &path[..name_start + i],
-        None => path,
-    }
-}
+mod stem;
+use stem::strip_ext;
 
 fn common_prefix(a: &str, b: &str) -> usize {
     a.split('/').zip(b.split('/')).take_while(|(x, y)| x == y).count()

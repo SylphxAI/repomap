@@ -1,3 +1,4 @@
+use super::containment::under;
 use super::*;
 pub(super) const MAX_FILE_BYTES: u64 = 1_000_000;
 
@@ -163,10 +164,6 @@ pub fn fixture_trees<'a>(paths: impl Iterator<Item = &'a str>, min: usize) -> Ve
     let mut v: Vec<DeferredDir> = trees.into_iter().map(|(dir, files)| DeferredDir { dir: dir.to_string(), files }).collect();
     v.sort_by(|a, b| a.dir.cmp(&b.dir));
     v
-}
-
-pub(super) fn under(path: &str, dir: &str) -> bool {
-    path.len() > dir.len() && path.starts_with(dir) && path.as_bytes()[dir.len()] == b'/'
 }
 
 pub fn included(path: &str, include: &[String]) -> bool {

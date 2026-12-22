@@ -430,6 +430,8 @@ fn assemble(root: PathBuf, kept: &[(&Candidate, CacheEntry)]) -> Index {
     index
 }
 
+mod containment;
+use containment::under;
 mod walk;
 pub use walk::*;
 mod git;

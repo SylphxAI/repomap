@@ -1,5 +1,7 @@
 use super::*;
 
+mod budget;
+
 #[derive(Debug, Serialize)]
 pub struct MapResult {
     pub root: String,
@@ -302,7 +304,7 @@ impl MapResult {
     pub fn fit_tokens(&mut self, tokens: usize) {
         self.budget = None;
         let mut chars = self.text().chars().count();
-        if chars.div_ceil(4) <= tokens {
+        if budget::fits(chars, 0, tokens) {
             return;
         }
         let len = |s: &str| s.chars().count();
@@ -310,7 +312,7 @@ impl MapResult {
         let mut ocur = self.outline.len();
         loop {
             let note = note_text(&cut).map_or(0, |n| len(&n));
-            if (chars + note).div_ceil(4) <= tokens {
+            if budget::fits(chars, note, tokens) {
                 break;
             }
             // Cursor over files still above 3 symbols, from the lowest-ranked end.
