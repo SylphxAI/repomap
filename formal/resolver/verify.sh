@@ -25,6 +25,7 @@ for pattern in [r'\b(?:theorem|lemma)\s+(\S+)', r'#print axioms (\S+)']:
         raise SystemExit('unexpected theorem set')
 PY
 lake build resolver-oracle
+lake env lean -DwarningAsError=true Obligations.lean
 report=$(lake env lean -DwarningAsError=true ResolverSpec.lean)
 printf '%s\n' "$report"
 python3 - "$report" <<'PY'
