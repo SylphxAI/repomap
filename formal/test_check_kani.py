@@ -36,6 +36,9 @@ class KaniEvidenceTests(unittest.TestCase):
         cases = {
             'duplicate masks missing harness': [REPORT[2], *REPORT[1:]],
             'unknown replacement harness': ['Checking harness other...', *REPORT[1:]],
+            'orphan success before first harness': [SUCCESS, REPORT[0], *REPORT[2:]],
+            'duplicate success masks missing result': [*REPORT[:2], SUCCESS, REPORT[2], *REPORT[4:]],
+            'completion before last success': [*REPORT[:-2], SUMMARY, SUCCESS],
             'missing result': REPORT[:1] + REPORT[2:],
             'failed result': [REPORT[0], 'VERIFICATION:- FAILED', *REPORT[2:]],
             'extra success': [*REPORT[:-1], SUCCESS, SUMMARY],
