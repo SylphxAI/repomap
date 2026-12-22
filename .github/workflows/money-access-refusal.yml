@@ -6,6 +6,7 @@ permissions:
   id-token: write
 jobs:
   verify:
+    if: github.ref == 'refs/heads/main'
     name: Verify Access (${{ matrix.declaration }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
