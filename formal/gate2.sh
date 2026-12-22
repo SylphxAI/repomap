@@ -8,7 +8,7 @@ verify_kani() (
   cargo install --locked kani-verifier --version '=0.68.0'
   cargo kani setup
   kani --version | grep -F 'Kani Rust Verifier 0.68.0 '
-  kani crates/repomap-core/src/kani_proofs.rs --output-format terse | tee "$RUNNER_TEMP/kani.log"
+  kani crates/repomap-core/src/kani_proofs.rs --output-format regular | tee "$RUNNER_TEMP/kani.log"
   python3 formal/check_kani.py "$RUNNER_TEMP/kani.log"
 )
 verify_kani &
