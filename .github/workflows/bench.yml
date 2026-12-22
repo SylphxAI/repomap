@@ -107,7 +107,6 @@ jobs:
           REPOMAP_EMBED=0 python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-keywords.json
           python3 scripts/bench_search.py /tmp/before/repomap bench/search $C out/large-before.json
       - name: semble on the same runner
-        continue-on-error: true
         run: |
           set -euo pipefail
           pip install -q uv

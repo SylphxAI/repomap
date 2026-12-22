@@ -62,6 +62,7 @@ jobs:
           retention-days: 1
 
   plan:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     outputs:
       shards: ${{ steps.p.outputs.shards }}
@@ -176,13 +177,15 @@ jobs:
           python3 bench/localization/localize.py run bin/repomap bench/localization/${{ needs.plan.outputs.manifest }} /tmp/repos out/shard-${{ matrix.shard }}.json \
             --shard ${{ matrix.shard }}/${{ needs.plan.outputs.count }} "${extra[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" | tail -n 400
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: shard-${{ matrix.shard }}
+          if-no-files-found: error
           path: out/
           retention-days: 1
 
   summary:
+    timeout-minutes: 15
     needs: [plan, run]
     if: always() && needs.run.result != 'cancelled'
     runs-on: ubuntu-latest

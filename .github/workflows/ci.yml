@@ -245,17 +245,30 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The catalog Dockerfile downloads a pinned release and copies no source.
+      # Reuse only an exact image on pre-merge runs; always exercise MCP below.
+      - name: Restore catalog image
+        id: image
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/repomap-ci.tar
+          key: catalog-${{ runner.arch }}-${{ hashFiles('Dockerfile', '.dockerignore', '.github/workflows/ci.yml') }}
+      - if: steps.image.outputs.cache-hit == 'true'
+        run: docker load -i "$RUNNER_TEMP/repomap-ci.tar"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: steps.image.outputs.cache-hit != 'true'
       # Test the root Dockerfile used by MCP catalogs. GHCR uses Dockerfile.release.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        if: steps.image.outputs.cache-hit != 'true'
         env:
           DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: .
           load: true
           tags: repomap:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - if: steps.image.outcome == 'success' && steps.image.outputs.cache-hit != 'true'
+        run: docker save -o "$RUNNER_TEMP/repomap-ci.tar" repomap:ci
       - name: MCP over stdio from the container
         run: |
           set -euo pipefail
