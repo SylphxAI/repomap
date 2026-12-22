@@ -39,4 +39,8 @@ if pending:
     raise SystemExit('missing reports: ' + str(pending))
 PY
 export RESOLVER_ORACLE="$PWD/.lake/build/bin/resolver-oracle"
-cargo test --locked --manifest-path ../../Cargo.toml -p sylphx-repomap-core --features lean-oracle --test lean_differential -- --nocapture
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+cargo test --locked --manifest-path ../../Cargo.toml -p sylphx-repomap-core --features lean-oracle --test lean_differential -- relative_js_resolution --exact --nocapture 2>&1 | tee "$log"
+grep -Fx '10004 relative JS resolutions matched' "$log"
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log"

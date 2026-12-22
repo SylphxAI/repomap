@@ -21,6 +21,7 @@ fn relative_js_resolution() {
         seed ^= seed << 17;
         seed
     };
+    let mut matched = 0;
     for case in 0..10004 {
         index.files.truncate(1);
         index.path_ix.retain(|_, id| *id == 0);
@@ -74,9 +75,11 @@ fn relative_js_resolution() {
         let expected: Option<u32> = serde_json::from_str(&line).unwrap();
         let actual = resolve_relative_js(&index, &format!("./{base}"));
         assert_eq!(actual, expected.into_iter().collect::<Vec<_>>(), "case {case}: {base:?} {files:?}");
+        matched += 1;
     }
     drop(input);
     assert!(oracle.wait().unwrap().success());
     assert!(output.fill_buf().unwrap().is_empty());
-    eprintln!("10004 relative JS resolutions matched");
+    assert_eq!(matched, 10004);
+    eprintln!("{matched} relative JS resolutions matched");
 }

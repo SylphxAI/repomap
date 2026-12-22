@@ -14,80 +14,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  static-and-policy:
-    runs-on: ubuntu-latest
+  gates:
+    uses: SylphxAI/.github/.github/workflows/standard-ci.yml@main
     permissions:
       contents: read
       pull-requests: read
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          path: source
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: SylphxAI/.github
-          ref: 8a12a51cba9de9703f9b328256d6dbd94dcc1217
-          persist-credentials: false
-          path: policy
-      # Forward-only ratchet pending central classes for existing publishers,
-      # docs, benchmarks and Money workflows. Never execute source scripts here.
-      - name: Check tree against the shared CI standard
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
-        run: |
-          python3 -m pip install --only-binary=:all: --target "$RUNNER_TEMP/yaml" PyYAML==6.0.4
-          PYTHONPATH="$RUNNER_TEMP/yaml" python3 -P policy/.github/actions/stack-conformance/ci_standard.py check --repo source --repository "$GITHUB_REPOSITORY" --mode staged --base "$BASE"
-
-
-  formal-proofs:
-    needs: static-and-policy
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Verify Lean proofs and resolver differential (A/B)
-        run: |
-          set -euo pipefail
-          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
-          bash formal/resolver/verify.sh
-      - name: Verify Rust boundaries with Kani 0.68.0 (Stage C)
-        run: |
-          set -euo pipefail
-          cargo install --locked kani-verifier --version '=0.68.0'
-          cargo kani setup
-          kani --version | grep -F 'Kani Rust Verifier 0.68.0 '
-          kani crates/repomap-core/src/kani_proofs.rs --output-format terse | tee "$RUNNER_TEMP/kani.log"
-          grep -Fx 'Complete - 3 successfully verified harnesses, 0 failures, 3 total.' "$RUNNER_TEMP/kani.log"
-
-  scale-and-chaos:
-    needs: static-and-policy
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Enforce time and size budgets on 600k symbols
-        run: |
-          set -eo pipefail
+      checks: read
+      actions: read
+    with:
+      conformance-mode: enforce
+      static-cmd: cargo fmt --all --check && python3 scripts/check-rust-size.py
+      formal-cmd: bash formal/gate2.sh
+      contracts-cmd: cargo test --locked -p sylphx-repomap-core --test integration
+      chaos-cmd: |
           cargo test --locked -p sylphx-repomap-core --test integration map_budget_on_a_huge_focused_map_is_linear_and_exact -- --exact | tee "$RUNNER_TEMP/scale"
           grep -F '1 passed; 0 failed' "$RUNNER_TEMP/scale"
+      e2e-cmd: |
+        cargo build --locked -p sylphx-repomap --bin repomap
+        target/debug/repomap trace handleRefresh decode -C crates/repomap-core/tests/fixture
 
+  # Keep the platform, service and release-artifact checks mandatory.
   real-contracts:
-    needs: static-and-policy
+    needs: gates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -101,7 +49,6 @@ jobs:
       # binary is shared with every later job through the BuildCache
       # run-store, never GitHub artifact storage (its org quota can stop
       # every upload; see SylphxAI/.github docs/run-store.md).
-      - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --release --locked --workspace
       - run: cargo build --release --locked -p sylphx-repomap
@@ -322,7 +269,7 @@ jobs:
           grep -q 'verifyToken' /tmp/out.jsonl
 
   plain-language:
-    needs: static-and-policy
+    needs: gates
     permissions:
       contents: read
       pull-requests: read
@@ -336,7 +283,7 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/plain-language@main
 
   chat-senders:
-    needs: static-and-policy
+    needs: gates
     permissions:
       contents: read
       pull-requests: read
@@ -350,22 +297,8 @@ jobs:
         with:
           mode: fail
 
-  rust-size:
-    needs: static-and-policy
-    permissions:
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Check Rust source files (500 physical lines maximum)
-        run: python3 scripts/check-rust-size.py
-
   identifiers:
-    needs: static-and-policy
+    needs: gates
     permissions:
       contents: read
       pull-requests: read
@@ -385,7 +318,7 @@ jobs:
   # plain name: GitHub adds the matrix value, and a skipped run does not show
   # an unexpanded `${{ matrix.os }}`.
   other-os:
-    needs: static-and-policy
+    needs: gates
     permissions:
       contents: read
       pull-requests: read
@@ -405,7 +338,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
+    needs: [gates, real-contracts, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, other-os]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -416,6 +349,6 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: >-
-            static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,
-            action,live-db,docker,chat-senders,rust-size,
+            gates,real-contracts,e2e-and-live-truth,
+            action,live-db,docker,chat-senders,
             ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers' }}
