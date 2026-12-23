@@ -53,7 +53,7 @@ impl Index {
         let budget = tokens * 4;
         let limit = limit.clamp(1, 16);
         let query = query.trim();
-        let exact = self
+        let mut exact = self
             .named(query.rsplit('.').next().unwrap_or_default())
             .map(|matches| {
                 matches
@@ -66,6 +66,9 @@ impl Index {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        if exact.is_empty() {
+            exact = self.explicit_methods(query);
+        }
         let direct = !exact.is_empty() && exact.len() <= 16;
         let hits = if direct {
             exact
@@ -91,6 +94,7 @@ impl Index {
         let mut brief = Brief { deferred_files: self.deferred_files(), ..Default::default() };
         let mut evidence = Vec::new();
         let mut tests = BTreeSet::new();
+        let mut related = BTreeSet::new();
         let mut files = HashSet::new();
         let mut ids = Vec::new();
         let mut contracts = BTreeSet::new();
@@ -148,7 +152,10 @@ impl Index {
                 }
             }
             for &(other, count) in history.get(&file).into_iter().flatten().take(3) {
-                evidence.push(format!("changed together ({count}) {} + {}", f.path, self.files[other as usize].path));
+                // A single shared commit may be a repository import.
+                if count >= 2 {
+                    related.insert((std::cmp::Reverse(count), file.min(other), file.max(other)));
+                }
             }
             if ids.len() == limit {
                 break;
@@ -173,17 +180,6 @@ impl Index {
                 brief.omitted += 1;
             }
         }
-        let mut unique = HashSet::new();
-        for row in evidence {
-            if !unique.insert(row.clone()) {
-                continue;
-            }
-            brief.evidence.push(row);
-            if !brief.fits(budget - 16) {
-                brief.evidence.pop();
-                brief.omitted += 1;
-            }
-        }
         for (i, id) in ids.into_iter().enumerate() {
             let src = self.verified_source(self.symbols[id as usize].file).map_err(|e| e.to_string())?;
             let unit = &mut brief.targets[i];
@@ -198,9 +194,100 @@ impl Index {
                 brief.targets[i].code = None;
             }
         }
+        for (std::cmp::Reverse(count), left, right) in related {
+            if !files.contains(&left) || !files.contains(&right) {
+                evidence
+                    .push(format!("changed together ({count}) {} + {}", self.files[left as usize].path, self.files[right as usize].path));
+            }
+        }
+        let mut unique = HashSet::new();
+        for row in evidence {
+            if !unique.insert(row.clone()) {
+                continue;
+            }
+            brief.evidence.push(row);
+            if !brief.fits(budget - 16) {
+                brief.evidence.pop();
+                brief.omitted += 1;
+            }
+        }
         if !brief.fits(budget) {
             return Err("brief metadata exceeds budget".into());
         }
         Ok(brief)
+    }
+
+    /// A prose task can name several implementations of the same member.
+    /// Require an unambiguous qualified reference or at least two explicit
+    /// owners. An ordinary word matching a common method is insufficient.
+    fn explicit_methods(&self, query: &str) -> Vec<u32> {
+        let words = query.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty()).take(96).collect::<Vec<_>>();
+        let owners: HashSet<_> = words.iter().copied().filter(|w| w.starts_with(char::is_uppercase)).collect();
+        let mut chosen = Vec::new();
+        let mut checked = HashSet::new();
+        for word in words {
+            if word.len() < 2 || !checked.insert(word) || owners.is_empty() {
+                continue;
+            }
+            let Some(matches) = self.named(word) else { continue };
+            if matches.len() > 1024 {
+                continue;
+            }
+            let mut ids = Vec::new();
+            let mut classes = HashSet::new();
+            for &id in matches.iter() {
+                let s = &self.symbols[id as usize];
+                let Some(owner) = s.owner.as_deref().filter(|v| owners.contains(v)) else { continue };
+                if !s.kind.is_callable() {
+                    continue;
+                }
+                classes.insert(owner);
+                ids.push(id);
+            }
+            if ids.is_empty() || ids.len() > 16 {
+                continue;
+            }
+            if classes.len() == 1 {
+                let qualified = self.symbols[ids[0] as usize].qualified();
+                if !query.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '.')).any(|w| w.trim_matches('.') == qualified) {
+                    continue;
+                }
+            }
+            // Avoid guessing which shared operation the user intended.
+            if !chosen.is_empty() {
+                return Vec::new();
+            }
+            chosen = ids;
+        }
+        chosen
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::BuildOptions;
+    #[test]
+    fn address_two_named_implementations_without_paying_for_the_other_owners() {
+        let tmp = tempfile::tempdir().unwrap();
+        for owner in ["Base", "BlueProvider", "GreenProvider", "RedProvider"] {
+            std::fs::write(
+                tmp.path().join(format!("{owner}.py")),
+                format!("class {owner}:\n    def deliver(self, item):\n        return item\n    def collect(self): pass\n"),
+            )
+            .unwrap();
+        }
+        let index = Index::build(tmp.path(), &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let query = "Update deliver in RedProvider and BlueProvider with retries";
+        let first = index.brief(query, &[], 256, 6).unwrap();
+        let names = first.targets.iter().map(|t| t.anchor.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names, ["BlueProvider.deliver", "RedProvider.deliver"]);
+        assert!(first.targets.iter().all(|t| t.code.is_some()));
+        let next = index.brief(query, &[first.targets[0].anchor.clone()], 256, 6).unwrap();
+        assert!(next.targets[0].seen && next.targets[0].code.is_none() && next.targets[1].code.is_some());
+        assert!(index.explicit_methods("BlueProvider should deliver retries").is_empty());
+        assert!(index.explicit_methods("Both BlueProvider and GreenProvider deliver and collect").is_empty());
+        assert_eq!(index.explicit_methods("Change BlueProvider.deliver.").len(), 1);
+        assert!(index.explicit_methods("Skip AnotherBlueProvider.deliver").is_empty());
     }
 }

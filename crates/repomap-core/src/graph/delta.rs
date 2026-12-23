@@ -29,11 +29,11 @@ impl Reuse<'_> {
 }
 
 pub(crate) fn forwarding(f: &FileFacts) -> Option<[u8; 32]> {
-    if f.reexports.is_empty() {
+    if f.reexports.is_empty() && f.go.is_none() {
         return None;
     }
     use sha2::{Digest, Sha256};
-    let bytes = postcard::to_stdvec(&(&f.imports, &f.reexports)).expect("forwarding data");
+    let bytes = postcard::to_stdvec(&(&f.imports, &f.reexports, &f.go)).expect("forwarding data");
     Some(Sha256::digest(&bytes).into())
 }
 
@@ -44,6 +44,7 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
     let mut clean = Vec::with_capacity(facts.len());
     let mut affected = HashSet::new();
     let mut modules = Vec::new();
+    let mut methods = HashSet::new();
     let mut shifted = false;
     for (i, (file, prev)) in index.files.iter().zip(&old.files).enumerate() {
         if file.path != prev.path || file.lang != prev.lang {
@@ -59,7 +60,13 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
             return false;
         }
         if old.forwards[i] != forwarding(facts[i]) {
-            modules.push(i);
+            if file.lang == Some(Lang::Go) {
+                // Structural conformance can change when another method is
+                // added to a type. Invalidate even users without imports.
+                methods.insert(parent_dir(&file.path));
+            } else {
+                modules.push(i);
+            }
         }
         let new = index.file_symbols(i as u32);
         let prior = old.file_symbols(i as u32);
@@ -80,6 +87,13 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
                 || a.arity != b.arity
             {
                 affected.extend([a.name.as_str(), b.name.as_str()]);
+            }
+        }
+    }
+    if !methods.is_empty() {
+        for (i, f) in index.files.iter().enumerate() {
+            if f.lang == Some(Lang::Go) && methods.contains(parent_dir(&f.path)) {
+                clean[i] = false;
             }
         }
     }

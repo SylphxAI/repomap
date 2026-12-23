@@ -5,6 +5,7 @@ mod aliases;
 mod bindings;
 mod communities;
 pub(crate) mod delta;
+mod interfaces;
 mod resolver;
 pub use communities::*;
 
@@ -115,9 +116,7 @@ fn edges(
     reuse: Option<&delta::Reuse<'_>>,
 ) -> (Vec<SymEdge>, Vec<FileEdge>) {
     let n = index.files.len();
-    // 2. Resolve calls and aggregate one row of file edges at a time. File ids
-    // are dense, so a reusable row replaces two graph-wide hash tables. Only
-    // the touched destinations are sorted and reset for each source.
+    let refinement = prior.is_some().then(|| interfaces::Interfaces::new(index, facts));
     let mut sym_edges = Vec::with_capacity(prior.map_or(0, |p| p.0.len()));
     let mut file_edges = Vec::with_capacity(prior.map_or(0, |p| p.1.len()));
     let mut imported = vec![false; n];
@@ -194,21 +193,8 @@ fn edges(
             if cands.is_empty() {
                 continue;
             }
-            if let Some(ty) = c.receiver_type.as_deref().filter(|_| prior.is_some() && bound.is_none()) {
-                prefer(&mut cands, |s| {
-                    let symbol = &index.symbols[*s as usize];
-                    let target = symbol.file as usize;
-                    let visible = target == i || imported[target] || (same_package && parent_dir(&index.files[target].path) == dir);
-                    visible && index.files[target].lang == entry.lang && symbol.owner.as_deref() == Some(ty)
-                });
-            }
-            // A fixed argument count can distinguish overloads. If a
-            // definition has defaults, splats or unknown form, retain it.
-            if let Some(n) = c.arity.filter(|_| prior.is_some() && cands.len() > 1) {
-                let arity = |s: &u32| index.symbols[*s as usize].arity;
-                if cands.iter().any(|s| arity(s) == Some(n)) {
-                    cands.retain(|s| arity(s).is_none_or(|v| v == n));
-                }
+            if let Some(methods) = &refinement {
+                methods.refine(index, i, c, bound.is_none(), &mut cands, &imported);
             }
             if bound.is_none() {
                 choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);

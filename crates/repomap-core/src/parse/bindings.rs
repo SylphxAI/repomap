@@ -22,6 +22,7 @@ struct Scope<'a> {
 
 #[derive(Default)]
 pub(super) struct Bindings<'a> {
+    modules: std::collections::HashSet<&'a str>,
     names: HashMap<&'a str, Vec<Scope<'a>>>,
 }
 
@@ -34,6 +35,15 @@ fn field<'a>(node: Node, name: &str, src: &'a str) -> Option<&'a str> {
 }
 
 impl<'a> Bindings<'a> {
+    pub(super) fn rust_modules(&mut self, root: Node, src: &'a str) {
+        let mut cursor = root.walk();
+        self.modules.extend(
+            root.named_children(&mut cursor)
+                .filter(|n| n.kind() == "mod_item" && n.child_by_field_name("body").is_none())
+                .filter_map(|n| field(n, "name", src)),
+        );
+    }
+
     fn insert(&mut self, key: &'a str, start: usize, end: usize, target: Target<'a>) {
         if !key.is_empty() && key.len() <= 120 {
             self.names.entry(key).or_default().push(Scope { start, end, target });
@@ -125,7 +135,8 @@ impl<'a> Bindings<'a> {
                 }
                 let (path, alias) = spec.split_once(" as ").map_or((spec, None), |(p, a)| (p, Some(a.trim())));
                 let Some((prefix, name)) = path.rsplit_once("::") else { return };
-                if matches!(prefix.split("::").next(), Some("crate" | "super" | "self")) {
+                let first = prefix.split("::").next().unwrap_or_default();
+                if self.modules.contains(first) || matches!(first, "crate" | "super" | "self") {
                     self.insert(alias.unwrap_or(name), 0, src.len(), Target::Import(spec, name));
                 }
             }

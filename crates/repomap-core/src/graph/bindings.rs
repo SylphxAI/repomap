@@ -32,6 +32,9 @@ impl Imports {
             result.ends.reserve(facts.imports.len());
         }
         for spec in &facts.imports {
+            let local = lang == crate::lang::Lang::Rust
+                && spec.split_once("::").is_some_and(|(name, _)| facts.imports.binary_search(&format!("mod:{name}")).is_ok());
+            let spec = if local { &format!("self::{spec}") } else { spec };
             let mut ids = resolver.resolve(file, lang, spec);
             if bound {
                 ids.sort_unstable();
