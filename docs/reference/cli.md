@@ -6,7 +6,7 @@ repomap setup [--client a,b] [--claude-hooks] [--dry-run] [--remove]
 repomap serve [dir] [--port 7878] [--host 127.0.0.1] [--no-open]
 repomap export [dir] [--out repomap.html] [--json]    self-contained HTML (or graph JSON)
 repomap map [focus-dir] [-C root] [--limit N] [--tokens N] [--json]
-repomap search <query…> [--focus-lines] [--path P] [--kind K] [--limit N] [--json]
+repomap search <query…> [--path P] [--kind K] [--limit N] [--json]
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
@@ -26,7 +26,7 @@ repomap hook                                         Claude Code PreToolUse hook
 repomap version
 ```
 
-Use `repomap search --focus-lines "$(cat issue.txt)"` to prioritize locations, calls and identifiers from a report within each file. The query must contain a line break or exceed 128 bytes after trimming. The option keeps the original span boundaries. It can select a different function in a file, so use normal search for the original order. The MCP equivalent is `focus_lines: true` on a single `search` call.
+Use `repomap search "$(cat issue.txt)"` for a bug report. When the trimmed query spans multiple lines or exceeds 128 bytes, search automatically prioritizes reported locations, calls and title words within each file. A uniquely supported syntax node can narrow the displayed lines. The symbol still identifies the full declaration for edits.
 
 Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to index huge fixture trees (`tests/cases`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` with 1,000+ files, under 10% named like tests), which are deferred by default. A target or `--path` inside one indexes it on demand; results say how many files were not analysed.
 

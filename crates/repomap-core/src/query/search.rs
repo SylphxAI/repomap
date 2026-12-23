@@ -77,18 +77,7 @@ impl Index {
         self.search_with_intent(query, opts, exact_symbols_enabled())
     }
 
-    /// For long or multi-line reports, prioritize existing spans using source
-    /// positions, declaration names and title terms. This selects the same
-    /// within-file ranking as `REPOMAP_TUNE=lines=3` for this request only.
-    pub fn search_focused(&self, query: &str, opts: &SearchOptions) -> SearchResult {
-        self.search_ranked(query, opts, exact_symbols_enabled(), Some(3))
-    }
-
     fn search_with_intent(&self, query: &str, opts: &SearchOptions, exact_symbols: bool) -> SearchResult {
-        self.search_ranked(query, opts, exact_symbols, None)
-    }
-
-    fn search_ranked(&self, query: &str, opts: &SearchOptions, exact_symbols: bool, line_profile: Option<u8>) -> SearchResult {
         let path_ok = |file: u32| -> bool {
             let f = &self.files[file as usize];
             if !opts.include_tests && f.is_test {
@@ -344,7 +333,7 @@ impl Index {
         if profile.intent > 0 {
             intent::rerank(self, q, &qt, &mut ranked);
         }
-        lines::rerank(self, q, &qt, &mut ranked, line_profile.unwrap_or(profile.lines));
+        lines::rerank(self, q, &qt, &mut ranked, profile.lines);
         // A method inside a small class can share its chunk, or even its
         // first line, with the class. Preserve the requested symbol's identity.
         if exact_symbols {

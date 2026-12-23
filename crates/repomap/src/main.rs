@@ -32,7 +32,7 @@ Commands:
                         (--host 0.0.0.0 requires a token: --token/REPOMAP_TOKEN, or one is generated)
   export [dir]          Write a self-contained HTML map (--out repomap.html) or --json
   map [dir]             Modules, central files, key symbols (--focus <dir> to zoom in, --tokens N to cap the size)
-  search <query>        Hybrid code search (--focus-lines for long issue reports)
+  search <query>        Hybrid code search
   context --query TASK  Change brief (--tokens N, --seen anchors.json)
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)

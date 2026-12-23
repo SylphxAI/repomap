@@ -188,11 +188,7 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
             };
             // Keep the existing Value conversion for JSON, including the
             // numeric representation of f32 scores and object key order.
-            let result = if args.get("focus_lines").and_then(Value::as_bool) == Some(true) {
-                index.search_focused(query, &opts)
-            } else {
-                index.search(query, &opts)
-            };
+            let result = index.search(query, &opts);
             let text = if render == SearchRender::Json { String::new() } else { result.text() };
             let json = if render == SearchRender::Text { Value::Null } else { serde_json::to_value(result).unwrap_or(Value::Null) };
             Ok(Output { text, json })

@@ -21,7 +21,6 @@ pub fn definitions() -> Vec<Value> {
             "description": "Hybrid code search over AST chunks (whole functions, methods, classes): symbol names, BM25 keywords and a local code embedding model, so identifiers and plain questions both work, e.g. \"parseConfig\", \"refresh token expiry\" or \"where are failed requests retried\". Returns ranked file:line ranges with the matching lines.",
             "inputSchema": {"type": "object", "required": ["query"], "properties": {
                 "query": {"type": "string"},
-                "focus_lines": {"type": "boolean", "description": "Prioritize source locations within each file for long or multiline reports."},
                 "limit": {"type": "integer", "description": "Max results (default 10)."},
                 "path": {"type": "string", "description": "Only files whose path starts with or contains this."},
                 "kind": {"type": "string", "enum": ["function", "method", "class", "struct", "interface", "trait", "enum", "type", "module", "macro"]},

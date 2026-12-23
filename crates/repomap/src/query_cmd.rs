@@ -20,9 +20,6 @@ pub(super) fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
                 bail!("usage: repomap search <query>");
             }
             a.insert("query".into(), json!(p.join(" ")));
-            if args.on("focus-lines") {
-                a.insert("focus_lines".into(), json!(true));
-            }
             if let Some(v) = args.flag("path") {
                 a.insert("path".into(), json!(v));
             }

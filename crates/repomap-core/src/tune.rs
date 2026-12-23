@@ -65,13 +65,21 @@ impl Default for Tune {
 
 // Keep the public Tune struct exhaustively constructible by existing callers.
 // These additional knobs are internal to the query planner.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Profile {
     pub weights: Tune,
     pub lines: u8,
     pub intent: u8,
     pub depth: f32,
     pub flatten: bool,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        // For reports, select likely sites within each file from frames,
+        // named calls and the title. Short queries bypass this stage.
+        Self { weights: Tune::default(), lines: 3, intent: 0, depth: 0., flatten: false }
+    }
 }
 
 pub fn get() -> &'static Tune {
@@ -183,7 +191,7 @@ mod tests {
         let long = profile(t, "failure\nsteps", true, 5, false);
         assert_eq!(long.weights.dec, Tune::default().dec);
         assert!(!long.flatten);
-        assert_eq!(long.lines, 0);
+        assert_eq!(long.lines, 3);
     }
 
     #[test]
