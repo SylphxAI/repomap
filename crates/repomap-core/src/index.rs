@@ -491,6 +491,7 @@ mod containment;
 mod pages;
 mod snapshot;
 use containment::under;
+mod inventory;
 mod walk;
 pub use walk::*;
 mod git;
