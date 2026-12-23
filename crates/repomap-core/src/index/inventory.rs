@@ -5,12 +5,60 @@
 use super::*;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct Trace {
     invalid: AtomicBool,
     dirs: Mutex<Vec<PathBuf>>,
+    pub(super) before: Arc<Before>,
     files: Mutex<Vec<PathBuf>>,
+}
+
+// Capture policy inputs before each directory is sent to the walker.
+// In particular, the visitor alone runs too late to witness an edit made
+// between reading a directory and returning its first child.
+#[derive(Default)]
+pub(super) struct Before {
+    states: Mutex<HashMap<PathBuf, Option<Directory>>>,
+    policy: Mutex<Option<Policy>>,
+}
+#[derive(PartialEq, Eq)]
+struct Directory {
+    meta: Entry,
+    rules: Vec<Entry>,
+    git: Option<PathBuf>,
+}
+impl Directory {
+    fn read(path: &Path) -> Option<Self> {
+        let meta = entry(path, true)?;
+        let mut rules = Vec::new();
+        for name in RULES {
+            control(&mut rules, path.join(name))?;
+        }
+        let marker = path.join(".git");
+        let git = match fs::symlink_metadata(&marker) {
+            Ok(m) if m.is_dir() => {
+                control(&mut rules, marker.join("info/exclude"))?;
+                // Remember the marker directory too. An exclude file can
+                // be created below it without changing the repository root.
+                Some(marker)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return None,
+        };
+        Some(Self { meta, rules, git })
+    }
+}
+impl Before {
+    pub(super) fn begin(&self, root: &Path) {
+        *self.policy.lock().unwrap() = policy(root, &[]);
+        self.observe(root);
+    }
+    pub(super) fn observe(&self, dir: &Path) {
+        let saved = Directory::read(dir);
+        self.states.lock().unwrap().entry(dir.to_owned()).or_insert(saved);
+    }
 }
 
 impl Trace {
@@ -104,27 +152,40 @@ impl Inventory {
         if trace.invalid.into_inner() {
             return None;
         }
+        let before = Arc::try_unwrap(trace.before).ok()?;
+        let mut controls = before.policy.into_inner().ok()??;
+        let mut states = before.states.into_inner().ok()?;
+        let paths = trace.dirs.into_inner().ok()?;
+        if states.len() != paths.len() {
+            return None;
+        }
         let mut git = vec![];
         let mut rules = vec![];
         let mut dirs = vec![];
-        for p in trace.dirs.into_inner().ok()? {
-            dirs.push(entry(&p, true)?);
-            for name in RULES {
-                control(&mut rules, p.join(name))?;
+        for p in paths {
+            let observed = states.remove(&p)??;
+            if observed != Directory::read(&p)? {
+                return None;
             }
-            let marker = p.join(".git");
-            match fs::symlink_metadata(&marker) {
-                Ok(m) if m.is_dir() => git.push(marker),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                _ => return None,
+            dirs.push(observed.meta);
+            for rule in observed.rules {
+                if rule.path.ends_with(".git/info/exclude") {
+                    controls.files.push(rule);
+                } else {
+                    rules.push(rule);
+                }
             }
+            git.extend(observed.git);
+        }
+        if controls != policy(root, &git)? {
+            return None;
         }
         if !dirs.iter().any(|d| d.path == root) {
             return None;
         }
         let mut files = trace.files.into_inner().ok()?;
         files.sort_unstable();
-        Some(Self { root: root.to_owned(), dirs, rules, policy: policy(root, &git)?, git, files })
+        Some(Self { root: root.to_owned(), dirs, rules, policy: controls, git, files })
     }
     fn recheck(self, root: &Path) -> Option<Vec<Candidate>> {
         if self.root != root || policy(root, &self.git)? != self.policy {
@@ -165,13 +226,6 @@ impl Inventory {
 }
 
 pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
-    load(root, false)
-}
-
-/// A new consumer can answer from a single complete canonical walk. Defer
-/// the second walk to the following invocation. A pending observation is
-/// never a source of truth, even on a pristine checkout.
-pub(super) fn load(root: &Path, first: bool) -> Result<Vec<Candidate>> {
     if !cfg!(unix) {
         return walk(root);
     }
@@ -183,34 +237,7 @@ pub(super) fn load(root: &Path, first: bool) -> Result<Vec<Candidate>> {
     let trace = Trace::default();
     let rows = walk::scan(root, Some(&trace))?;
     if let Some(inv) = Inventory::record(root, trace) {
-        let pending = file.with_extension("pending");
-        if first {
-            let _ = snapshot::publish(&pending, &inv, false, false);
-            return Ok(rows);
-        }
-        let earlier = fs::read(&pending).ok().and_then(|b| postcard::from_bytes::<Inventory>(&b).ok()).filter(|v| v.root == root);
-        let (inv, checked, fresh) = if let Some(earlier) = earlier {
-            let _ = fs::remove_file(&pending);
-            (earlier, Some(inv), rows)
-        } else {
-            let second = Trace::default();
-            let fresh = walk::scan(root, Some(&second))?;
-            (inv, Inventory::record(root, second), fresh)
-        };
-        if let Some(checked) = checked {
-            let same = |a: &[Entry], b: &[Entry]| {
-                let set: HashMap<_, _> = a.iter().map(|d| (&d.path, (d.stamp, d.device))).collect();
-                a.len() == b.len() && b.iter().all(|d| set.get(&d.path) == Some(&(d.stamp, d.device)))
-            };
-            if inv.files == checked.files
-                && same(&inv.dirs, &checked.dirs)
-                && same(&inv.rules, &checked.rules)
-                && inv.policy == checked.policy
-            {
-                let _ = snapshot::publish(&file, &checked, false, false);
-            }
-        }
-        return Ok(fresh);
+        let _ = snapshot::publish(&file, &inv, false, false);
     }
     Ok(rows)
 }
@@ -219,17 +246,40 @@ pub(super) fn load(root: &Path, first: bool) -> Result<Vec<Candidate>> {
 mod tests {
     use super::*;
     #[test]
-    fn never_trust_a_provisional_inventory() {
+    fn changes_invalidate_the_first_inventory() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
         fs::write(root.join("old.rs"), "fn old() {}").unwrap();
-        assert_eq!(load(&root, true).unwrap().len(), 1);
+        assert_eq!(candidates(&root).unwrap().len(), 1);
         fs::write(root.join(".repomapignore"), "old.rs\n").unwrap();
         fs::write(root.join("new.rs"), "fn new() {}").unwrap();
         for _ in 0..3 {
-            let rows = load(&root, false).unwrap();
+            let rows = candidates(&root).unwrap();
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].path, "new.rs");
+        }
+    }
+
+    #[test]
+    fn refuse_to_seed_a_mixed_generation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("src");
+        fs::create_dir(&dir).unwrap();
+        let ignore = dir.join(".gitignore");
+        fs::write(&ignore, "a.rs").unwrap();
+        fs::write(dir.join("b.rs"), "fn b() {}").unwrap();
+        for pass in 0..3 {
+            let trace = Trace::default();
+            walk::scan(&root, Some(&trace)).unwrap();
+            match pass {
+                0 => fs::write(&ignore, "b.rs\n").unwrap(),
+                1 => fs::write(dir.join("new.rs"), "fn c() {}").unwrap(),
+                _ => {
+                    trace.before.states.lock().unwrap().remove(&dir);
+                }
+            }
+            assert!(Inventory::record(&root, trace).is_none());
         }
     }
 
