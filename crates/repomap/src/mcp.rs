@@ -7,7 +7,7 @@ use mcp_kit::server::{run_stdio, App, Call, Info};
 use serde_json::Value;
 use std::path::PathBuf;
 
-const INSTRUCTIONS: &str = "repomap is a map of this codebase. Start with `map` to see modules, central files and key symbols. Use `search` to find code by words or identifiers, `context` for a 360° view of a symbol or file (code, callers, callees, tests), `trace` for call paths, and `impact` before editing to see what could break (or `impact` with changed=true to review the current diff). `db` maps the database schema and where the code queries each table. Every answer cites file:line.";
+pub(crate) const INSTRUCTIONS: &str = "repomap is a map of this codebase. Start with `map` to see modules, central files and key symbols. Use `search` to find code by words or identifiers, `context` for a 360° view of a symbol or file (code, callers, callees, tests), `trace` for call paths, and `impact` before editing to see what could break (or `impact` with changed=true to review the current diff). `db` maps the database schema and where the code queries each table. Every answer cites file:line.";
 
 /// Old launches (`@sylphx/locus`, `@sylphx/coderag`) set these.
 const ROOT_ENV: &[&str] = &["REPOMAP_ROOT", "LOCUS_ROOT", "CODERAG_ROOT"];

@@ -27,7 +27,9 @@ Gold files and line ranges are used for scoring, never as search input.
 
 Methods: repomap `search` (with and without embeddings), optional before binary
 (`--baseline`, labeled `main`), BM25 over tracked text files (`rank_bm25`,
-code-aware tokens), and semble pinned at `24497845460960db1839c8485319df189a889225`.
+code-aware tokens), and Semble 0.9.2 pinned at `b470e8324fa2c6b942d3b5abf318913f05845fa8`.
+Historical results used `24497845460960db1839c8485319df189a889225`. Compare
+methods on the same run before drawing conclusions about a new version.
 Variants share the new binary's index, but each has its own MCP process with
 `REPOMAP_TUNE` set before initialization. Index timings include model loading;
 query timings are a warmed MCP round trip (semble is an in-process Python call).

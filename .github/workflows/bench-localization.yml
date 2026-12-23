@@ -40,7 +40,7 @@ permissions:
   contents: read
 
 env:
-  SEMBLE_SHA: 24497845460960db1839c8485319df189a889225
+  SEMBLE_SHA: b470e8324fa2c6b942d3b5abf318913f05845fa8
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -180,7 +180,7 @@ jobs:
         with:
           name: shard-${{ matrix.shard }}
           path: out/
-          retention-days: 1
+          retention-days: 7
 
   summary:
     needs: [plan, run]
@@ -209,9 +209,9 @@ jobs:
           python3 bench/localization/localize.py summarize bench/localization/${{ needs.plan.outputs.manifest }} out/localization.json shards/shard-*.json \
             --note "Run ${{ github.run_id }}, 4 vCPU \`ubuntu-latest\`." "${extra[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        if: always()
         continue-on-error: true
         with:
           name: localization
           path: out/localization.json
-          retention-days: 3
+          retention-days: 7

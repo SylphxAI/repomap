@@ -14,6 +14,8 @@ repomap db [table] [--url-env VAR|--url URL] [--serve|--out f.html] [--json]
 repomap score [dir] [--json] [--min N] [--update-readme README.md [--insert]]
 repomap index [dir] [--no-cache] [--json]            build and print timings
 
+repomap share --root dir --socket file                one shared index on Unix
+repomap mcp --socket file                            connect a client over stdio
 repomap mcp [--root dir]                             MCP server on stdio
 repomap hook                                         Claude Code PreToolUse hook (reads JSON on stdin)
 repomap version
@@ -26,6 +28,56 @@ Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to in
 `--workspace a,b` (or a `repomap.workspace.toml`) names several repository roots for the query commands. `map`, `search`, `context`, `trace` and `impact` join across them; `db` answers once per repository. It is free and needs no licence.
 
 `-C/--root` sets the repository for the query commands (the default is the current directory). With no arguments, and stdin not a terminal, `repomap` runs the MCP server.
+
+## Share one index on Unix
+
+Start the server in a terminal. Use a short socket path under a directory
+owned by your account with mode 0700. Keep the socket outside your repository.
+
+```sh
+dir=$(mktemp -d /tmp/repomap.XXXXXXXX)
+echo "$dir/mcp.sock"
+repomap share --root "$PWD" --socket "$dir/mcp.sock"
+```
+
+Use `repomap mcp --socket /path/printed/above` as each agent's stdio
+command, replacing the last argument with the printed socket path.
+Ctrl-C stops the server and removes the socket. After a crash, choose a
+fresh private directory. Existing sockets are never overwritten on startup.
+
+One server shares a live in-memory index across up to 64 connections. The
+server chooses the repository, embedding settings, fixture policy and optional
+[SCIP references](./scip.md). Clients keep independent MCP sessions. All
+clients must be trusted to read the entire checkout, including uncommitted
+changes and any deferred fixtures that another client loads. Use separate
+servers for different worktrees. The server only accepts connections from
+the same OS account. It ignores MCP client roots and workspace configuration,
+rejects requests for other roots and does not allow live database connections.
+The ordinary stdio server remains available for multi-repo and live DB queries.
+
+## Search and calls
+
+Search promotes a single matching declaration for names such as
+`Reader.load`, `Reader::load()` or `definition of set_mode`. It respects
+path and kind filters. Overloaded names fall back to hybrid search.
+Set `REPOMAP_EXACT_SYMBOLS=0` to disable this promotion. Short descriptions
+can receive up to 4% extra weight for matching more terms in one chunk.
+
+For Python, JS, TS and Go, call tracing uses static imports and local bindings.
+Dynamic dispatch, conditional reassignments and re-exports can still produce
+missing or incorrect edges. `REPOMAP_BINDINGS=0` switches to the previous
+name-based heuristic for diagnosis. Explicit Protobuf imports and Go
+`go_package` identities link workspace repositories at file level.
+
+## File updates and caches
+
+Long-lived servers use filesystem notifications to recheck files on the next
+request. An on-demand scan after 1.5 seconds covers missed notifications.
+A change can require rebuilding the graph. Cache format v9 invalidates older
+facts on the next build. On repositories with 100 or more indexed files,
+repomap also saves a graph snapshot alongside its facts. Set
+`REPOMAP_GRAPH_CACHE=0` to skip the snapshot. `index --no-cache` skips both.
+Keep cache directories private, since they contain derived repository data.
 
 ## Star reminder
 

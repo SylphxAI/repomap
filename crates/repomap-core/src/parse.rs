@@ -106,12 +106,23 @@ pub struct Chunk {
     pub vec: Option<Vec8>,
 }
 
+/// One entry per call with lexical evidence. A shadowed call has no import.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallBinding {
+    pub call: u32,
+    pub import: Option<u32>,
+    pub rename: Option<Box<str>>,
+    /// Python from-import that could alternatively denote a class.
+    pub submodule: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
     pub lang: Option<Lang>,
     pub lines: u32,
     pub symbols: Vec<SymbolFact>,
     pub calls: Vec<CallFact>,
+    pub bindings: Vec<CallBinding>,
     pub imports: Vec<String>,
     pub chunks: Vec<Chunk>,
 }
@@ -424,6 +435,7 @@ void prototype(int arg);
     }
 }
 
+mod bindings;
 mod syntax;
 use syntax::parse_code;
 mod chunks;

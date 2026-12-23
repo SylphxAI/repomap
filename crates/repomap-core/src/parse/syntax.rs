@@ -50,8 +50,12 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
 
     let mut defs: Vec<RawDef> = Vec::new();
     let mut impls: Vec<(usize, usize, String)> = Vec::new();
-    let mut calls: Vec<(String, usize, bool, Option<String>, bool)> = Vec::new();
+    // Keep the complete receiver next to the existing short qualifier for
+    // module lookups. E.g. obj.pkg.read() must not bind to imported pkg.
+    type RawCall<'src> = (String, usize, bool, Option<String>, bool, Option<&'src str>);
+    let mut calls: Vec<RawCall> = Vec::new();
     let mut imports: Vec<String> = Vec::new();
+    let mut bindings = bindings::Bindings::default();
 
     let mut cursor = QueryCursor::new();
     let mut matches = cursor.matches(query, tree.root_node(), bytes);
@@ -64,6 +68,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let mut import_from: Option<String> = None;
         let mut import_name: Option<String> = None;
         let mut qual: Option<String> = None;
+        let mut receiver = None;
         let mut mcall: Option<(String, usize)> = None;
         for cap in m.captures() {
             let cname = names[cap.index as usize];
@@ -77,16 +82,23 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 }
                 "cpp.call" => {
                     if let Some((scope, id)) = cpp_callable(cap.node) {
-                        calls.push((text(id), id.start_byte(), false, scope.map(text), scope.is_some()));
+                        calls.push((text(id), id.start_byte(), false, scope.map(text), scope.is_some(), None));
                     }
                 }
                 "name" => name = Some(text(cap.node)),
                 "owner" => owner = Some(text(cap.node)),
-                "call" => calls.push((text(cap.node), cap.node.start_byte(), false, None, false)),
+                "call" => calls.push((text(cap.node), cap.node.start_byte(), false, None, false, None)),
                 "mcall" => mcall = Some((text(cap.node), cap.node.start_byte())),
-                "qual" => qual = Some(qualifier(&text(cap.node))),
-                "ref" => calls.push((text(cap.node), cap.node.start_byte(), true, None, false)),
-                "import" => imports.push(clean_import(&text(cap.node))),
+                "qual" => {
+                    let raw = cap.node.utf8_text(bytes).unwrap_or("");
+                    qual = Some(qualifier(raw));
+                    receiver = Some(raw);
+                }
+                "ref" => calls.push((text(cap.node), cap.node.start_byte(), true, None, false, None)),
+                "import" => {
+                    imports.push(clean_import(&text(cap.node)));
+                    bindings.import(lang, cap.node, src);
+                }
                 "import.mod" => imports.push(format!("mod:{}", text(cap.node))),
                 "import.from" => import_from = Some(text(cap.node)),
                 "import.name" => import_name = Some(text(cap.node)),
@@ -100,7 +112,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
             }
         }
         if let Some((name, byte)) = mcall {
-            calls.push((name, byte, false, qual.take(), true));
+            calls.push((name, byte, false, qual.take(), true, receiver));
         }
         if let (Some(from), Some(n)) = (import_from, import_name) {
             let joined = if from.ends_with('.') { format!("{from}{n}") } else { format!("{from}.{n}") };
@@ -112,6 +124,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         if let (Some((kind, node)), Some(name)) = (def, name) {
             if name.is_empty() || name.len() > 120 {
                 continue;
+            }
+            if kind.is_callable() {
+                bindings.function(lang, node, src);
             }
             defs.push(RawDef {
                 kind,
@@ -168,18 +183,23 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         stack.push(symbols.len() - 1);
     }
 
+    imports.retain(|s| !s.is_empty());
+    imports.sort();
+    imports.dedup();
     // Attribute each call to its innermost enclosing callable/container definition.
     let mut call_facts = Vec::with_capacity(calls.len());
-    for (name, byte, heritage, qual, member) in calls {
+    for (name, byte, heritage, qual, member, receiver) in calls {
         if name.is_empty() || name.len() > 120 {
             continue;
         }
         let from = innermost(&spans, byte);
+        if !heritage && (!member || receiver.is_some()) {
+            if let Some(binding) = bindings.binding(call_facts.len() as u32, &name, byte, receiver, &imports) {
+                facts.bindings.push(binding);
+            }
+        }
         call_facts.push(CallFact { name, line: line_of(line_starts, byte), from: from.map(|i| i as u32), heritage, qual, member });
     }
-    imports.retain(|s| !s.is_empty());
-    imports.sort();
-    imports.dedup();
     facts.symbols = symbols;
     facts.calls = call_facts;
     facts.imports = imports;

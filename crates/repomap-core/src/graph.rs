@@ -1,6 +1,7 @@
 //! Linking: import resolution, call resolution, file graph, PageRank and
 //! Louvain communities.
 
+mod bindings;
 mod communities;
 mod resolver;
 pub use communities::*;
@@ -23,12 +24,10 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     let n = index.files.len();
 
     // 1. Imports -> file edges.
-    let mut imports: Vec<Vec<u32>> = vec![Vec::new(); n];
+    let lexical = bindings::enabled();
+    let mut imports = Vec::with_capacity(n);
     for (i, f) in facts.iter().enumerate() {
-        let Some(lang) = index.files[i].lang else { continue };
-        for spec in &f.imports {
-            imports[i].extend(resolver.resolve(i as u32, lang, spec).into_iter().filter(|&t| t != i as u32));
-        }
+        imports.push(bindings::Imports::resolve(&resolver, i as u32, f, lexical));
     }
     drop(resolver);
 
@@ -42,24 +41,44 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     let mut calls = vec![0u32; n];
     let mut seen = HashSet::new();
     let mut cands = Vec::new();
-    for (i, (f, mut targets)) in facts.iter().zip(imports).enumerate() {
+    let mut targets = Vec::new();
+    for (i, (f, sources)) in facts.iter().zip(imports).enumerate() {
         let entry = &index.files[i];
         let base = entry.sym_start;
-        targets.retain(|&to| !std::mem::replace(&mut imported[to as usize], true));
+        targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
         let dir = parent_dir(&entry.path);
         let same_package = matches!(
             entry.lang,
             Some(Lang::Go) | Some(Lang::Java) | Some(Lang::CSharp) | Some(Lang::Rust) | Some(Lang::Kotlin) | Some(Lang::Swift)
         );
         seen.clear();
-        for c in &f.calls {
-            let Some(ids) = index.by_name.get(&c.name) else { continue };
-            if ids.len() > 400 {
+        let mut hints = f.bindings.iter().peekable();
+        for (id, c) in f.calls.iter().enumerate() {
+            let hint = if lexical { hints.next_if(|hint| hint.call as usize == id) } else { None };
+            let (name, bound) = match hint {
+                Some(binding) => {
+                    let Some(slot) = binding.import else { continue };
+                    let files = sources.files_for(slot);
+                    // A Python from-import may name a class with methods.
+                    // Only prefer a submodule when it exists in the index.
+                    if binding.submodule && c.member && files.is_empty() {
+                        (c.name.as_str(), None)
+                    } else {
+                        (binding.rename.as_deref().unwrap_or(&c.name), Some(files))
+                    }
+                }
+                None => (c.name.as_str(), None),
+            };
+            let Some(ids) = index.by_name.get(name) else { continue };
+            if ids.len() > 400 && bound.is_none() {
                 continue;
             }
             let caller = c.from.map(|s| s + base);
             let ok = |s: &u32| {
                 let sym = &index.symbols[*s as usize];
+                if bound.is_some_and(|files| sym.parent.is_some() || sym.owner.is_some() || files.binary_search(&sym.file).is_err()) {
+                    return false;
+                }
                 if Some(*s) == caller {
                     return false;
                 }
@@ -74,7 +93,9 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
             if cands.is_empty() {
                 continue;
             }
-            choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);
+            if bound.is_none() {
+                choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);
+            }
             for &to in cands.iter().take(3) {
                 let to_file = index.symbols[to as usize].file as usize;
                 if to_file != i {
@@ -96,7 +117,7 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
             }
         }
         targets.sort_unstable();
-        file_edges.extend(targets.into_iter().map(|to| FileEdge {
+        file_edges.extend(targets.drain(..).map(|to| FileEdge {
             from: i as u32,
             to,
             imports: u32::from(std::mem::take(&mut imported[to as usize])),

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 8;
+const CACHE_VERSION: u32 = 9;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
     pub path: String,
@@ -196,6 +196,17 @@ struct CacheEntry {
     facts: FileFacts,
 }
 
+// Postcard structs are consecutive fields. Read only the fixed schema prefix
+// before interpreting any variable-sized records with this build's FileFacts.
+fn decode_entries(bytes: &[u8], model_id: &str) -> Option<HashMap<String, CacheEntry>> {
+    let ((version, embed), body) = postcard::take_from_bytes::<(u32, &str)>(bytes).ok()?;
+    if version != CACHE_VERSION || embed != model_id {
+        return None;
+    }
+    let (entries, rest) = postcard::take_from_bytes(body).ok()?;
+    rest.is_empty().then_some(entries)
+}
+
 /// Product-wide cache root, also used by the one-time CLI star hint.
 /// A UTF-8 override is accepted even when empty, as before.
 pub fn cache_root() -> PathBuf {
@@ -237,12 +248,16 @@ impl Index {
         let fp = fingerprint_of(&candidates);
 
         let cache_path = cache_dir(&root).join("facts.bin");
+        let graph_cache = opts.use_cache && snapshot::enabled(candidates.len());
+        let mut digest = None;
         let mut cache: HashMap<String, CacheEntry> = if opts.use_cache {
             std::fs::read(&cache_path)
                 .ok()
-                .and_then(|b| postcard::from_bytes::<CacheFile>(&b).ok())
-                .filter(|c| c.version == CACHE_VERSION && c.embed == model_id)
-                .map(|c| c.entries)
+                .and_then(|b| {
+                    let entries = decode_entries(&b, model_id)?;
+                    digest = graph_cache.then(|| snapshot::digest(&b));
+                    Some(entries)
+                })
                 .unwrap_or_default()
         } else {
             HashMap::new()
@@ -295,12 +310,13 @@ impl Index {
             let entries: HashMap<&str, &CacheEntry> =
                 kept.iter().map(|(c, e)| (c.path.as_str(), e)).chain(cache.iter().map(|(p, e)| (p.as_str(), e))).collect();
             let file = CacheFile { version: CACHE_VERSION, embed: model_id.to_string(), entries };
-            let _ = write_cache(&cache_path, &file);
+            digest = snapshot::publish(&cache_path, &file, graph_cache, false).ok().flatten();
         }
         drop(cache);
 
         let t2 = Instant::now();
-        let mut index = assemble(root.clone(), kept);
+        let snapshot = digest.map(|hash| snapshot::Key::new(hash, fp, cache_path.with_file_name("graph.bin"), !dirty && !stale));
+        let mut index = assemble_with_snapshot(root.clone(), kept, snapshot);
         index.model_id = model_id;
         stats.graph_ms = t2.elapsed().as_millis();
         stats.total_ms = t0.elapsed().as_millis();
@@ -341,29 +357,17 @@ impl Index {
     }
 }
 
-/// Publish only complete writes. Concurrent indexers must never share a
-/// temporary file, as one could rename it while another is still writing.
+#[cfg(test)]
 fn write_cache(path: &Path, file: &CacheFile<HashMap<&str, &CacheEntry>>) -> Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    std::fs::create_dir_all(path.parent().unwrap())?;
-    let tmp = path.with_extension(format!("{}.{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let out = std::fs::File::create_new(&tmp)?;
-    // to_io flushes the writer on successful serialization. Close it before rename.
-    let result = match postcard::to_io(file, std::io::BufWriter::with_capacity(128 * 1024, out)) {
-        Ok(writer) => {
-            drop(writer);
-            std::fs::rename(&tmp, path).map_err(Into::into)
-        }
-        Err(e) => Err(e.into()),
-    };
-    if result.is_err() {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result
+    snapshot::publish(path, file, true, false).map(|_| ())
 }
 
-fn assemble(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>) -> Index {
+#[cfg(test)]
+fn assemble(root: PathBuf, kept: Vec<(&Candidate, CacheEntry)>) -> Index {
+    assemble_with_snapshot(root, kept, None)
+}
+
+fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>, key: Option<snapshot::Key>) -> Index {
     let mut files = Vec::with_capacity(kept.len());
     let mut symbols = Vec::with_capacity(kept.iter().map(|(_, e)| e.facts.symbols.len()).sum());
     let mut path_ix = HashMap::with_capacity(kept.len());
@@ -403,7 +407,7 @@ fn assemble(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>) -> Index {
     let bm25 = Bm25::build(kept.iter().enumerate().map(|(i, (_, e))| (i as u32, &files[i], &e.facts)));
     let mut dense = crate::semantic::Dense::default();
     if let Some(m) = crate::semantic::model().filter(|_| kept.iter().any(|(_, e)| e.facts.chunks.iter().any(|c| c.vec.is_some()))) {
-        dense = crate::semantic::Dense::new(m.dims());
+        dense = crate::semantic::Dense::with_capacity(m.dims(), bm25.chunks.len());
     }
     // BM25 has consumed the term data. Release each file's scratch space
     // as we copy its vectors so it does not overlap graph construction.
@@ -445,13 +449,14 @@ fn assemble(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>) -> Index {
         deferred: Vec::new(),
     };
     let facts: Vec<&FileFacts> = kept.iter().map(|(_, e)| &e.facts).collect();
-    graph::link(&mut index, &facts);
+    snapshot::link(&mut index, &facts, key);
     // Linking reads imports from FileFacts. Transfer them after its last use.
     index.imports_raw = kept.into_iter().map(|(_, e)| e.facts.imports).collect();
     index
 }
 
 mod containment;
+mod snapshot;
 use containment::under;
 mod walk;
 pub use walk::*;

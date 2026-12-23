@@ -254,7 +254,7 @@ fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Re
 }
 
 /// Run a tool against one root.
-fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -> Result<Output, String> {
+pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -> Result<Output, String> {
     let tool = canonical(name).ok_or_else(|| format!("unknown tool `{name}`"))?;
     // A query that names a path inside a deferred fixture tree indexes it.
     let targets: Vec<String> = [

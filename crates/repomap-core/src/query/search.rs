@@ -1,4 +1,6 @@
 use super::*;
+mod exact;
+mod snippets;
 mod symbols;
 
 #[derive(Debug, Serialize)]
@@ -34,8 +36,26 @@ impl Default for SearchOptions {
     }
 }
 
+/// All ranking comparators include an id or location tie-breaker. Partition
+/// before sorting so a hot term doesn't force an entire list sort.
+fn top<T>(rows: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
+    if n == 0 {
+        rows.clear();
+        return;
+    }
+    if rows.len() > n {
+        rows.select_nth_unstable_by(n, &cmp);
+        rows.truncate(n);
+    }
+    rows.sort_unstable_by(cmp);
+}
+
 impl Index {
     pub fn search(&self, query: &str, opts: &SearchOptions) -> SearchResult {
+        self.search_with_intent(query, opts, !matches!(std::env::var("REPOMAP_EXACT_SYMBOLS").as_deref(), Ok("0" | "off" | "false")))
+    }
+
+    fn search_with_intent(&self, query: &str, opts: &SearchOptions, exact_symbols: bool) -> SearchResult {
         let path_ok = |file: u32| -> bool {
             let f = &self.files[file as usize];
             if !opts.include_tests && f.is_test {
@@ -79,7 +99,8 @@ impl Index {
         let dotted = ql.contains('.');
         let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
         if !ql.is_empty() {
-            for (i, s) in self.symbols.iter().enumerate() {
+            let score_symbol = |i: usize| {
+                let s = &self.symbols[i];
                 let nl = self.names_lower[i].as_str();
                 let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
                     3.0
@@ -93,10 +114,16 @@ impl Index {
                 if score > 0.0 && path_ok(s.file) && kind_ok(Some(i as u32)) {
                     sym_scores.push((i as u32, score + self.sym_rank[i] * 0.5));
                 }
+            };
+            // Only a single word can match a name by arbitrary prefix
+            // or substring. Prose always needs two hits or exact equality.
+            if !single_word && self.symbols.len() >= 4096 {
+                self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
+            } else {
+                (0..self.symbols.len()).for_each(score_symbol);
             }
         }
-        sym_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
-        sym_scores.truncate(60);
+        top(&mut sym_scores, 60, |a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
 
         // Symbols named exactly by an identifier in the text; a name shared by
         // many symbols says little and is skipped.
@@ -120,8 +147,7 @@ impl Index {
                     }
                 }
             }
-            id_syms.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-            id_syms.truncate(t.cand);
+            top(&mut id_syms, t.cand, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         }
 
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
@@ -215,11 +241,18 @@ impl Index {
             }
         }
         let words: Vec<String> = query_words(q);
-        let file_sum: HashMap<u32, f32> = by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect();
+        // In short descriptions, reward a top chunk covering more of the
+        // distinct query terms. Keep the adjustment bounded to 4% and
+        // leave identifiers and multi-line report scoring alone.
+        let coverage =
+            if !single_word && !q.contains(['\r', '\n']) && (2..=16).contains(&terms.len()) { 0.04 / terms.len() as f32 } else { 0.0 };
+        let file_sum: HashMap<u32, f32> =
+            if t.agg > 0.5 { HashMap::new() } else { by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect() };
         let max_file = file_sum.values().fold(0f32, |a, b| a.max(*b)).max(1e-9);
         let mut ranked: Vec<(u32, Cand, f32)> = Vec::new();
         for (file, mut cs) in by_file {
-            cs.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
+            // Only the first nine can contribute to a file score.
+            top(&mut cs, 9, |a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
             let f = &self.files[file as usize];
             let s0 = cs[0].score;
             let mut fs = if t.agg > 0.5 {
@@ -241,6 +274,7 @@ impl Index {
                 fs += t.wf / (k + *r as f32);
             }
             fs *= path_penalty(f);
+            fs *= 1.0 + coverage * cs[0].matched.len() as f32;
             fs *= 1.0 + 0.15 * self.file_rank[file as usize];
             // Spread results over files: each further chunk of a file counts less.
             for (i, c) in cs.into_iter().take(6).enumerate() {
@@ -248,61 +282,37 @@ impl Index {
                 ranked.push((file, c, fs * share * t.dec.powi(i as i32)));
             }
         }
-        ranked.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
-        ranked.truncate(opts.limit);
-        let merged: Vec<((u32, u32), Fused)> =
-            ranked.into_iter().map(|(file, c, score)| ((file, c.start), (score, c.end, c.sym, c.matched))).collect();
-
-        let qset: HashSet<String> = qtoks.iter().cloned().collect();
-        let hits = merged
-            .into_iter()
-            .map(|((file, start), (score, end, sym, matched))| {
-                let snippet = self.snippet(file, start, end, &qset, opts.snippet_lines);
-                SearchHit {
-                    file: self.files[file as usize].path.clone(),
-                    start,
-                    end,
-                    symbol: sym.map(|s| self.sym_ref(s)),
-                    score: (score * 1000.0).round() / 1000.0,
-                    snippet,
-                    matched,
+        // A method inside a small class can share its chunk, or even its
+        // first line, with the class. Preserve the requested symbol's identity.
+        if exact_symbols {
+            if let Some(id) = exact::definition(self, q, |i, s| path_ok(s.file) && kind_ok(Some(i))) {
+                let s = &self.symbols[id as usize];
+                let mut matched = Vec::new();
+                let best = ranked.iter().map(|r| r.2).fold(0.0, f32::max);
+                if let Some(i) = ranked.iter().position(|(f, c, _)| *f == s.file && c.start == s.start) {
+                    matched = ranked.swap_remove(i).1.matched;
                 }
-            })
-            .collect();
-        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
-    }
-
-    /// The first line plus the lines that best match the query terms.
-    fn snippet(&self, file: u32, start: u32, end: u32, terms: &HashSet<String>, n: usize) -> Vec<(u32, String)> {
-        if n == 0 {
-            return Vec::new();
-        }
-        let Some(body) = self.read_lines(file, start, end) else { return Vec::new() };
-        let lines: Vec<&str> = body.lines().collect();
-        let first = lines.iter().position(|l| !l.trim().is_empty()).unwrap_or(0);
-        let mut scored: Vec<(usize, usize)> = lines
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != first)
-            .map(|(i, l)| (i, tokenize(l).iter().filter(|t| terms.contains(*t)).count()))
-            .filter(|(_, s)| *s > 0)
-            .collect();
-        scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let mut pick: Vec<usize> = vec![first];
-        pick.extend(scored.iter().take(n.saturating_sub(1)).map(|(i, _)| *i));
-        if pick.len() < n {
-            for (i, line) in lines.iter().enumerate().skip(first + 1) {
-                if pick.len() >= n {
-                    break;
-                }
-                if !pick.contains(&i) && !line.trim().is_empty() {
-                    pick.push(i);
-                }
+                let c = Cand { start: s.start, end: s.end, sym: Some(id), score: best, matched };
+                ranked.push((s.file, c, best + k.recip()));
             }
         }
-        pick.sort();
-        pick.dedup();
-        pick.into_iter().filter(|i| *i < lines.len()).map(|i| (start + i as u32, truncate(lines[i].trim_end(), 160))).collect()
+        top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
+        let mut hits: Vec<SearchHit> = ranked
+            .into_iter()
+            .map(|(file, c, score)| SearchHit {
+                file: self.files[file as usize].path.clone(),
+                start: c.start,
+                end: c.end,
+                symbol: c.sym.map(|s| self.sym_ref(s)),
+                score: (score * 1000.0).round() / 1000.0,
+                snippet: Vec::new(),
+                matched: c.matched,
+            })
+            .collect();
+        if opts.snippet_lines > 0 {
+            snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
+        }
+        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }
 }
 

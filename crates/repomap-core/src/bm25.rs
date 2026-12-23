@@ -4,6 +4,7 @@ use crate::index::FileEntry;
 use crate::parse::FileFacts;
 use crate::tokenize::tokenize;
 use std::collections::HashMap;
+mod symbols;
 
 #[derive(Debug, Clone)]
 pub struct ChunkRef {
@@ -25,6 +26,7 @@ pub struct Bm25 {
     file_len: Vec<u32>,
     avg_file_len: f32,
     files_with_chunks: u32,
+    symbol_postings: std::sync::OnceLock<symbols::Postings>,
 }
 
 pub struct Hit {
@@ -89,7 +91,7 @@ impl Bm25 {
         let files_with_chunks = file_len.iter().filter(|l| **l > 0).count() as u32;
         let avg_file_len =
             if files_with_chunks == 0 { 1.0 } else { file_len.iter().map(|l| *l as u64).sum::<u64>() as f32 / files_with_chunks as f32 };
-        Bm25 { chunks, postings, avg_len, file_span, file_len, avg_file_len, files_with_chunks }
+        Bm25 { chunks, postings, avg_len, file_span, file_len, avg_file_len, files_with_chunks, symbol_postings: Default::default() }
     }
 
     /// The chunks of one file.
