@@ -102,11 +102,11 @@ fn mapped(path: &Path, receipt: Option<&Path>) -> Result<Arc<Mmap>> {
 
 pub(super) fn load(root: &Path, path: &Path, opts: &BuildOptions, start: Instant, loading: std::thread::JoinHandle<()>) -> Result<Index> {
     std::thread::scope(|scope| {
-        let walking = scope.spawn(|| walk(root).map(|v| defer_fixtures(v, opts)));
-        let mounted = open(root, path)?;
+        let walking = scope.spawn(|| {let result=walk(root).map(|v| defer_fixtures(v, opts));eprintln!("MOUNT walk {}",start.elapsed().as_micros());result});
+        let mounted = open(root, path)?;eprintln!("MOUNT open {}",start.elapsed().as_micros());
         let (candidates, deferred) = walking.join().map_err(|_| anyhow::anyhow!("walk failed"))??;
         loading.join().map_err(|_| anyhow::anyhow!("model load failed"))?;
-        mounted.attach(root, &candidates, deferred, start)
+        let result=mounted.attach(root, &candidates, deferred, start);eprintln!("MOUNT done {}",start.elapsed().as_micros());result
     })
 }
 

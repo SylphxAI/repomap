@@ -107,7 +107,7 @@ impl Index {
             }
         };
 
-        let q = query.trim();
+        let watch=std::time::Instant::now(); let q = query.trim();
         let model = crate::semantic::model().filter(|_| !self.dense.is_empty());
         let parallel = parallel::Request::enter(model.is_some() && self.bm25.chunks.len() > 20_000);
         let profile = crate::tune::for_query(q, model.is_some(), self.bm25.chunks.len());
@@ -129,9 +129,9 @@ impl Index {
         let terms = self.bm25.cap_terms(terms, t.qcap);
         let file_limit = if t.wf > 0.0 && !symbolish { 100 } else { 0 };
         let unfiltered = opts.include_tests && opts.kind.is_none() && opts.path.is_none();
-        let lexical = || self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| unfiltered || path_ok(c.file) && kind_ok(c.symbol));
+        let lexical = || { let t0=watch.elapsed().as_micros();let hits=self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| unfiltered || path_ok(c.file) && kind_ok(c.symbol));eprintln!("PHASE lexical {} {}",t0,watch.elapsed().as_micros());hits};
         let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
-        let semantic = || {
+        let semantic = || {let t0=watch.elapsed().as_micros();
             let mut out = Vec::new();
             // Semantic: chunks whose embedding is closest to the query's, to its title's, and to its code.
             if let Some(m) = model {
@@ -151,9 +151,9 @@ impl Index {
                     out.push((hits, w));
                 }
             }
-            out
+            eprintln!("PHASE semantic {} {}",t0,watch.elapsed().as_micros());out
         };
-        let names = || {
+        let names = || {let t0=watch.elapsed().as_micros();
             // Symbol-name matches.
             let mut sym_scores: Vec<(u32, f32)> = Vec::new();
             let dotted = ql.contains('.');
@@ -212,7 +212,7 @@ impl Index {
                 top(&mut id_syms, t.cand, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
             }
 
-            (sym_scores, id_syms)
+            eprintln!("PHASE symbols {} {}",t0,watch.elapsed().as_micros());(sym_scores, id_syms)
         };
         // Keep the three independent scans in the same bounded pool. Score
         // locally when competing requests already supply parallelism.
@@ -226,6 +226,7 @@ impl Index {
             (lexical(), semantic(), names())
         };
 
+        eprintln!("PHASE lanes {}",watch.elapsed().as_micros());
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
         // queries lean on the lexical lists, sentences on the embedding.
         let k = t.k;
@@ -383,6 +384,7 @@ impl Index {
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }
+        eprintln!("PHASE total {}",watch.elapsed().as_micros());
         SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }
 }
