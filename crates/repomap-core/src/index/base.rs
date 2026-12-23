@@ -150,7 +150,7 @@ pub(super) fn load(
                     return Ok(Some(Ok(span.clone())));
                 }
             }
-            Ok(Some(Err(parse::extract(&c.path, c.lang, &src))))
+            Ok(Some(Err(Box::new(parse::extract(&c.path, c.lang, &src)))))
         })
         .collect::<Result<Vec<_>>>()?;
     let mut stats = Stats { walk_ms, files_seen: candidates.len(), ..Default::default() };
@@ -180,7 +180,7 @@ pub(super) fn load(
             .map(|(c, row)| -> Result<_> {
                 let facts = match row {
                     Ok(span) => postcard::from_bytes(&map[span])?,
-                    Err(f) => f,
+                    Err(f) => *f,
                 };
                 Ok((c, CacheEntry { mtime: c.mtime, size: c.size, facts }))
             })
