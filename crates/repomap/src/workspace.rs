@@ -99,6 +99,12 @@ impl Workspace {
         slot
     }
 
+    pub(crate) fn invalidate(&self, root: &Path) {
+        if let Ok(root) = root.canonicalize() {
+            self.slot(&root).lock().unwrap().dirty.store(true, Ordering::Release);
+        }
+    }
+
     pub fn get(&self, root: &Path) -> Result<Arc<Index>> {
         self.get_with(root, &[])
     }

@@ -10,7 +10,12 @@ repomap search <query…> [--focus-lines] [--path P] [--kind K] [--limit N] [--j
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
-repomap db [table] [--url-env VAR|--url URL] [--serve|--out f.html] [--json]
+repomap setup --harness
+repomap context --query TASK [--seen anchors.json] [--tokens N] [--json]
+repomap edit [--apply] < request.json
+repomap impact --changed [--tests-only] [--json]
+repomap index [dir] --snapshot DIR --json
+repomap db [table] [--url-env VAR] [--serve|--out f.html] [--json]
 repomap score [dir] [--json] [--min N] [--update-readme README.md [--insert]]
 repomap index [dir] [--no-cache] [--json]            build and print timings
 

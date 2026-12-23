@@ -203,4 +203,29 @@ func useCallback(Marshal func()) { Marshal() }
         ]);
         assert_eq!(found, [("send".into(), "platform/f.go#Format".into()), ("send".into(), "sub/platform/m.go#Marshal".into())]);
     }
+    #[test]
+    fn scoped_aliases_preserve_origin_across_forwarders() {
+        let py = edges(&[
+            ("pkg/__init__.py", "from .store import save as commit\n"),
+            ("pkg/store.py", "def save(): pass\n"),
+            ("other.py", "def commit(): pass\n"),
+            ("client.py", "from pkg import commit\ndef caller(): commit()\n"),
+        ]);
+        assert_eq!(py, [("caller".into(), "pkg/store.py#save".into())]);
+        let ts = edges(&[
+            ("tsconfig.json", r#"{"compilerOptions":{"baseUrl":".","paths":{"@lib/*":["src/*"]}}}"#),
+            ("src/api.ts", "export { save as commit } from './store';"),
+            ("src/store.ts", "export function save() {}"),
+            ("other.ts", "export function commit() {}"),
+            ("client.ts", "import {commit} from '@lib/api'; function caller(){commit();}"),
+        ]);
+        assert_eq!(ts, [("caller".into(), "src/store.ts#save".into())]);
+        let rs = edges(&[
+            ("src/lib.rs", "mod store; mod api; use crate::api::commit; fn caller(){commit();}"),
+            ("src/api.rs", "pub use crate::store::save as commit;"),
+            ("src/store.rs", "pub fn save(){}"),
+            ("src/other.rs", "pub fn commit(){}"),
+        ]);
+        assert_eq!(rs, [("caller".into(), "src/store.rs#save".into())]);
+    }
 }

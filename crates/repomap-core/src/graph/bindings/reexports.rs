@@ -41,7 +41,12 @@ fn follow<'a>(
         }
         let original = entry.original.as_deref().unwrap_or(name);
         let Some(slot) = entry.import else { return Ok(Some((original, files))) };
-        return follow(facts, imports, module.files_for(slot), original, budget);
+        let next = module.files_for(slot);
+        let result = follow(facts, imports, next, original, budget)?;
+        if matches!(facts[*id as usize].lang, Some(crate::lang::Lang::Python | crate::lang::Lang::Rust)) {
+            return Ok(result.or(Some((original, next))));
+        }
+        return Ok(result);
     }
     if name == "default" {
         return Ok(None);

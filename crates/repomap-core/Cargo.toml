@@ -28,6 +28,7 @@ serde_json = "1"
 postcard = { version = "1", features = ["use-std"] }
 prost = "0.14"
 sha2 = "0.10"
+sha1 = "0.11"
 sylphx-mcp-kit = { version = "0.8.18", default-features = false, features = ["embed", "search"] }
 tree-sitter = "0.27"
 streaming-iterator = "0.1"
@@ -45,7 +46,8 @@ tree-sitter-php = "0.25"
 tree-sitter-kotlin-ng = "1"
 tree-sitter-swift = "0.7"
 
-[dev-dependencies]
+memmap2 = "0.9"
+bytemuck = "1"
 tempfile = "3"
 
 [features]

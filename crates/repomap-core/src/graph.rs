@@ -1,6 +1,7 @@
 //! Linking: import resolution, call resolution, file graph, PageRank and
 //! Louvain communities.
 
+mod aliases;
 mod bindings;
 mod communities;
 mod resolver;

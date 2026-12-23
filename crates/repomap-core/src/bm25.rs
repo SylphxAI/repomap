@@ -4,9 +4,10 @@ use crate::index::FileEntry;
 use crate::parse::FileFacts;
 use crate::tokenize::tokenize;
 use std::collections::HashMap;
+mod packed;
 mod symbols;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ChunkRef {
     pub file: u32,
     pub start: u32,
@@ -16,17 +17,22 @@ pub struct ChunkRef {
     pub len: u32,
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Bm25 {
     pub chunks: Vec<ChunkRef>,
-    postings: HashMap<String, Vec<(u32, u16)>>,
+    #[serde(skip)]
+    postings: HashMap<String, Vec<[u32; 2]>>,
+    #[serde(skip)]
+    mapped: Option<packed::Packed>,
     avg_len: f32,
     /// Per file: the range of `chunks` it owns and its total length.
     file_span: Vec<(u32, u32)>,
     file_len: Vec<u32>,
     avg_file_len: f32,
     files_with_chunks: u32,
+    #[serde(skip)]
     symbol_postings: std::sync::OnceLock<symbols::Postings>,
+    #[serde(skip)]
     name_trigrams: std::sync::OnceLock<Box<[u64]>>,
 }
 
@@ -63,7 +69,7 @@ fn top<T>(rows: &mut Vec<T>, k: usize, by: impl Fn(&T, &T) -> std::cmp::Ordering
 impl Bm25 {
     pub fn build<'a>(files: impl Iterator<Item = (u32, &'a FileEntry, &'a FileFacts)>) -> Bm25 {
         let mut chunks = Vec::new();
-        let mut postings: HashMap<String, Vec<(u32, u16)>> = HashMap::new();
+        let mut postings: HashMap<String, Vec<[u32; 2]>> = HashMap::new();
         let mut total: u64 = 0;
         let mut file_span: Vec<(u32, u32)> = Vec::new();
         let mut file_len: Vec<u32> = Vec::new();
@@ -80,9 +86,9 @@ impl Bm25 {
                 total += c.len as u64;
                 for (t, f) in c.terms.split(' ').zip(c.tfs.iter()) {
                     match postings.get_mut(t) {
-                        Some(v) => v.push((id, *f)),
+                        Some(v) => v.push([id, u32::from(*f)]),
                         None => {
-                            postings.insert(t.to_string(), vec![(id, *f)]);
+                            postings.insert(t.to_string(), vec![[id, u32::from(*f)]]);
                         }
                     }
                 }
@@ -95,6 +101,7 @@ impl Bm25 {
         Bm25 {
             chunks,
             postings,
+            mapped: None,
             avg_len,
             file_span,
             file_len,
@@ -120,7 +127,7 @@ impl Bm25 {
         }
         let n = self.chunks.len() as f32;
         let weight = |t: &(String, f32)| -> f32 {
-            let df = self.postings.get(&t.0).map_or(0.0, |l| l.len() as f32);
+            let df = self.list(&t.0).map_or(0.0, |l| l.len() as f32);
             if df == 0.0 {
                 0.0
             } else {
@@ -137,11 +144,11 @@ impl Bm25 {
 
     /// Files that contain `term` (lowercased token) anywhere in a chunk.
     pub fn files_with(&self, term: &str) -> std::collections::HashSet<u32> {
-        self.postings.get(term).map(|v| v.iter().map(|(c, _)| self.chunks[*c as usize].file).collect()).unwrap_or_default()
+        self.list(term).map(|v| v.iter().map(|[c, _]| self.chunks[*c as usize].file).collect()).unwrap_or_default()
     }
 
     pub fn terms(&self) -> usize {
-        self.postings.len()
+        self.mapped.as_ref().map_or(self.postings.len(), |m| m.count())
     }
 
     pub fn search(&self, query: &str, limit: usize, filter: impl Fn(&ChunkRef) -> bool) -> Vec<Hit> {
@@ -164,7 +171,7 @@ impl Bm25 {
     ) -> (Vec<Hit>, Vec<(u32, f32)>) {
         let n = self.chunks.len() as f32;
         let nf = self.files_with_chunks as f32;
-        let lists: Vec<_> = terms.iter().filter_map(|(t, w)| self.postings.get(t).map(|list| (t, *w, list))).collect();
+        let lists: Vec<_> = terms.iter().filter_map(|(t, w)| self.list(t).map(|list| (t, *w, list))).collect();
         let upper = lists.iter().map(|(_, _, v)| v.len()).sum::<usize>();
         // Each term occurs once per chunk. For common query lengths, the
         // existing count field can instead remember exactly which posting
@@ -183,7 +190,7 @@ impl Bm25 {
             let df = list.len() as f32;
             let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
             per_file.clear();
-            for &(cid, tf) in list {
+            for &[cid, tf] in list {
                 let c = &self.chunks[cid as usize];
                 if !filter(c) {
                     continue;
@@ -212,8 +219,8 @@ impl Bm25 {
                 if file_limit > 0 {
                     // Chunks of a file are consecutive in a posting list.
                     match per_file.last_mut() {
-                        Some(l) if l.0 == c.file => l.1 += tf as u32,
-                        _ => per_file.push((c.file, tf as u32)),
+                        Some(l) if l.0 == c.file => l.1 += tf,
+                        _ => per_file.push((c.file, tf)),
                     }
                 }
             }
@@ -259,7 +266,7 @@ impl Bm25 {
                 } else {
                     lists
                         .iter()
-                        .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p.0).is_ok())
+                        .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p[0]).is_ok())
                         .map(|(t, _, _)| (*t).clone())
                         .collect()
                 };
@@ -286,8 +293,8 @@ mod tests {
         }
         // One chunk matches both terms, a second contributes to the same
         // file, and the third is excluded by the filter.
-        bm.postings.insert("red".into(), vec![(0, 1), (1, 2), (8, 1)]);
-        bm.postings.insert("blue".into(), vec![(0, 1), (8, 2)]);
+        bm.postings.insert("red".into(), vec![[0, 1], [1, 2], [8, 1]]);
+        bm.postings.insert("blue".into(), vec![[0, 1], [8, 2]]);
         for n in [1, 2, 31, 32, 33, 48, 65] {
             let mut terms = vec![("absent".to_string(), 1.)];
             let labels: Vec<_> = (0..n).map(|i| if i % 2 == 0 { "red" } else { "blue" }).collect();
@@ -315,7 +322,7 @@ mod tests {
         let mut bm = Bm25::default();
         bm.chunks.push(ChunkRef { file: 0, start: 1, end: 4, symbol: None, len: 1 });
         for word in ["beta", "alpha"] {
-            bm.postings.insert(word.into(), vec![(0, 1)]);
+            bm.postings.insert(word.into(), vec![[0, 1]]);
         }
         let input = vec![("beta".into(), 1.), ("z".into(), 3.), ("alpha".into(), 1.), ("x".into(), 2.), ("x".into(), 1.)];
         assert_eq!(bm.cap_terms(input.clone(), 0), input);
@@ -329,7 +336,7 @@ mod tests {
             bm.chunks.push(ChunkRef { file, start: 1, end: 2, symbol: None, len: 10 });
         }
         for (word, n) in [("rare", 3), ("common", 100)] {
-            bm.postings.insert(word.to_string(), (0..n).map(|i| (i, 1)).collect());
+            bm.postings.insert(word.to_string(), (0..n).map(|i| [i, 1]).collect());
             let terms = vec![(word.to_string(), 1.0), ("absent".into(), 1.0), (word.to_string(), 2.0)];
             let run = |k| bm.search_terms(&terms, k, 1, 1.2, |c| c.file != 0);
             let (full, _) = run(100);

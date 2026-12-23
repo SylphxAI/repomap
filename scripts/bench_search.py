@@ -202,7 +202,7 @@ def summarize(d):
             by[r["language"]].append(r["ndcg10"])
         return statistics.mean(statistics.mean(v) for v in by.values()) if by else float("nan")
 
-    rows = [("repomap (this build)", "hybrid"), ("repomap, keywords only", "keywords"), ("repomap 1.2.2", "before")]
+    rows = [("repomap (this build)", "hybrid"), ("repomap, keywords only", "keywords"), ("repomap 1.11.0", "before")]
     print("RepoMap query times include MCP. Semble timings use the Python API. Compare quality across tools.\n")
     print("### semble benchmark: 63 repositories, 19 languages, 1,251 questions (NDCG@10)\n")
     print("| Method | NDCG@10 | architecture | semantic | symbol | index (mean) | query p50 |")

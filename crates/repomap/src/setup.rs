@@ -6,6 +6,23 @@ use mcp_kit::setup::{self, Change, Hook, Options, Server};
 use std::collections::HashMap;
 
 pub fn run(flags: &HashMap<String, String>) -> Result<()> {
+    if flags.contains_key("harness") {
+        anyhow::ensure!(flags.len() == 1, "--harness prints an integration manifest and takes no other options");
+        println!(
+            "{}",
+            serde_json::json!({
+                "version":crate::VERSION,
+                "cwd":"repository",
+                "entry":["repomap","map","--tokens","512","--json"],
+                "task":["repomap","context","--tokens","1600","--json","--query","{task}"],
+                "post_edit":["repomap","impact","--changed","--json"],
+                "tests":["repomap","impact","--changed","--tests-only","--json"],
+                "mcp":["repomap","mcp"],
+                "read_only":true
+            })
+        );
+        return Ok(());
+    }
     let opts = Options {
         dry_run: flags.contains_key("dry-run"),
         remove: flags.contains_key("remove"),

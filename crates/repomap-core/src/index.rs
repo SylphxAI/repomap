@@ -14,9 +14,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 10;
+const CACHE_VERSION: u32 = 13;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    pub contracts: Vec<crate::contracts::Contract>,
+    pub digest: [u8; 32],
+    pub blob: String,
     pub path: String,
     pub lang: Option<Lang>,
     pub lines: u32,
@@ -30,6 +33,7 @@ pub struct FileEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Symbol {
+    pub bytes: std::ops::Range<usize>,
     pub name: String,
     pub kind: Kind,
     pub file: u32,
@@ -147,9 +151,14 @@ pub struct Stats {
     pub total_ms: u128,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Index {
+    #[serde(skip)]
+    pub(crate) history: std::sync::OnceLock<std::collections::BTreeMap<u32, Vec<(u32, u32)>>>,
+    #[serde(skip)]
     pub root: PathBuf,
     pub files: Vec<FileEntry>,
+    #[serde(skip)]
     pub path_ix: HashMap<String, u32>,
     pub symbols: Vec<Symbol>,
     pub sym_edges: Vec<SymEdge>,
@@ -165,19 +174,26 @@ pub struct Index {
     pub sym_rank: Vec<f32>,
     pub community: Vec<u32>,
     pub communities: Vec<Community>,
+    #[serde(skip)]
     pub by_name: HashMap<String, Vec<u32>>,
     /// Lowercased symbol names, parallel to `symbols` (search hot path).
+    #[serde(skip)]
     pub names_lower: Vec<String>,
     pub bm25: Bm25,
     /// Chunk embeddings, parallel to `bm25.chunks` (empty without the model).
     pub dense: crate::semantic::Dense,
+    #[serde(skip)]
     pub stats: Stats,
+    #[serde(skip)]
     pub git: GitInfo,
     /// Hash of (path, mtime, size) for every candidate file at build time.
+    #[serde(skip)]
     pub fingerprint: u64,
     /// The embedding model the index was built with ("" for none).
+    #[serde(skip)]
     pub model_id: &'static str,
     /// Fixture trees left out of the index (see `fixture_trees`).
+    #[serde(skip)]
     pub deferred: Vec<DeferredDir>,
 }
 
@@ -247,6 +263,9 @@ impl Index {
         let walk_ms = t0.elapsed().as_millis();
         let fp = fingerprint_of(&candidates);
 
+        if let Some(path) = std::env::var_os("REPOMAP_BASE").filter(|_| opts.use_cache) {
+            return base::load(&root, Path::new(&path), &candidates, deferred, t0, model_id, fp);
+        }
         let cache_path = cache_dir(&root).join("facts.bin");
         let graph_cache = opts.use_cache && snapshot::enabled(candidates.len());
         let mut digest = None;
@@ -375,6 +394,7 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         let base = symbols.len() as u32;
         for s in std::mem::take(&mut e.facts.symbols) {
             symbols.push(Symbol {
+                bytes: s.bytes,
                 name: s.name,
                 kind: s.kind,
                 file: i as u32,
@@ -387,6 +407,9 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
+            contracts: std::mem::take(&mut e.facts.contracts),
+            digest: e.facts.digest,
+            blob: std::mem::take(&mut e.facts.blob),
             path: c.path.clone(),
             lang: c.lang,
             lines: e.facts.lines,
@@ -423,6 +446,7 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         eprintln!("[repomap] bm25: {} ms", tb.elapsed().as_millis());
     }
     let mut index = Index {
+        history: Default::default(),
         root,
         files,
         path_ix,
@@ -455,6 +479,7 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
     index
 }
 
+mod base;
 mod containment;
 mod snapshot;
 use containment::under;

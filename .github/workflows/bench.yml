@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 120
     env:
       SEMBLE_SHA: b470e8324fa2c6b942d3b5abf318913f05845fa8
-      BEFORE: 1.2.2
+      BEFORE: 1.11.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -112,6 +112,8 @@ jobs:
           python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-hybrid.json
           REPOMAP_EMBED=0 python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-keywords.json
           python3 scripts/bench_search.py /tmp/before/repomap bench/search $C out/large-before.json
+      - name: Compare standalone cold starts and 64 independent agents
+        run: python3 scripts/measure_snapshot.py /tmp/before/repomap target/release/repomap /tmp/large out/snapshot.json
       - name: Semble 0.9.2 on the same runner
         run: |
           set -euo pipefail

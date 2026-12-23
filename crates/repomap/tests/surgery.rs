@@ -1,0 +1,141 @@
+use serde_json::{json, Value};
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+fn cli(root: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_repomap"));
+    cmd.env_remove("REPOMAP_BASE")
+        .env("REPOMAP_CACHE_DIR", root.parent().unwrap().join("cache"))
+        .env("REPOMAP_EMBED", "0")
+        .env("REPOMAP_NO_STAR_HINT", "1")
+        .current_dir(root);
+    cmd
+}
+fn read(cmd: &mut Command) -> Value {
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+fn root(temp: &tempfile::TempDir) -> std::path::PathBuf {
+    let dir = temp.path().join("repo");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("a.ts"), "export function charge(n: number) { return n; } function other() { return '🍇'; }\n").unwrap();
+    fs::write(dir.join("a.test.ts"), "import {charge} from './a';\nfunction checkCharge() { charge(1); }\n").unwrap();
+    dir
+}
+
+#[test]
+fn brief_round_trips_and_rejects_invalid_edits() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = root(&temp);
+    let brief = |extra: &[&str]| read(cli(&dir).args(["context", "--query", "charge", "--json", "--tokens", "512"]).args(extra));
+    let first = brief(&[]);
+    let top = &first["targets"][0];
+    assert_eq!(top["anchor"]["name"], "charge");
+    assert_eq!(top["code"], "function charge(n: number) { return n; }");
+    assert_eq!(first["tests"], json!(["a.test.ts"]));
+    assert!(first.to_string().len() <= 2048);
+    let seen = temp.path().join("seen.json");
+    fs::write(&seen, json!([top["anchor"]]).to_string()).unwrap();
+    let again = brief(&["--seen", seen.to_str().unwrap()]);
+    assert_eq!(again["targets"][0]["seen"], true);
+    assert!(again["targets"][0].get("code").is_none());
+    let edit = |replacement: &str, apply: bool| {
+        let mut cmd = cli(&dir);
+        cmd.arg("edit");
+        if apply {
+            cmd.arg("--apply");
+        }
+        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let request = json!({"anchor":top["anchor"],"replacement":replacement});
+        child.stdin.take().unwrap().write_all(request.to_string().as_bytes()).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let source = dir.join("a.ts");
+    let before = fs::read(&source).unwrap();
+    for bad in ["function charge(", "function rename() {}", "function charge() {} function inject() {}"] {
+        assert!(!edit(bad, true).status.success());
+    }
+    let valid = "function charge(n: number) { return n + 1; }";
+    assert!(edit(valid, false).status.success());
+    assert_eq!(fs::read(&source).unwrap(), before);
+    let applied = edit(valid, true);
+    assert_eq!(applied.status.success(), cfg!(unix), "{}", String::from_utf8_lossy(&applied.stderr));
+    if cfg!(unix) {
+        assert_eq!(fs::read_to_string(&source).unwrap(), format!("export {valid} function other() {{ return '🍇'; }}\n"));
+        assert!(!edit(valid, true).status.success());
+        assert_eq!(brief(&["--seen", seen.to_str().unwrap()])["targets"][0]["code"], valid);
+    }
+}
+
+#[test]
+fn portable_base_equals_live_and_never_changes() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = root(&t);
+    let other = tempfile::tempdir().unwrap();
+    let copy = root(&other);
+    let build = || read(cli(&dir).args(["index", "--json", "--snapshot"]).arg(t.path().join("store")));
+    let base = build()["snapshot"].as_str().unwrap().to_owned();
+    assert_eq!(build()["snapshot"], base);
+    let bytes = fs::read(&base).unwrap();
+    let mounted = || {
+        let mut c = cli(&copy);
+        c.env("REPOMAP_BASE", &base);
+        c
+    };
+    let search = ["search", "charge number", "--json"];
+    assert_eq!(read(mounted().args(search)), read(cli(&copy).args(search)));
+    assert_eq!(read(mounted().args(["index", "--json"]))["parsed"], 0);
+    fs::write(copy.join("a.ts"), "export function refund() {}").unwrap();
+    fs::remove_file(copy.join("a.test.ts")).unwrap();
+    fs::write(copy.join("new.ts"), "export function caller() { refund(); }").unwrap();
+    let context = ["context", "refund", "--json"];
+    assert_eq!(read(mounted().args(context)), read(cli(&copy).args(context)));
+    assert_eq!(fs::read(&base).unwrap(), bytes);
+    fs::write(&base, &bytes[..bytes.len() / 2]).unwrap();
+    assert!(!mounted().args(search).output().unwrap().status.success());
+}
+
+#[test]
+fn changed_gate_checks_calls_and_contracts() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = root(&t);
+    let git = |args: &[&str]| {
+        assert!(Command::new("git")
+            .current_dir(&dir)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgSign=false",
+                "-c",
+                "core.hooksPath=/dev/null"
+            ])
+            .args(args)
+            .status()
+            .unwrap()
+            .success())
+    };
+    git(&["init", "-q"]);
+    fs::write(dir.join("schema.sql"), "CREATE TABLE orders (id INTEGER);").unwrap();
+    fs::write(dir.join("consumer.ts"), "function orders() { return db.query('SELECT id FROM orders'); }").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "baseline"]);
+    fs::write(dir.join("a.ts"), "export function charge(n: number, fee: number) { return n + fee; }").unwrap();
+    fs::remove_file(dir.join("schema.sql")).unwrap();
+    let args = ["impact", "--changed", "--json"];
+    let out = cli(&dir).args(args).output().unwrap();
+    assert!(!out.status.success());
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let d = data["verification"]["diagnostics"].as_array().unwrap();
+    assert!(d.iter().any(|r| r["kind"] == "arity" && r["file"] == "a.test.ts" && r["line"] == 2), "{data}");
+    assert!(d.iter().any(|r| r["kind"] == "removed_contract"), "{data}");
+    assert_eq!(read(cli(&dir).args(args).arg("--tests-only")), json!(["a.test.ts"]));
+    fs::write(dir.join("a.test.ts"), "import {charge} from './a';\nfunction checkCharge() { charge(1,2); }\n").unwrap();
+    fs::write(dir.join("schema.sql"), "CREATE TABLE orders (id INTEGER);").unwrap();
+    assert_eq!(read(cli(&dir).args(args))["verification"]["diagnostics"], json!([]));
+}

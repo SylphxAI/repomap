@@ -7,7 +7,7 @@ use mcp_kit::server::{run_stdio, App, Call, Info};
 use serde_json::Value;
 use std::path::PathBuf;
 
-pub(crate) const INSTRUCTIONS: &str = "repomap is a map of this codebase. Start with `map` to see modules, central files and key symbols. Use `search` to find code by words or identifiers, `context` for a 360° view of a symbol or file (code, callers, callees, tests), `trace` for call paths, and `impact` before editing to see what could break (or `impact` with changed=true to review the current diff). `db` maps the database schema and where the code queries each table. Every answer cites file:line.";
+pub(crate) const INSTRUCTIONS: &str = "repomap is a map of this codebase. For a task, call `context` with query and pass seen anchors on subsequent turns. For orientation use `map` to see modules, central files and key symbols. Use `search` to find code by words or identifiers, `context` for a 360° view of a symbol or file (code, callers, callees, tests), `trace` for call paths, and `impact` before editing to see what could break (or `impact` with changed=true to review the current diff). `db` maps the database schema and where the code queries each table. Every answer cites file:line.";
 
 /// Old launches (`@sylphx/locus`, `@sylphx/coderag`) set these.
 const ROOT_ENV: &[&str] = &["REPOMAP_ROOT", "LOCUS_ROOT", "CODERAG_ROOT"];
@@ -15,14 +15,13 @@ const ROOT_ENV: &[&str] = &["REPOMAP_ROOT", "LOCUS_ROOT", "CODERAG_ROOT"];
 struct Repomap {
     ws: Workspace,
     default_root: Option<PathBuf>,
-    legacy: bool,
 }
 
 impl Repomap {
     fn answer(&self, name: &str, args: &Value, call: &Call) -> Result<String, String> {
         let render = tools::SearchRender::mcp(args);
         let out = tools::call_for(&self.ws, name, args, &self.root(args, call)?, render)?;
-        Ok(if render == tools::SearchRender::Json { serde_json::to_string_pretty(&out.json).unwrap_or_default() } else { out.text })
+        Ok(if render == tools::SearchRender::Json { serde_json::to_string(&out.json).unwrap_or_default() } else { out.text })
     }
 
     fn root(&self, args: &Value, call: &Call) -> Result<PathBuf, String> {
@@ -43,7 +42,7 @@ impl App for Repomap {
     }
 
     fn tools(&self) -> Vec<Value> {
-        tools::definitions(self.legacy)
+        tools::definitions()
     }
 
     fn call(&self, name: &str, args: &Value, call: &Call) -> Result<String, String> {
@@ -59,8 +58,7 @@ impl App for Repomap {
 }
 
 pub fn serve(default_root: Option<PathBuf>) -> anyhow::Result<()> {
-    let legacy = std::env::var("REPOMAP_LEGACY_TOOLS").is_ok_and(|v| v == "1" || v == "true");
-    run_stdio(Repomap { ws: Workspace::default(), default_root, legacy })
+    run_stdio(Repomap { ws: Workspace::default(), default_root })
 }
 
 #[cfg(test)]
@@ -76,7 +74,7 @@ mod tests {
             std::fs::create_dir_all(p.join("src")).unwrap();
             std::fs::write(p.join("src/f.ts"), "export function hello() {\n  return 1;\n}\n").unwrap();
         }
-        let app = Repomap { ws: Workspace::default(), default_root: None, legacy: false };
+        let app = Repomap { ws: Workspace::default(), default_root: None };
         let args = json!({
             "query": "hello",
             "root": d.path().join("a").to_string_lossy(),

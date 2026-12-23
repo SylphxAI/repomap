@@ -210,7 +210,7 @@ pub(super) struct Candidate {
 /// Cache entries and workspace fingerprints must agree on what constitutes a
 /// change. An editor can atomically replace a file and restore its timestamp.
 /// On Unix fold identity and inode change time into the existing stamp field.
-fn file_stamp(meta: &std::fs::Metadata) -> u64 {
+pub(super) fn file_stamp(meta: &std::fs::Metadata) -> u64 {
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
     #[cfg(unix)]
     {

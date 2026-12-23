@@ -13,3 +13,33 @@ Develop on generated fixtures and the designated tuning split only. Keep the rel
 Compare default top ten results on identical inputs. Report first file, any and all files, multi-file all, hunk overlap, exact old hunk boundaries and exact enclosing syntax as separate metrics. Do not score a large enclosing function as an exact patch. Report per-repo and paired aggregate results with uncertainty and all regressions. Record process launch through first complete answer separately from indexing and resident latency. Measure private memory separately from shared pages. Run the same agent, prompt, model, budgets and sandboxed test oracle for all arms. Count every tool round and all context tokens including failed attempts. Scripted examples are functional tests only.
 
 Release requires every accuracy, latency, fleet, agent and delivery bar in the Day-1 blueprint. A draft PR, a passing CI run or a package build alone cannot establish readiness.
+
+## Use a task brief
+
+```sh
+repomap context --query "refresh token expiry" --tokens 1600 --json > /tmp/brief.json
+jq '[.targets[] | select(.code != null) | .anchor]' /tmp/brief.json > /tmp/anchors.json
+repomap context --query "refresh token expiry" --seen /tmp/anchors.json --json
+repomap edit < request.json
+repomap edit --apply < request.json
+repomap impact --changed --json
+repomap impact --changed --tests-only --json
+```
+
+Supply the exact `anchor` object and a string `replacement` in the request. The replacement must cover one complete captured definition with the same name, owner and kind. Leave adjacent exports, indentation outside the capture and trailing newlines intact. Any edit to that file invalidates the anchor. Preview works across platforms. Applying requires Unix, an ordinary single-link file and an exclusive advisory lock. The final rename is atomic. Coordinate with other writers since unrelated editors need not honor advisory locks. Kotlin's parser can adjust input bytes, so the editor rejects Kotlin. Use a clean worktree and review the diff. File modes are preserved. Extended attributes and ACLs are not copied.
+
+A brief estimates one token per four UTF-8 bytes. It can omit bodies to fit. The `seen` field indicates exact prior delivery. History evidence uses up to 128 non-merge commits reachable from the indexed revision. Contract links use literal strings and can be ambiguous. Treat them as leads. The changed gate compares indexed files with Git SHA-1 blobs. It checks a subset of fixed positional signatures in Python, TypeScript, Go and Rust, possible removed calls and literal contracts. Diagnostics cause a nonzero CLI exit in full review mode. Skips, deferred files, dynamic calls and indirect dependencies still need compilation and tests. Test selection returns paths, grouped by repo for workspaces. An empty result warrants the normal suite.
+
+## Mount a base
+
+```sh
+repomap index --snapshot /trusted/repomap-store --json
+export REPOMAP_BASE=/trusted/repomap-store/ADDRESS.rmb
+repomap search "refresh token expiry"
+```
+
+Use the returned snapshot path and pin its full address from your own trusted build. The store must be outside the checkout, private and read-only to consumers. Never alter or truncate mounted files. Keep snapshots as private as source code. Use matching binaries, embedding settings and a little-endian host. Local validation receipts use Unix file identity and change timestamps after the first byte check. The base stays immutable after edits. Changed files are parsed again and the derived graph and search data are reassembled. Use separate processes for separate base mounts. Unset `REPOMAP_BASE` for local indexing.
+
+## Embed in an agent harness
+
+`repomap setup --harness` prints JSON argument arrays. Run each in the repository directory and substitute the task as one argument without a shell. Attach entry output before the first turn. Attach post-edit review to the next turn and run the full gate before opening a PR. A harness must wire these events itself. Claude-style JSON events on stdin to `repomap hook` support SessionStart, UserPromptSubmit, PostToolUse for edits and PreToolUse for Grep or Glob. The installer only registers Grep and Glob when requested.

@@ -10,6 +10,10 @@ mod symbols;
 
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
+    #[serde(skip)]
+    pub(crate) id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scip: Option<crate::scip::References>,
     pub file: String,
     pub start: u32,
     pub end: u32,
@@ -338,17 +342,23 @@ impl Index {
             }
         }
         issues::rerank(self, q, &qt, &mut ranked);
-        top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
+        joint::select(self, &mut ranked, opts, q);
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
-            .map(|(file, c, score)| SearchHit {
-                file: self.files[file as usize].path.clone(),
-                start: c.start,
-                end: c.end,
-                symbol: c.sym.map(|s| self.sym_ref(s)),
-                score: (score * 1000.0).round() / 1000.0,
-                snippet: Vec::new(),
-                matched: c.matched,
+            .map(|(file, c, score)| {
+                let id = c.sym;
+                let unit = id.map(|i| &self.symbols[i as usize]);
+                SearchHit {
+                    id,
+                    scip: id.and_then(|s| crate::scip::references(self, s, 4)),
+                    file: self.files[file as usize].path.clone(),
+                    start: unit.map_or(c.start, |s| s.start),
+                    end: unit.map_or(c.end, |s| s.end),
+                    symbol: id.map(|s| self.sym_ref(s)),
+                    score: (score * 1000.0).round() / 1000.0,
+                    snippet: Vec::new(),
+                    matched: c.matched,
+                }
             })
             .collect();
         if opts.snippet_lines > 0 {
@@ -373,6 +383,9 @@ impl SearchResult {
                 None => String::from("(text)"),
             };
             let _ = writeln!(o, "{}. {}:{}-{}  {}", i + 1, h.file, h.start, h.end, label);
+            if let Some(refs) = &h.scip {
+                o.push_str(&refs.render());
+            }
             let mut last = 0;
             for (line, text) in &h.snippet {
                 if last != 0 && *line > last + 1 {
@@ -473,27 +486,6 @@ fn path_penalty(f: &crate::index::FileEntry) -> f32 {
     w
 }
 
+mod joint;
 #[cfg(test)]
-mod ranking_tests {
-    use super::*;
-
-    #[test]
-    fn symbol_queries() {
-        for q in ["parseConfig", "Sinatra::Base", "_private", "user_id", "Router", "a.b.c"] {
-            assert!(looks_like_symbol(q), "{q}");
-        }
-        for q in ["session", "session handling", "how are routes registered", "", "a+b"] {
-            assert!(!looks_like_symbol(q), "{q}");
-        }
-    }
-
-    #[test]
-    fn file_names_that_answer_the_query() {
-        let w = query_words("how are routes registered in the router");
-        assert_eq!(w, vec!["routes", "registered", "router"]);
-        // "session management" -> sessions.py (plural), and the folder counts.
-        assert_eq!(path_match("src/flask/sessions.py", &query_words("session management")), 0.5);
-        assert_eq!(path_match("pkg/router/table.go", &query_words("route table")), 1.0);
-        assert_eq!(path_match("src/app.py", &query_words("session management")), 0.0);
-    }
-}
+mod ranking_tests;

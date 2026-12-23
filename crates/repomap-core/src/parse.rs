@@ -64,6 +64,7 @@ impl Kind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SymbolFact {
+    pub bytes: std::ops::Range<usize>,
     pub name: String,
     pub kind: Kind,
     /// 1-based inclusive line range of the whole definition.
@@ -126,6 +127,10 @@ pub struct ExportFact {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
+    pub digest: [u8; 32],
+    pub blob: String,
+    pub valid_syntax: bool,
+    pub contracts: Vec<crate::contracts::Contract>,
     pub lang: Option<Lang>,
     pub lines: u32,
     pub symbols: Vec<SymbolFact>,
@@ -146,7 +151,15 @@ const WINDOW: u32 = 60;
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
     let lines = line_starts.len() as u32;
-    let mut facts = FileFacts { lang, lines, ..Default::default() };
+    use sha1::Digest;
+    let blob = sha1::Sha1::new()
+        .chain_update(format!("blob {}\0", src.len()))
+        .chain_update(src)
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut facts = FileFacts { blob, digest: crate::surgery::digest(src), lang, lines, ..Default::default() };
     if let Some(lang) = lang {
         if lang == Lang::Kotlin {
             // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
@@ -155,6 +168,9 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         } else {
             parse_code(lang, src, &line_starts, &mut facts);
         }
+    }
+    if lang.is_some() || path.ends_with(".sql") {
+        facts.contracts = crate::contracts::extract(path, src);
     }
     facts.chunks = build_chunks(path, src, &line_starts, &facts.symbols);
     facts

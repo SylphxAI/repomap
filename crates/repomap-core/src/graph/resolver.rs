@@ -13,6 +13,7 @@ pub(super) struct Resolver<'a> {
     /// every trailing segment run of a dir (`a/b/c` -> `c`, `b/c`, `a/b/c`) -> dirs
     dir_suffix: HashMap<String, Vec<&'a str>>,
     /// npm workspace package name -> package dir
+    aliases: super::aliases::Aliases,
     js_packages: Vec<(String, String)>,
     /// Go module path -> directory, longer names first for nested modules.
     go_modules: Vec<(String, &'a str)>,
@@ -99,7 +100,18 @@ impl<'a> Resolver<'a> {
             v.sort_by_key(|d| (d.len(), *d));
         }
         go_modules.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
-        Resolver { index, by_filename, by_stem_path, by_dir, by_stem_name, dir_suffix, js_packages, crates, go_modules }
+        Resolver {
+            index,
+            aliases: super::aliases::Aliases::load(index),
+            by_filename,
+            by_stem_path,
+            by_dir,
+            by_stem_name,
+            dir_suffix,
+            js_packages,
+            crates,
+            go_modules,
+        }
     }
 
     fn file(&self, path: &str) -> Option<u32> {
@@ -148,6 +160,9 @@ impl<'a> Resolver<'a> {
     fn resolve_js(&self, dir: &str, spec: &str) -> Option<u32> {
         if spec.starts_with('.') {
             return self.try_js(&join(dir, spec));
+        }
+        if let Some(id) = self.aliases.resolve(dir, spec, |p| self.try_js(p)) {
+            return Some(id);
         }
         if let Some(rest) = spec.strip_prefix("@/").or_else(|| spec.strip_prefix("~/")) {
             // Common alias: the nearest ancestor `src/` of the importer, else root.

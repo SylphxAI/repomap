@@ -43,6 +43,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         parser.parse(src, None)
     });
     let Some(tree) = tree else { return };
+    facts.valid_syntax = !tree.root_node().has_error();
     let query = lang.query();
     let names = query.capture_names();
     let bytes = src.as_bytes();
@@ -178,7 +179,16 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let sig_line = &src[line_starts[(start - 1) as usize]..];
         let sig_line = sig_line.lines().next().unwrap_or("").trim();
         let signature: String = sig_line.chars().take(160).collect();
-        symbols.push(SymbolFact { name: d.name.clone(), kind, start, end, owner, parent: parent.map(|p| p as u32), signature });
+        symbols.push(SymbolFact {
+            bytes: d.start_byte..d.end_byte,
+            name: d.name.clone(),
+            kind,
+            start,
+            end,
+            owner,
+            parent: parent.map(|p| p as u32),
+            signature,
+        });
         spans.push((d.start_byte, d.end_byte));
         stack.push(symbols.len() - 1);
     }
@@ -189,6 +199,21 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         facts.reexports = reexports::collect(tree.root_node(), src, &imports, &bindings);
     }
+    if lang == Lang::Python {
+        facts.reexports = bindings.forwards(&imports);
+    } else if lang == Lang::Rust {
+        let mut names = std::collections::HashSet::new();
+        let mut it = tree.root_node().walk();
+        for node in tree.root_node().named_children(&mut it).filter(|n| n.kind() == "use_declaration") {
+            if node.named_child(0).is_some_and(|n| n.kind() == "visibility_modifier") {
+                if let Some(arg) = node.child_by_field_name("argument") {
+                    names.insert(text(arg));
+                }
+            }
+        }
+        facts.reexports =
+            bindings.forwards(&imports).into_iter().filter(|e| e.import.is_some_and(|i| names.contains(&imports[i as usize]))).collect();
+    }
     // Attribute each call to its innermost enclosing callable/container definition.
     let mut call_facts = Vec::with_capacity(calls.len());
     for (name, byte, heritage, qual, member, receiver) in calls {
@@ -196,7 +221,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
             continue;
         }
         let from = innermost(&spans, byte);
-        if !heritage && (!member || receiver.is_some()) {
+        if !heritage && (!member || receiver.is_some()) && (lang != Lang::Rust || !member) {
             if let Some(binding) = bindings.binding(call_facts.len() as u32, &name, byte, receiver, &imports) {
                 facts.bindings.push(binding);
             }

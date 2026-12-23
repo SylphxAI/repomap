@@ -150,11 +150,11 @@ pub(super) struct Contracts {
 impl Contracts {
     pub(super) fn link(scans: &[Scan], members: &[Member], packages: &mut Vec<Package>, ids: &mut HashMap<String, usize>) -> Self {
         let mut out = Self { start: packages.len(), ..Default::default() };
-        let mut owners: BTreeMap<&str, (usize, Vec<u32>)> = BTreeMap::new();
+        let mut owners: BTreeMap<(&str, &str), (usize, Vec<u32>)> = BTreeMap::new();
         for (repo, scan) in scans.iter().enumerate() {
-            for p in scan.published.iter().filter(|p| p.kind == KIND) {
+            for p in scan.published.iter().filter(|p| matches!(p.kind.as_str(), KIND | literals::KIND)) {
                 let Some(&file) = members[repo].index.path_ix.get(&p.dir) else { continue };
-                let (owner, files) = owners.entry(&p.key).or_insert_with(|| (repo, Vec::new()));
+                let (owner, files) = owners.entry((&p.kind, &p.key)).or_insert_with(|| (repo, Vec::new()));
                 if *owner != repo {
                     // Do not guess which repo owns duplicate contracts.
                     *owner = usize::MAX;
@@ -163,20 +163,20 @@ impl Contracts {
                 }
             }
         }
-        for (key, (repo, files)) in owners {
+        for ((kind, key), (repo, files)) in owners {
             if repo == usize::MAX {
                 continue;
             }
             let id = packages.len();
             if !key.starts_with("go:") {
-                ids.insert(format!("{KIND}\u{0}{key}"), id);
+                ids.insert(format!("{kind}\u{0}{key}"), id);
             }
             for &f in &files {
                 out.owners.entry((repo, f)).or_default().push(id);
             }
             let path = &members[repo].index.files[files[0] as usize].path;
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
-            packages.push(Package { kind: KIND.into(), key: key.to_owned(), repo, dir: dir.to_owned() });
+            packages.push(Package { kind: kind.into(), key: key.to_owned(), repo, dir: dir.to_owned() });
             out.files.push(files);
         }
         out

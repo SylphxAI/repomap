@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug, Serialize)]
 pub struct ImpactResult {
+    pub verification: Option<Verification>,
     pub targets: Vec<String>,
     pub risk: &'static str,
     pub summary: String,
@@ -73,55 +74,24 @@ impl Index {
     /// Impact of the working-tree diff against `base` (default HEAD).
     pub fn impact_changed(&self, base: Option<&str>, opts: &ImpactOptions) -> Result<ImpactResult, String> {
         let base = crate::index::check_ref(base.unwrap_or("HEAD"))?;
-        let diff = crate::index::git_run(&self.root, &["diff", "--unified=0", "--no-color", "--no-ext-diff", "--end-of-options", base])
-            .unwrap_or_default();
-        let mut targets: Vec<Target> = Vec::new();
-        let mut cur: Option<u32> = None;
-        for line in diff.lines() {
-            if let Some(p) = line.strip_prefix("+++ ") {
-                cur = p.strip_prefix("b/").and_then(|p| self.path_ix.get(p).copied());
-                continue;
-            }
-            if let (Some(f), Some(h)) = (cur, line.strip_prefix("@@ ")) {
-                // @@ -a,b +c,d @@
-                let plus = h.split_whitespace().find(|t| t.starts_with('+')).unwrap_or("+0");
-                let mut it = plus[1..].split(',');
-                let start: u32 = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                let count: u32 = it.next().and_then(|v| v.parse().ok()).unwrap_or(1);
-                let end = start + count.max(1) - 1;
-                let hit: Vec<u32> = self
-                    .file_symbols(f)
-                    .filter(|&s| {
-                        let sym = &self.symbols[s];
-                        sym.start <= end.max(start) && start.max(1) <= sym.end && !sym.kind.is_container()
-                    })
-                    .map(|s| s as u32)
-                    .collect();
-                if hit.is_empty() {
-                    let t = Target::File(f);
-                    if !targets.contains(&t) {
-                        targets.push(t);
-                    }
-                }
-                for s in hit {
-                    let t = Target::Symbol(s);
-                    if !targets.contains(&t) {
-                        targets.push(t);
-                    }
-                }
-            }
-        }
-        if let Some(untracked) = crate::index::git_run(&self.root, &["ls-files", "--others", "--exclude-standard"]) {
-            for p in untracked.lines() {
-                if let Some(&f) = self.path_ix.get(p) {
-                    targets.push(Target::File(f));
-                }
-            }
-        }
-        if targets.is_empty() {
+        let (targets, verification) = self.changes(base)?;
+        if targets.is_empty() && verification.removed.is_empty() {
             return Err(format!("no changed code against {base} (git diff is empty or outside indexed files)"));
         }
-        Ok(self.impact_of(&targets, opts))
+        let mut out = self.impact_of(&targets, opts);
+        for d in &verification.diagnostics {
+            if crate::index::is_test_path(&d.file) {
+                out.tests.push(d.file.clone());
+            }
+        }
+        out.tests.sort();
+        out.tests.dedup();
+        out.targets.extend(verification.removed.iter().cloned());
+        if !verification.diagnostics.is_empty() {
+            out.risk = "high";
+        }
+        out.verification = Some(verification);
+        Ok(out)
     }
 
     fn impact_of(&self, targets: &[Target], opts: &ImpactOptions) -> ImpactResult {
@@ -144,6 +114,16 @@ impl Index {
             let mut next = Vec::new();
             let mut level = Vec::new();
             for &u in &frontier {
+                if let Some(refs) = crate::scip::references(self, u, opts.limit) {
+                    for r in refs.incoming {
+                        let Some(&file) = self.path_ix.get(&r.at.file) else { continue };
+                        affected_files.insert(file);
+                        if let Some(s) = self.symbol_at(file, r.at.line).filter(|s| seen.insert(*s)) {
+                            level.push(Site { symbol: self.sym_ref(s), at: r.at.line, via: "SCIP reference" });
+                            next.push(s);
+                        }
+                    }
+                }
                 for &e in &self.sym_in[u as usize] {
                     let edge = &self.sym_edges[e as usize];
                     if seen.insert(edge.from) {
@@ -236,6 +216,7 @@ impl Index {
         }
         importers.truncate(opts.limit);
         ImpactResult {
+            verification: None,
             targets: targets.iter().map(|t| self.target_label(*t)).take(30).collect(),
             risk,
             summary,
@@ -267,6 +248,12 @@ impl ImpactResult {
         let _ = writeln!(o, "{}", self.summary);
         if self.deferred_files > 0 {
             let _ = writeln!(o, "\n## Not analysed\n{} fixture files in {} (callers there are not shown; target the dir or pass --include-fixtures); the risk above excludes them.", self.deferred_files, self.deferred_dirs.join(", "));
+        }
+        if let Some(v) = &self.verification {
+            let _ = writeln!(o, "Structural review: {} calls checked, {} checks skipped", v.checked_calls, v.skipped);
+            for d in &v.diagnostics {
+                let _ = writeln!(o, "- {}:{} {} {}", d.file, d.line, d.kind, d.detail);
+            }
         }
         let titles = [
             "Direct callers (will break if the contract changes)",

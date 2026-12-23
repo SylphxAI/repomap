@@ -6,6 +6,7 @@
 //! with BM25 and, when the model is installed, a static code embedding. Queries: map, search, context, trace, impact.
 
 pub mod bm25;
+pub mod contracts;
 pub mod db;
 pub mod export;
 pub mod graph;
@@ -19,6 +20,7 @@ pub mod scip;
 pub mod score;
 pub mod semantic;
 pub use mcp_kit::search as tokenize;
+pub mod surgery;
 pub mod tune;
 pub mod workspace_graph;
 
