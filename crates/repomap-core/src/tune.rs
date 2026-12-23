@@ -95,3 +95,44 @@ pub fn get() -> &'static Tune {
         t
     })
 }
+
+/// Reports often name the relevant file or contain a stack trace. Concise
+/// queries give much less context, so put more weight on semantic retrieval.
+/// An explicit tuning configuration always selects the experiment verbatim.
+pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Tune {
+    profile(*get(), query, dense, chunks, std::env::var_os("REPOMAP_TUNE").is_some())
+}
+
+fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tune {
+    if dense && !manual && !query.is_empty() && query.len() <= 128 && !query.contains(['\r', '\n']) {
+        // With many competing chunks, a larger reciprocal-rank constant
+        // lets several weaker signals outweigh a single top-ranked hit.
+        if chunks > 20_000 {
+            Tune { k: 40., ..t }
+        } else {
+            Tune { k: 10., wd: 2., wf: 1., ..t }
+        }
+    } else {
+        t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_search_leaves_reports_and_explicit_profiles_unchanged() {
+        let t = Tune::default();
+        let weights = |v: Tune| (v.k, v.wd, v.wf);
+        for q in ["stack\ntrace", "summary\rbody", &"x".repeat(129), ""] {
+            assert_eq!(weights(profile(t, q, true, 20_000, false)), weights(t));
+        }
+        let q = "where are routes registered";
+        assert_eq!(weights(profile(t, q, false, 20_000, false)), weights(t));
+        assert_eq!(weights(profile(t, q, true, 20_000, true)), weights(t));
+        assert_eq!(weights(profile(t, q, true, 20_000, false)), (10., 2., 1.));
+        assert_eq!(weights(profile(t, q, true, 20_001, false)), (40., 1., 2.));
+        assert_eq!(weights(profile(t, q, true, 20_001, true)), weights(t));
+    }
+}

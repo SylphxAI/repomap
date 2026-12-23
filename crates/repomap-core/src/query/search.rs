@@ -74,8 +74,9 @@ impl Index {
             }
         };
 
-        let t = *crate::tune::get();
         let q = query.trim();
+        let model = crate::semantic::model().filter(|_| !self.dense.is_empty());
+        let t = crate::tune::for_query(q, model.is_some(), self.bm25.chunks.len());
         let ql = q.to_ascii_lowercase();
         let qtoks: Vec<String> = tokenize(q);
         let single_word = !q.contains(char::is_whitespace);
@@ -92,7 +93,41 @@ impl Index {
         let terms: Vec<(String, f32)> = uniq.into_iter().map(|w| if id_toks.contains(&w) { (w, t.wt) } else { (w, 1.0) }).collect();
         let terms = self.bm25.cap_terms(terms, t.qcap);
         let file_limit = if t.wf > 0.0 && !symbolish { 100 } else { 0 };
-        let (bm, fbm) = self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| path_ok(c.file) && kind_ok(c.symbol));
+        let unfiltered = opts.include_tests && opts.kind.is_none() && opts.path.is_none();
+        let lexical = || self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| unfiltered || path_ok(c.file) && kind_ok(c.symbol));
+        let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
+        let semantic = || {
+            let mut out = Vec::new();
+            // Semantic: chunks whose embedding is closest to the query's, to its title's, and to its code.
+            if let Some(m) = model {
+                let mut lists: Vec<(&str, f32)> = vec![(q, w_dense)];
+                if !symbolish && t.wh > 0.0 && !qt.head.is_empty() && qt.head != q {
+                    lists.push((qt.head.as_str(), t.wh));
+                }
+                if !symbolish && t.wc > 0.0 && !qt.code.is_empty() {
+                    lists.push((qt.code.as_str(), t.wc));
+                }
+                for (text, w) in lists {
+                    let Some(qv) = m.embed(text) else { continue };
+                    let hits = self.dense.search(&qv, t.cand, |c| {
+                        if unfiltered {
+                            return true;
+                        }
+                        let c = &self.bm25.chunks[c as usize];
+                        path_ok(c.file) && kind_ok(c.symbol)
+                    });
+                    out.push((hits, w));
+                }
+            }
+            out
+        };
+        // The embedding scan is bandwidth-heavy. Overlap it with BM25
+        // using the same bounded pool as the tiles, with no extra threads.
+        let ((bm, fbm), dense) = if self.bm25.chunks.len() > 20_000 && model.is_some() && rayon::current_num_threads() > 1 {
+            rayon::join(lexical, semantic)
+        } else {
+            (lexical(), semantic())
+        };
 
         // Symbol-name matches.
         let mut sym_scores: Vec<(u32, f32)> = Vec::new();
@@ -153,7 +188,6 @@ impl Index {
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
         // queries lean on the lexical lists, sentences on the embedding.
         let k = t.k;
-        let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
         type Fused = (f32, u32, Option<u32>, Vec<String>);
         let mut fused: HashMap<(u32, u32), Fused> = HashMap::new();
         for (rank, h) in bm.iter().enumerate() {
@@ -179,26 +213,12 @@ impl Index {
                 e.2 = Some(*s);
             }
         }
-        // Semantic: chunks whose embedding is closest to the query's, to its title's, and to its code.
-        if let Some(m) = crate::semantic::model().filter(|_| !self.dense.is_empty()) {
-            let mut lists: Vec<(&str, f32)> = vec![(q, w_dense)];
-            if !symbolish && t.wh > 0.0 && !qt.head.is_empty() && qt.head != q {
-                lists.push((qt.head.as_str(), t.wh));
-            }
-            if !symbolish && t.wc > 0.0 && !qt.code.is_empty() {
-                lists.push((qt.code.as_str(), t.wc));
-            }
-            for (text, w) in lists {
-                let Some(qv) = m.embed(text) else { continue };
-                let hits = self.dense.search(&qv, t.cand, |c| {
-                    let c = &self.bm25.chunks[c as usize];
-                    path_ok(c.file) && kind_ok(c.symbol)
-                });
-                for (rank, (cid, _)) in hits.iter().enumerate() {
-                    let c = &self.bm25.chunks[*cid as usize];
-                    let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
-                    e.0 += w / (k + rank as f32);
-                }
+        // Preserve accumulation order, even when the independent lists were scored concurrently.
+        for (hits, w) in dense {
+            for (rank, (cid, _)) in hits.iter().enumerate() {
+                let c = &self.bm25.chunks[*cid as usize];
+                let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
+                e.0 += w / (k + rank as f32);
             }
         }
 

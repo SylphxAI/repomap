@@ -77,6 +77,23 @@ fn checked_path(socket: &Path) -> Result<PathBuf> {
     Ok(dir.join(name))
 }
 
+// Flush each available chunk before waiting for more input. A client can
+// hold its pipe open indefinitely while waiting for a small JSON-RPC reply.
+fn relay(mut input: impl io::Read, mut output: impl Write) -> io::Result<()> {
+    let mut data = [0u8; 16 * 1024];
+    loop {
+        match input.read(&mut data) {
+            Ok(0) => return Ok(()),
+            Ok(n) => {
+                output.write_all(&data[..n])?;
+                output.flush()?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 fn bridge(socket: &Path) -> Result<()> {
     use std::os::unix::fs::FileTypeExt;
     let meta = socket.symlink_metadata()?;
@@ -84,17 +101,15 @@ fn bridge(socket: &Path) -> Result<()> {
         meta.file_type().is_socket() && meta.uid() == rustix::process::geteuid().as_raw(),
         "expected a private socket owned by this user"
     );
-    let mut reader = UnixStream::connect(socket)?;
+    let reader = UnixStream::connect(socket)?;
     let mut writer = reader.try_clone()?;
     // A blocking stdin read cannot be cancelled. The process exits when the
     // server disconnects even if the agent still holds stdin open.
     std::thread::spawn(move || {
-        let _ = io::copy(&mut io::stdin().lock(), &mut writer);
+        let _ = relay(io::stdin().lock(), &mut writer);
         let _ = writer.shutdown(Shutdown::Write);
     });
-    let mut stdout = io::stdout().lock();
-    io::copy(&mut reader, &mut stdout)?;
-    stdout.flush()?;
+    relay(reader, io::stdout().lock())?;
     Ok(())
 }
 

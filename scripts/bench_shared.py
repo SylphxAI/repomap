@@ -6,10 +6,11 @@ python3 scripts/bench_shared.py BINARY CORPUS OUTPUT --repo rust-analyzer --read
 Populate a single facts cache, then start fresh servers for each group. Compare
 N independent stdio servers with N stdio bridges and one shared server. Each
 reader submits the complete pinned query list in a different cyclic order.
-RAYON_NUM_THREADS limits each engine separately. The two modes therefore do
-not have equal total worker counts. RSS is sampled after all replies, not a
-peak. Summed RSS includes shared pages more than once. Linux PSS apportions
-those pages across processes. The controller is excluded from both metrics.
+By default each engine has its own --threads Rayon budget. With --equal-workers
+the shared engine gets N times that budget, matching the N independent pools.
+OS thread counts and helper threads can still differ. RSS is sampled after all
+replies. Summed RSS can count shared pages more than once. Linux PSS apportions
+them across processes. The controller is excluded from both metrics.
 """
 import argparse
 import concurrent.futures
@@ -150,7 +151,9 @@ def main():
     specs = {x["name"]: x for x in json.loads((SUITE / "repos.json").read_text())}
     ap.add_argument("--repo", choices=specs, default="rust-analyzer")
     ap.add_argument("--readers", type=int, nargs="+", default=[1, 4, 8])
-    ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--threads", type=int, default=2, help="Rayon workers per independent engine")
+    ap.add_argument("--equal-workers", action="store_true",
+                    help="give the shared server --threads times the number of readers")
     ap.add_argument("--pairs", type=int, default=1)
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--timeout", type=int, default=120, help="seconds per phase")
@@ -168,7 +171,10 @@ def main():
     queries = [t["query"] for t in json.loads(raw)]
     report = {"repo": args.repo, "revision": revision, "binary": digest(binary.read_bytes()),
               "annotations": digest(raw), "queries": queries, "platform": platform.platform(),
-              "cpus": os.cpu_count(), "rayon_threads_per_engine": args.threads,
+              "cpus": os.cpu_count(), "equal_workers": args.equal_workers,
+              "rayon_threads_per_engine": None if args.equal_workers else args.threads,
+              "independent_threads_per_engine": args.threads,
+              "workers": "Configured Rayon worker budgets exclude stdio bridges. OS and helper thread counts may differ.",
               "memory": "Post-batch process snapshots in MiB. Summed RSS double-counts shared pages. "
                         "Summed PSS apportions them where available. Includes stdio bridges.",
               "repeat": args.repeat, "pairs": args.pairs, "runs": []}
@@ -185,7 +191,11 @@ def main():
             for pair in range(args.pairs):
                 first = bool((i + pair) % 2)
                 for shared in (first, not first):
-                    row = measure(binary, root, env, queries, count, shared, args.repeat, args.timeout)
+                    engines = 1 if shared else count
+                    workers = count * args.threads if shared and args.equal_workers else args.threads
+                    group_env = dict(env, RAYON_NUM_THREADS=str(workers))
+                    row = measure(binary, root, group_env, queries, count, shared, args.repeat, args.timeout)
+                    row.update(engines=engines, rayon_threads_per_engine=workers, rayon_threads_total=engines * workers)
                     for reader in row["samples"]:
                         for q in reader:
                             if q["sha256"] != expected.setdefault(q["task"], q["sha256"]):

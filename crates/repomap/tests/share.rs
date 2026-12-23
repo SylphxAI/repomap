@@ -83,7 +83,10 @@ impl Client {
         self.send(json!({"jsonrpc":"2.0","id":self.id,"method":method,"params":params}));
         let end = Instant::now() + TIMEOUT;
         loop {
-            let line = self.replies.recv_timeout(end.saturating_duration_since(Instant::now())).unwrap();
+            let line = self
+                .replies
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|e| panic!("{method}, request {}: {e}", self.id));
             let reply: Value = serde_json::from_str(&line).unwrap();
             if reply["id"] == self.id {
                 assert!(reply["error"].is_null(), "{reply}");

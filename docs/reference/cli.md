@@ -62,6 +62,10 @@ Search promotes a single matching declaration for names such as
 path and kind filters. Overloaded names fall back to hybrid search.
 Set `REPOMAP_EXACT_SYMBOLS=0` to disable this promotion. Short descriptions
 can receive up to 4% extra weight for matching more terms in one chunk.
+A single line of up to 128 UTF-8 bytes uses a separate hybrid ranking
+profile. With up to 20,000 chunks it favors the query embedding. Larger
+indexes use a flatter reciprocal-rank curve to combine multiple sources
+of evidence. Multiline reports retain the issue profile.
 
 For Python, JS, TS and Go, call tracing uses static imports and local bindings.
 Dynamic dispatch, conditional reassignments and re-exports can still produce
