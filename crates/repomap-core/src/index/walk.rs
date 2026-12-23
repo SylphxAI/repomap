@@ -226,6 +226,10 @@ pub(super) fn file_stamp(meta: &std::fs::Metadata) -> u64 {
 }
 
 pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
+    scan(root, None)
+}
+
+pub(super) fn scan(root: &Path, trace: Option<&inventory::Trace>) -> Result<Vec<Candidate>> {
     let mut ov = OverrideBuilder::new(root);
     for d in DEFAULT_IGNORES {
         ov.add(&format!("!{d}/"))?;
@@ -247,7 +251,20 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
         .run(|| {
             let out = &out;
             Box::new(move |entry| {
-                let Ok(entry) = entry else { return ignore::WalkState::Continue };
+                let Ok(entry) = entry else {
+                    if let Some(trace) = trace {
+                        trace.failed();
+                    }
+                    return ignore::WalkState::Continue;
+                };
+                if let Some(trace) = trace {
+                    if entry.error().is_some() {
+                        trace.failed()
+                    }
+                    if entry.file_type().is_some_and(|t| t.is_dir()) {
+                        trace.directory(entry.path());
+                    }
+                }
                 if !entry.file_type().is_some_and(|t| t.is_file()) {
                     return ignore::WalkState::Continue;
                 }
@@ -259,7 +276,15 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
                 if lang.is_none() && entry.file_name() != "go.mod" && !is_searchable_text(&rel) {
                     return ignore::WalkState::Continue;
                 }
-                let Ok(meta) = entry.metadata() else { return ignore::WalkState::Continue };
+                if let Some(trace) = trace {
+                    trace.file(abs);
+                }
+                let Ok(meta) = entry.metadata() else {
+                    if let Some(trace) = trace {
+                        trace.failed();
+                    }
+                    return ignore::WalkState::Continue;
+                };
                 if meta.len() > MAX_FILE_BYTES || meta.len() == 0 {
                     return ignore::WalkState::Continue;
                 }
