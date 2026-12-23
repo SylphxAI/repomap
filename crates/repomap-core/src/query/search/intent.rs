@@ -196,27 +196,34 @@ pub(super) fn rerank(index: &Index, query: &str, terms: &QueryTerms, ranked: &mu
     }
     let Some(body) = request(query) else { return };
     let Some(focus) = Focus::new(body) else { return };
-    // Preserve both leading files, including score ties. The second is
-    // often the caller or definition paired with the requested change.
-    let (mut best, mut second) = (0.0_f32, 0.0_f32);
+    // Input is grouped by file. Every group contributes its highest
+    // score once. Freezing through the fifth distinct file also freezes
+    // at least five raw hits, even if many belong to the same file.
+    let mut leaders = [0.0_f32; 5];
     for group in ranked.chunk_by(|a, b| a.0 == b.0) {
-        let peak = group.iter().map(|row| row.2).fold(0.0, f32::max);
-        if peak >= best {
-            second = best;
-            best = peak;
-        } else {
-            second = second.max(peak);
+        let mut peak = group.iter().map(|row| row.2).fold(0.0, f32::max);
+        if peak <= leaders[4] {
+            continue;
+        }
+        for leader in &mut leaders {
+            if peak > *leader {
+                std::mem::swap(&mut peak, leader);
+            }
         }
     }
-    if !best.is_finite() || best <= 0.0 {
+    let best = leaders[0];
+    let floor = leaders[4];
+    if !best.is_finite() || floor <= 0.0 {
         return;
     }
-    let floor = if second > 0.0 { second } else { best };
     let cutoff = 0.12 * best;
     for run in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
         let (file, first, peak) = &run[0];
         let (raw, peak) = (first.score, *peak);
         // Retain the established ordering for weak candidates.
+        if run.iter().all(|row| row.2 >= floor) {
+            continue;
+        }
         let competitive = run.iter().filter(|r| r.2 >= cutoff);
         let multiplier = if competitive.clone().next().is_some() {
             let f = &index.files[*file as usize];
@@ -300,36 +307,46 @@ mod tests {
     }
 
     #[test]
-    fn protect_the_caller_and_definition_before_considering_other_files() {
+    fn change_requests_preserve_both_leading_lists_and_ties() {
         let dir = tempfile::tempdir().unwrap();
-        for name in ["caller.py", "service.py", "widget.py"] {
+        let paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py", "widget.py", "g.py"];
+        for name in paths {
             std::fs::write(dir.path().join(name), "def example(): pass\n").unwrap();
         }
         let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let row = |path: &str, score| (index.path_ix[path], Cand { start: 1, end: 1, sym: None, score, matched: vec![] }, score);
+        let row = |i: usize, start, score| (index.path_ix[paths[i]], Cand { start, end: start, sym: None, score, matched: vec![] }, score);
         let q = "fix widget rendering";
-        let mut rows = [row("widget.py", 0.79), row("caller.py", 1.), row("service.py", 0.8)];
+        let mut rows = [
+            row(6, 1, 0.49),
+            row(6, 7, 0.3),
+            row(1, 1, 0.7),
+            row(2, 1, 0.9),
+            row(3, 1, 0.5),
+            row(4, 1, 0.5),
+            row(5, 1, 0.6),
+            row(0, 1, 1.0),
+            row(0, 2, 0.95),
+        ];
+        rows[1].2 = 0.12;
+        let original: Vec<_> = rows.iter().map(|r| (r.0, r.1.start, r.2)).collect();
         rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
-        assert_eq!((rows[1].2, rows[2].2), (1., 0.8));
-        assert!(rows[0].2 > 0.79 && rows[0].2 < 0.8);
+        for i in 2..rows.len() {
+            assert_eq!(original[i], (rows[i].0, rows[i].1.start, rows[i].2));
+        }
+        assert!(rows[0].2 > 0.49 && rows[0].2 < 0.5);
+        assert!(rows[1].2 > 0.12 && rows[1].2 < rows[0].2);
+        assert_eq!((rows[1].1.start, rows[1].1.end), (7, 7));
     }
 
     #[test]
-    fn deeper_locations_keep_their_own_metadata_and_follow_the_leader() {
+    fn fewer_than_five_files_stay_unchanged() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("widgets.py"), "def run(): pass\n").unwrap();
+        std::fs::write(dir.path().join("widget.py"), "def example(): pass\n").unwrap();
         let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let row = |start, score| (index.path_ix["widget.py"], Cand { start, end: start, sym: None, score, matched: vec![] }, score);
         let q = "fix widget rendering";
-        let row = |start, score| (index.path_ix["widgets.py"], Cand { start, end: start, sym: None, score, matched: Vec::new() }, score);
-        let mut rows = [row(4, 1.), row(6, 0.8)];
-        rows[1].2 = 0.32;
+        let mut rows = [row(1, 0.95), row(2, 0.1)];
         rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
-        assert_eq!((rows[0].1.start, rows[1].1.start), (4, 6));
-        assert_eq!(rows[0].2, 1.);
-        assert!((0.6..1.).contains(&rows[1].2));
-        let mut ties = [row(2, 1.), row(5, 1.), row(3, 0.99)];
-        rerank(&index, q, &crate::qterms::analyze(q), &mut ties);
-        assert_eq!(ties[0].2, ties[1].2);
-        assert!(ties[2].2 < ties[1].2);
+        assert_eq!((rows[0].2, rows[1].2), (0.95, 0.1));
     }
 }

@@ -3,7 +3,7 @@
 ## 1.11.0
 
 - **Locate changes inside files.** Long reports can bring existing code spans closer to the top when they match a stack frame, a call or a symbol named in the title. The search keeps the original line boundaries.
-- **Find related implementations.** Keep the existing import and call ranking for reports. To experiment with additional declaration evidence, set `REPOMAP_TUNE=issue=4`. Short change requests such as `fix stale toolbar state` give more weight to implementation paths while accounting for explicit requests for documentation, examples, tests and configuration.
+- **Find related implementations.** Keep the existing import and call ranking for reports. To experiment with additional declaration evidence, set `REPOMAP_TUNE=issue=4`. Short change requests such as `fix stale toolbar state` preserve the first five files and raw hits. Lower-ranked matches can favor implementation paths while accounting for requests for documentation, examples, tests and configuration.
 - **Reduce search work.** Keyword searches reuse token coverage and existing symbol postings. Dense searches can score full blocks directly into the output buffer. Snippet selection reuses a read buffer and checks the complete file for valid UTF-8.
 - **Share an index on macOS.** The shared service handles socket activity on one foreground thread. Agent requests still run concurrently on a bounded pool. The CLI and six MCP tools are unchanged.
 
