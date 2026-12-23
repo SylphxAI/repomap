@@ -111,7 +111,14 @@ impl Index {
         let model = crate::semantic::model().filter(|_| !self.dense.is_empty());
         let parallel = parallel::Request::enter(model.is_some() && self.bm25.chunks.len() > 20_000);
         let profile = crate::tune::for_query(q, model.is_some(), self.bm25.chunks.len());
-        let t = profile.weights;
+        let strategy = std::env::var("REPOMAP_TUNE").ok().unwrap_or_default();
+        let report = q.len() > 128 || q.contains(['\n', '\r']);
+        let broad = !strategy.contains("intent=1");
+        let contextual = report && !strategy.contains("intent=1") && !strategy.contains("intent=2");
+        let mut t = profile.weights;
+        if contextual {
+            t.dec = 0.9;
+        }
         let ql = q.to_ascii_lowercase();
         let qtoks: Vec<String> = tokenize(q);
         let single_word = !q.contains(char::is_whitespace);
@@ -335,7 +342,11 @@ impl Index {
             // Spread results over files: each further chunk of a file counts less.
             for (i, c) in cs.into_iter().take(6).enumerate() {
                 let share = if i == 0 || s0 <= 0.0 { 1.0 } else { c.score / s0 };
-                ranked.push((file, c, fs * if profile.flatten && share > 0.0 { share.sqrt() } else { share } * t.dec.powi(i as i32)));
+                ranked.push((
+                    file,
+                    c,
+                    fs * if (profile.flatten || contextual) && share > 0.0 { share.sqrt() } else { share } * t.dec.powi(i as i32),
+                ));
             }
         }
         if model.is_some() && !symbolish {
@@ -344,7 +355,7 @@ impl Index {
         if profile.intent > 0 {
             intent::rerank(self, q, &qt, &mut ranked);
         }
-        lines::rerank(self, q, &qt, &mut ranked, line_profile.unwrap_or(profile.lines));
+        lines::rerank(self, q, &qt, &mut ranked, line_profile.unwrap_or(if contextual { 3 } else { profile.lines }));
         // A method inside a small class can share its chunk, or even its
         // first line, with the class. Preserve the requested symbol's identity.
         if exact_symbols {
@@ -379,7 +390,9 @@ impl Index {
                 }
             })
             .collect();
-        sites::refine(self, q, &mut hits);
+        if !broad || !report {
+            sites::refine(self, q, &mut hits);
+        }
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }

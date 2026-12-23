@@ -5,6 +5,7 @@ use super::*;
 pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &SearchOptions, q: &str) {
     let limit = opts.limit;
     let report = q.len() > 128 || q.contains(['\n', '\r']);
+    let deep = report && !std::env::var("REPOMAP_TUNE").is_ok_and(|s| s.contains("intent=1") || s.contains("intent=2"));
     let edit = report || intent::request(q).is_some();
     let joint = (edit || idx.bm25.chunks.len() > 65_536) && q.contains(char::is_whitespace) && opts.kind.is_none();
     let cmp = |a: &(u32, Cand, f32), b: &(u32, Cand, f32)| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start));
@@ -42,7 +43,7 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
     used.insert(ranked[0].0);
     for (file, _, score) in &mut ranked[1..] {
         if !used.insert(*file) {
-            if edit {
+            if edit && !deep {
                 *score *= if report { 0.58 } else { 0.82 };
             }
         } else if let Some(s) = support.get(file) {

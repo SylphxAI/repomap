@@ -7,7 +7,7 @@ use crate::qterms::{path_mention, QueryTerms};
 use std::collections::HashMap;
 
 // Combine declaration ownership and graph support on long reports.
-const DEFAULT_MODE: u8 = 4;
+const DEFAULT_MODE: u8 = 5;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };
@@ -15,7 +15,7 @@ fn mode(config: Option<&str>) -> u8 {
         // Line and depth probes keep the graph profile unless explicitly disabled.
         return if crate::tune::overrides_search(config) { 0 } else { DEFAULT_MODE };
     };
-    value.trim().parse::<u8>().ok().filter(|&m| m <= 4).unwrap_or(0)
+    value.trim().parse::<u8>().ok().filter(|&m| m <= 5).unwrap_or(0)
 }
 
 pub(super) fn rerank<T>(index: &Index, query: &str, terms: &QueryTerms, ranked: &mut [(u32, T, f32)]) {
@@ -169,10 +169,41 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
         return;
     }
     let words = query_words(&terms.head);
+    let mut companions = HashMap::new();
+    if profile >= 5 {
+        // Combine definition evidence with package and two-hop connections.
+        // Candidate packages are seeded once, before applying any boosts.
+        for (order, &(seed, score)) in seeds.iter().enumerate() {
+            let f = &index.files[seed as usize];
+            let parent = f.path.rsplit_once('/').map(|x| x.0);
+            let w = (score / best).sqrt() / (1.0 + order as f32);
+            for (&file, entry) in &candidates {
+                let g = &index.files[file as usize];
+                if seed == file || entry.score < 0.06 * best || !seed_candidate(g) {
+                    continue;
+                }
+                let sibling = parent.is_some() && parent == g.path.rsplit_once('/').map(|x| x.0);
+                let cluster = index.community[seed as usize] == index.community[file as usize];
+                let same_language = f.lang == g.lang;
+                let related = if sibling && cluster {
+                    1.0
+                } else if sibling {
+                    0.6
+                } else if cluster {
+                    0.35
+                } else {
+                    0.0
+                };
+                if same_language {
+                    *companions.entry(file).or_insert(0.0_f32) += w * related;
+                }
+            }
+        }
+    }
     let focus = !wants_secondary(&words);
     let strength = match profile {
         2 => 0.15,
-        3 | 4 => 0.45,
+        3..=5 => 0.45,
         _ => 0.0,
     };
     if strength > 0.0 {
@@ -202,7 +233,14 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
                 let title = if words.is_empty() { 0.0 } else { path_match(&f.path, &words) };
                 item.multiplier += strength * item.support.min(1.5) * (1.0 + title);
             }
-            if profile == 4 {
+            if profile >= 5 {
+                let mut affinity = companions.get(&file).copied().unwrap_or_default().min(1.25);
+                if item.sources > 0 || item.named > 0.0 {
+                    affinity *= 1.4;
+                }
+                item.multiplier *= 1.0 + 0.45 * affinity;
+            }
+            if profile >= 4 {
                 // Prefer exact code terms, especially declarations also
                 // called or imported by a leading candidate.
                 let boost = if item.sources > 0 { 0.65 } else { 0.35 };
