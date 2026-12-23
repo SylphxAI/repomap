@@ -67,3 +67,18 @@ Before publishing numbers, verify the frozen plan matches the intended run.
 Download the shard artifacts within seven days and run the same local merge to
 produce the result JSON in this directory. Update `docs/benchmarks.md`, the README's search claim and the CHANGELOG in
 the same PR. Do not tune defaults after reading Verified.
+
+## Reading file and line results
+
+One issue contributes at most one point to each metric. File scores use the
+first occurrence of each path in a search of up to 100 hits. Hit@k credits
+any target among the first k distinct paths. Acc@k requires all targets.
+Report the multi-file subset separately, including tasks with more than k
+target files in its denominator.
+
+Chunk@k uses the first k **raw** hits, including repeat paths. A hit must
+overlap a reference range on a matching path. The SWE-bench manifests use
+old-file lines and a neighboring anchor for an insertion. Overlap alone
+does not establish the exact edit location. The saved first-overlap rank
+can reproduce Chunk@k, but evaluating the first line alone requires saving
+each returned span. Keep file-only methods out of span comparisons.

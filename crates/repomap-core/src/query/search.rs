@@ -303,7 +303,9 @@ impl Index {
         if model.is_some() && !symbolish {
             first::rerank(self, q, &words, &mut ranked, |c| c.sym);
         }
-        intent::rerank(self, q, &qt, &mut ranked, t.intent);
+        if t.intent > 0 {
+            intent::rerank(self, q, &qt, &mut ranked);
+        }
         lines::rerank(self, q, &qt, &mut ranked, t.lines);
         // A method inside a small class can share its chunk, or even its
         // first line, with the class. Preserve the requested symbol's identity.

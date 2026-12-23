@@ -6,11 +6,9 @@ use crate::index::{FileEntry, Index, Role};
 use crate::qterms::{path_mention, QueryTerms};
 use std::collections::HashMap;
 
-// Explicit profiles keep other tuning experiments independent. The mode
-// selects no adjustment, source focus or one of two graph strengths.
-// Profiles 4–6 start with the same graph as 3 and add package context,
-// exact declarations or support from several independent seeds.
-const DEFAULT_MODE: u8 = 3;
+// Preserve previous controls 0–3. The new profile adds exact declaration
+// evidence to the graph and discounts unrelated static bundles.
+const DEFAULT_MODE: u8 = 4;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };
@@ -18,7 +16,7 @@ fn mode(config: Option<&str>) -> u8 {
         // Line and depth probes keep the graph profile unless explicitly disabled.
         return if crate::tune::overrides_search(config) { 0 } else { DEFAULT_MODE };
     };
-    value.trim().parse::<u8>().ok().filter(|&m| m <= 11).unwrap_or(0)
+    value.trim().parse::<u8>().ok().filter(|&m| m <= 4).unwrap_or(0)
 }
 
 pub(super) fn rerank<T>(index: &Index, query: &str, terms: &QueryTerms, ranked: &mut [(u32, T, f32)]) {
@@ -140,24 +138,6 @@ fn declarations(index: &Index, terms: &QueryTerms, candidates: &mut HashMap<u32,
     }
 }
 
-/// Give package entry points some of their usual path penalty back when
-/// several sibling implementations appear together. A top-level directory
-/// and a single coincidental hit are both weak evidence.
-fn package_factor(index: &Index, file: u32, seeds: &[(u32, f32)], item: &Evidence) -> f32 {
-    let path = &index.files[file as usize].path;
-    let Some((dir, name)) = path.rsplit_once('/') else { return 1.0 };
-    let siblings = seeds.iter().filter(|&&(id, _)| file != id && crate::graph::parent_dir(&index.files[id as usize].path) == dir).count();
-    if siblings >= 2 && matches!(name, "__init__.py" | "package-info.java" | "mod.rs" | "index.ts" | "index.js") {
-        return if item.sources >= 2 { 1.8 } else { 1.4 };
-    }
-    // Avoid further rewarding files already selected as seeds. Only lift
-    // a related sibling when it also passes the graph check.
-    if item.sources > 0 && siblings > 0 && !seeds.iter().any(|&(id, _)| file == id) {
-        return 1.0 + 0.12 * siblings.min(2) as f32;
-    }
-    1.0
-}
-
 /// Disconnected static bundles can dominate long pasted error messages.
 /// Only lower them for code-focused queries that did not name the file.
 fn asset(path: &str) -> bool {
@@ -180,7 +160,7 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
         .filter(|(file, item)| item.score >= 0.25 * best && seed_candidate(&index.files[**file as usize]))
         .map(|(&file, item)| (file, item.score))
         .collect();
-    super::top(&mut seeds, if profile == 8 { 8 } else { 4 }, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    super::top(&mut seeds, 4, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     if seeds.len() < 2 {
         return;
     }
@@ -188,8 +168,7 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
     let focus = !wants_secondary(&words);
     let strength = match profile {
         2 => 0.15,
-        7 => 0.9,
-        3..=11 => 0.45,
+        3 | 4 => 0.45,
         _ => 0.0,
     };
     if strength > 0.0 {
@@ -219,34 +198,11 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
                 let title = if words.is_empty() { 0.0 } else { path_match(&f.path, &words) };
                 item.multiplier += strength * item.support.min(1.5) * (1.0 + title);
             }
-            // All profiles share the same underlying candidate list. The
-            // signals below are separate experiments, never cascaded votes.
-            match profile {
-                4 => item.multiplier *= package_factor(index, file, &seeds, item),
-                5 | 7..=11 => {
-                    // Prefer exact code terms, especially declarations also
-                    // called or imported by a leading candidate.
-                    let boost = if item.sources > 0 { 0.65 } else { 0.35 };
-                    item.multiplier *= 1.0 + boost * item.named;
-                    if profile == 9 && item.sources > 0 {
-                        item.multiplier *= package_factor(index, file, &seeds, item);
-                    }
-                    if profile == 10 && item.sources > 0 && item.named > 0.0 {
-                        item.multiplier *= 1.0 + item.named;
-                    }
-                    if profile == 11 && item.sources >= 2 && item.named > 0.0 {
-                        item.multiplier *= 1.0 + 0.25 * item.sources as f32;
-                    }
-                }
-                6 if item.sources >= 2 => {
-                    // Reward a bridge linking several high-scoring modules.
-                    // Very high-degree files need stronger query evidence.
-                    let degree = index.file_in[file as usize].len() + index.file_out[file as usize].len();
-                    let specificity = (1.0 + degree as f32 / 64.0).sqrt().recip();
-                    let support = (item.sources - 1) as f32;
-                    item.multiplier *= 1.0 + 0.23 * support * specificity.max(item.named);
-                }
-                _ => {}
+            if profile == 4 {
+                // Prefer exact code terms, especially declarations also
+                // called or imported by a leading candidate.
+                let boost = if item.sources > 0 { 0.65 } else { 0.35 };
+                item.multiplier *= 1.0 + boost * item.named;
             }
             // A strict cap preserves the original first chunk, including
             // its tie-breakers, without changing the chunks within a file.
@@ -316,22 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn package_context_requires_corroboration() {
-        let (_dir, mut index) = fixture();
-        let api = index.path_ix["api.py"];
-        let worker = index.path_ix["worker.py"];
-        let package = index.path_ix["sample.py"];
-        let evidence = Evidence { sources: 2, ..Default::default() };
-        index.files[api as usize].path = "pkg/api.py".into();
-        index.files[worker as usize].path = "pkg/worker.py".into();
-        index.files[package as usize].path = "pkg/__init__.py".into();
-        let seeds = [(api, 1.0), (worker, 0.8)];
-        assert_eq!(package_factor(&index, package, &seeds, &evidence), 1.8);
-        index.files[package as usize].path = "other/__init__.py".into();
-        assert_eq!(package_factor(&index, package, &seeds, &evidence), 1.0);
-    }
-
-    #[test]
     fn exact_issue_declaration_support_keeps_the_best_hit() {
         let (_dir, index) = fixture();
         let api = index.path_ix["api.py"];
@@ -341,40 +281,14 @@ mod tests {
         let q = crate::qterms::analyze("Calling `serve` returns the wrong value\nsteps to reproduce");
         let mut control = inputs;
         adjust(&index, &q, &mut control, 3);
-        for profile in 4..=6 {
+        {
+            let profile = 4;
             let mut rows = inputs;
             adjust(&index, &q, &mut rows, profile);
             assert_eq!(rows[0], inputs[0]);
             assert!(rows[1].2 < rows[0].2);
-            if profile == 5 {
-                assert!(rows[1].2 > control[1].2);
-            }
+            assert!(rows[1].2 > control[1].2);
         }
-    }
-
-    #[test]
-    fn bridge_votes_count_each_seed_only_once() {
-        let (_dir, mut index) = fixture();
-        let a = index.path_ix["api.py"];
-        let b = index.path_ix["worker.py"];
-        let c = index.path_ix["sample.py"];
-        for (from, to) in [(b, a), (c, b)] {
-            let id = index.file_edges.len() as u32;
-            index.file_edges.push(crate::index::FileEdge { from, to, imports: 1, calls: 1 });
-            index.file_in[to as usize].push(id);
-            index.file_out[from as usize].push(id);
-        }
-        let mut candidates = HashMap::from([(b, Evidence::default())]);
-        propagate(&index, a, 1.0, &mut candidates);
-        assert_eq!(candidates[&b].sources, 1);
-        propagate(&index, c, 1.0, &mut candidates);
-        assert_eq!(candidates[&b].sources, 2);
-        let mut rows = [(a, (), 1.0), (b, (), 0.3), (c, (), 0.95)];
-        let mut control = rows;
-        let q = crate::qterms::analyze("unexpected request result\nsteps to reproduce");
-        adjust(&index, &q, &mut control, 3);
-        adjust(&index, &q, &mut rows, 6);
-        assert!(rows[1].2 > control[1].2 && rows[1].2 < 1.0);
     }
 
     #[test]
@@ -385,7 +299,8 @@ mod tests {
         let asset = index.path_ix["sample.py"];
         index.files[asset as usize].path = "static/sample.py".into();
         let rows = [(api, (), 1.0), (worker, (), 0.9), (asset, (), 0.8)];
-        for profile in 4..=6 {
+        {
+            let profile = 4;
             let mut code = rows;
             let mut named = rows;
             adjust(&index, &crate::qterms::analyze("unexpected output\nsteps to reproduce"), &mut code, profile);
@@ -405,8 +320,8 @@ mod tests {
         assert_eq!(mode(Some("lines=1,issue=0")), 0);
         assert_eq!(mode(Some("issue=1,wd=2,issue=3")), 3);
         assert_eq!(mode(Some("issue=3,lines=1")), 3);
-        assert_eq!(mode(Some("lines=0,issue=6")), 6);
-        assert_eq!(mode(Some("issue=12")), 0);
+        assert_eq!(mode(Some("lines=0,issue=4")), 4);
+        assert_eq!(mode(Some("issue=5")), 0);
         assert_eq!(mode(Some("issue=99")), 0);
     }
 }

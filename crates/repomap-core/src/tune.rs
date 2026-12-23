@@ -60,10 +60,10 @@ impl Default for Tune {
             lam: 0.5,
             agg: 1.0,
             dec: 0.4,
-            lines: 0,
-            intent: 0,
-            depth: 0.0,
-            flatten: false,
+            lines: 3,
+            intent: 1,
+            depth: 0.85,
+            flatten: true,
             pw: 1.5,
             mw: 1.0,
             qcap: 48,
@@ -77,6 +77,14 @@ pub fn get() -> &'static Tune {
     T.get_or_init(|| {
         let mut t = Tune::default();
         if let Ok(s) = std::env::var("REPOMAP_TUNE") {
+            // Legacy manual weight configurations use their own within-file
+            // decay. Explicit report and request options can still opt in.
+            if overrides_search(&s) {
+                t.intent = 0;
+                t.lines = 0;
+                t.depth = 0.0;
+                t.flatten = false;
+            }
             for kv in s.split(',') {
                 let Some((k, v)) = kv.split_once('=') else { continue };
                 let Ok(v) = v.trim().parse::<f32>() else { continue };
@@ -132,7 +140,7 @@ fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tu
         return Tune { dec: if t.depth > 0. { t.depth.min(1.) } else { t.dec }, ..t };
     }
     let t = Tune { flatten: false, ..t };
-    if dense && !manual && !query.is_empty() && query.len() <= 128 && !query.contains(['\r', '\n']) {
+    if dense && !manual && !query.is_empty() {
         // With many competing chunks, a larger reciprocal-rank constant
         // lets several weaker signals outweigh a single top-ranked hit.
         if chunks > 20_000 {
@@ -157,6 +165,17 @@ mod tests {
         for config in ["", "wd=2", "issue=1,k=10", "wf=0,issue=2", "issue", "issues=0"] {
             assert!(overrides_search(config), "{config}");
         }
+    }
+
+    #[test]
+    fn deeper_candidates_only_apply_to_reports() {
+        let t = Tune::default();
+        let short = profile(t, "find this", true, 5, false);
+        let long = profile(t, "failure\nsteps", true, 5, false);
+        assert_eq!(short.dec, t.dec);
+        assert!(!short.flatten);
+        assert!(long.flatten);
+        assert_eq!(long.dec, t.depth);
     }
 
     #[test]
