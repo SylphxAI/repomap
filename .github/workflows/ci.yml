@@ -361,7 +361,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     name: test other OS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -390,4 +390,4 @@ jobs:
           required: >-
             static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,
             action,live-db,docker,chat-senders,rust-size,
-            ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers' }}
+            ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers,other-os' }}
