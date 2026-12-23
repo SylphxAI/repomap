@@ -46,7 +46,7 @@ jobs:
           git clone -q --depth 1 --branch 2026-09-21 https://github.com/rust-lang/rust-analyzer /tmp/large/rust-analyzer
           mkdir -p out
       - name: Check SIMD kernels against scalar
-        run: cargo test --release --locked -p sylphx-repomap-core --lib semantic::
+        run: cargo test --release --locked -p sylphx-repomap-core --lib 'semantic::'
       - name: Run paired throughput
         run: python3 scripts/bench_load.py --binary target/release/repomap --baseline /tmp/before/repomap --corpus /tmp/large --out out/throughput.json
       - name: Launch and short queries
