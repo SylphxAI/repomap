@@ -45,6 +45,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     });
     let Some(tree) = tree else { return };
     facts.valid_syntax = !tree.root_node().has_error();
+    if lang == Lang::Go {
+        facts.go = super::go::collect(tree.root_node(), src);
+    }
     let query = lang.query();
     let names = query.capture_names();
     let bytes = src.as_bytes();
@@ -58,6 +61,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     let mut calls: Vec<RawCall> = Vec::new();
     let mut imports: Vec<String> = Vec::new();
     let mut bindings = bindings::Bindings::default();
+    if lang == Lang::Rust {
+        bindings.rust_modules(tree.root_node(), src);
+    }
 
     let mut cursor = QueryCursor::new();
     let mut matches = cursor.matches(query, tree.root_node(), bytes);

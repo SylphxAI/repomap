@@ -51,6 +51,10 @@ pub(super) fn annotation(lang: Lang, root: Node, byte: usize, name: &str, src: &
                 Lang::TypeScript | Lang::Tsx => annotation.strip_prefix(':')?.trim(),
                 Lang::Go => annotation.strip_prefix('*').unwrap_or(annotation),
                 Lang::Rust => annotation.strip_prefix('&').unwrap_or(annotation).trim().trim_start_matches("mut "),
+                Lang::Python if annotation.starts_with(['\'', '"']) => {
+                    let quote = annotation.chars().next()?;
+                    annotation.strip_prefix(quote)?.strip_suffix(quote)?
+                }
                 _ => annotation,
             };
             return simple(ty).then(|| ty.into());

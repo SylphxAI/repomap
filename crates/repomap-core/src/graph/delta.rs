@@ -22,11 +22,11 @@ impl Reuse<'_> {
 }
 
 pub(crate) fn forwarding(f: &FileFacts) -> Option<[u8; 32]> {
-    if f.reexports.is_empty() {
+    if f.reexports.is_empty() && f.go.is_none() {
         return None;
     }
     use sha2::{Digest, Sha256};
-    let bytes = postcard::to_stdvec(&(&f.imports, &f.reexports)).expect("forwarding data");
+    let bytes = postcard::to_stdvec(&(&f.imports, &f.reexports, &f.go)).expect("forwarding data");
     Some(Sha256::digest(&bytes).into())
 }
 

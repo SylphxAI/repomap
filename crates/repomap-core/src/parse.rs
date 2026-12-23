@@ -131,6 +131,7 @@ pub struct ExportFact {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
+    pub(crate) go: Option<Box<go::Methods>>,
     pub digest: [u8; 32],
     pub blob: String,
     pub valid_syntax: bool,
@@ -466,6 +467,7 @@ void prototype(int arg);
 
 pub(crate) mod arity;
 mod bindings;
+mod go;
 mod receiver;
 mod reexports;
 mod syntax;
