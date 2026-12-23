@@ -29,11 +29,6 @@ pub struct Tune {
     pub agg: f32,
     /// Decay of a file's further result chunks.
     pub dec: f32,
-    /// Within-file evidence, applied to multi-line or long reports.
-    pub lines: u8,
-    pub intent: u8,
-    pub depth: f32,
-    pub flatten: bool,
     /// Boost for query words in a file's name or folder.
     pub pw: f32,
     /// Boost for a file path or module the query names.
@@ -60,10 +55,6 @@ impl Default for Tune {
             lam: 0.5,
             agg: 1.0,
             dec: 0.4,
-            lines: 3,
-            intent: 1,
-            depth: 0.85,
-            flatten: true,
             pw: 1.5,
             mw: 1.0,
             qcap: 48,
@@ -72,18 +63,40 @@ impl Default for Tune {
     }
 }
 
+// Keep the public Tune struct exhaustively constructible by existing callers.
+// These additional knobs are internal to the query planner.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Profile {
+    pub weights: Tune,
+    pub lines: u8,
+    pub intent: u8,
+    pub depth: f32,
+    pub flatten: bool,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self { weights: Tune::default(), lines: 3, intent: 1, depth: 0.85, flatten: true }
+    }
+}
+
 pub fn get() -> &'static Tune {
-    static T: OnceLock<Tune> = OnceLock::new();
+    &settings().weights
+}
+
+fn settings() -> &'static Profile {
+    static T: OnceLock<Profile> = OnceLock::new();
     T.get_or_init(|| {
-        let mut t = Tune::default();
+        let mut p = Profile::default();
+        let t = &mut p.weights;
         if let Ok(s) = std::env::var("REPOMAP_TUNE") {
             // Legacy manual weight configurations use their own within-file
             // decay. Explicit report and request options can still opt in.
             if overrides_search(&s) {
-                t.intent = 0;
-                t.lines = 0;
-                t.depth = 0.0;
-                t.flatten = false;
+                p.intent = 0;
+                p.lines = 0;
+                p.depth = 0.0;
+                p.flatten = false;
             }
             for kv in s.split(',') {
                 let Some((k, v)) = kv.split_once('=') else { continue };
@@ -101,10 +114,10 @@ pub fn get() -> &'static Tune {
                     "lam" => t.lam = v,
                     "agg" => t.agg = v,
                     "dec" => t.dec = v,
-                    "intent" => t.intent = v as u8,
-                    "lines" => t.lines = v as u8,
-                    "depth" => t.depth = v,
-                    "flatten" => t.flatten = v > 0.,
+                    "intent" => p.intent = v as u8,
+                    "lines" => p.lines = v as u8,
+                    "depth" => p.depth = v,
+                    "flatten" => p.flatten = v > 0.,
                     "pw" => t.pw = v,
                     "mw" => t.mw = v,
                     "qcap" => t.qcap = v as usize,
@@ -113,7 +126,7 @@ pub fn get() -> &'static Tune {
                 }
             }
         }
-        t
+        p
     })
 }
 
@@ -131,31 +144,42 @@ pub(crate) fn overrides_search(config: &str) -> bool {
 /// Reports often name the relevant file or contain a stack trace. Concise
 /// queries give much less context, so put more weight on semantic retrieval.
 /// An explicit tuning configuration always selects the experiment verbatim.
-pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Tune {
-    profile(*get(), query, dense, chunks, manual_search())
+pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Profile {
+    profile(*settings(), query, dense, chunks, manual_search())
 }
 
-fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tune {
+fn profile(mut p: Profile, query: &str, dense: bool, chunks: usize, manual: bool) -> Profile {
     if query.len() > 128 || query.contains(['\n', '\r']) {
-        return Tune { dec: if t.depth > 0. { t.depth.min(1.) } else { t.dec }, ..t };
+        if p.depth > 0. {
+            p.weights.dec = p.depth.min(1.);
+        }
+        return p;
     }
-    let t = Tune { flatten: false, ..t };
+    p.flatten = false;
     if dense && !manual && !query.is_empty() {
         // With many competing chunks, a larger reciprocal-rank constant
         // lets several weaker signals outweigh a single top-ranked hit.
         if chunks > 20_000 {
-            Tune { k: 40., ..t }
+            p.weights.k = 40.;
         } else {
-            Tune { k: 10., wd: 2., wf: 1., ..t }
+            p.weights.k = 10.;
+            p.weights.wd = 2.;
+            p.weights.wf = 1.;
         }
-    } else {
-        t
     }
+    p
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_tune_keeps_legacy_literals_and_patterns() {
+        let current: &'static Tune = get();
+        let Tune { cand, k, wd, wh, wc, wi, wt, wf, k1f, lam, agg, dec, pw, mw, qcap, symcap } = *current;
+        let _ = Tune { cand, k, wd, wh, wc, wi, wt, wf, k1f, lam, agg, dec, pw, mw, qcap, symcap };
+    }
 
     #[test]
     fn issue_only_experiments_keep_short_search_enabled() {
@@ -169,19 +193,19 @@ mod tests {
 
     #[test]
     fn deeper_candidates_only_apply_to_reports() {
-        let t = Tune::default();
+        let t = Profile::default();
         let short = profile(t, "find this", true, 5, false);
         let long = profile(t, "failure\nsteps", true, 5, false);
-        assert_eq!(short.dec, t.dec);
+        assert_eq!(short.weights.dec, t.weights.dec);
         assert!(!short.flatten);
         assert!(long.flatten);
-        assert_eq!(long.dec, t.depth);
+        assert_eq!(long.weights.dec, t.depth);
     }
 
     #[test]
     fn short_search_leaves_reports_and_explicit_profiles_unchanged() {
-        let t = Tune::default();
-        let weights = |v: Tune| (v.k, v.wd, v.wf);
+        let t = Profile::default();
+        let weights = |v: Profile| (v.weights.k, v.weights.wd, v.weights.wf);
         for q in ["stack\ntrace", "summary\rbody", &"x".repeat(129), ""] {
             assert_eq!(weights(profile(t, q, true, 20_000, false)), weights(t));
         }
