@@ -309,7 +309,7 @@ def score(gold, chunks, chunk_capable=True):
     def pos(g):
         return next((i + 1 for i, f in enumerate(files) if path_matches(f, g)), None)
     ranks = {g: pos(g) for g in gold}
-    out = {"files": files[:10], "gold_ranks": ranks}
+    out = {"files": files[:10], "gold_ranks": ranks, "spans": chunks[:100]}
     def covers(c, g):
         f, s, e = c
         return s is not None and any(path_matches(f, g) and not (e < a or s > b) for a, b in gold[g])

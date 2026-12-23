@@ -148,3 +148,98 @@ mod tests {
         assert_eq!(ask("Fix format_currency in render"), (1, 6, 1, 6));
     }
 }
+
+pub(super) fn operations(index: &Index, q: &str, qt: &crate::qterms::QueryTerms, hits: &mut Vec<SearchHit>, limit: usize, variant: u8) {
+    let title = query_words(&qt.head);
+    let names: HashSet<_> = qt
+        .idents
+        .iter()
+        .map(String::as_str)
+        .chain(
+            q.match_indices('(')
+                .take(128)
+                .filter_map(|(i, _)| q[..i].rsplit(|c: char| !c.is_alphanumeric() && c != '_').next())
+                .filter(|s| s.len() >= 3),
+        )
+        .collect();
+    let mut files = HashMap::new();
+    let mut alternatives = Vec::new();
+    for (rank, h) in hits.iter_mut().take(10).enumerate() {
+        let Some(id) = h.id else { continue };
+        let sym = &index.symbols[id as usize];
+        if sym.end <= sym.start || sym.end - sym.start > 3000 || h.start != sym.start || h.end != sym.end {
+            continue;
+        }
+        let f = &index.files[sym.file as usize];
+        let Some(lang) = f.lang else { continue };
+        let Some((src, tree)) = files.entry(sym.file).or_insert_with(|| index.verified_source(sym.file).ok().map(|s| (s, None))) else {
+            continue;
+        };
+        let Some(body) = src.get(sym.bytes.clone()) else { continue };
+        let mut offset = sym.bytes.start;
+        let mut peak = 0;
+        let mut top = None;
+        for (i, line) in body.split_inclusive('\n').enumerate() {
+            let start = offset + line.len() - line.trim_start().len();
+            offset += line.len();
+            let t = line.trim();
+            if i == 0 || t.len() < 4 || t.starts_with('#') || t.starts_with("//") {
+                continue;
+            }
+            let copied = t.len() > 8 && q.contains(t);
+            let code: usize =
+                t.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| names.contains(w)).map(|s| s.len().min(16)).sum();
+            if !copied && (variant == 6 || code < 4) {
+                continue;
+            }
+            let words = query_words(t);
+            let coverage: usize = words.iter().filter(|w| title.contains(w)).map(|w| w.len().min(16)).sum();
+            let score = 1000 * usize::from(copied) + code + coverage;
+            if score > peak {
+                top = Some((start, start + t.len(), copied));
+                peak = score;
+            } else if score == peak {
+                top = None
+            }
+        }
+        let Some((a, b, copied)) = top else { continue };
+        if tree.is_none() {
+            let mut parser = Parser::new();
+            if parser.set_language(&lang.grammar()).is_err() {
+                continue;
+            }
+            *tree = parser.parse(src.as_bytes(), None);
+        }
+        let Some((start, end)) =
+            tree.as_ref().and_then(|t| t.root_node().named_descendant_for_byte_range(a, b)).and_then(|n| enclosing(n, sym.bytes.clone()))
+        else {
+            continue;
+        };
+        if start != end {
+            continue;
+        }
+        if variant == 7 || variant == 6 {
+            (h.start, h.end) = (start, end);
+        } else if variant == 8 || copied || rank < 3 {
+            alternatives.push((
+                rank,
+                SearchHit {
+                    id: h.id,
+                    scip: None,
+                    file: h.file.clone(),
+                    start,
+                    end,
+                    symbol: h.symbol.clone(),
+                    score: h.score,
+                    snippet: vec![],
+                    matched: h.matched.clone(),
+                },
+            ));
+        }
+    }
+    let n = if variant == 8 { 3 } else { 1 };
+    for (rank, h) in alternatives.into_iter().take(n).rev() {
+        hits.insert(rank + 1, h);
+    }
+    hits.truncate(limit);
+}

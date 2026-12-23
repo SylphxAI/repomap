@@ -5,6 +5,7 @@ mod intent;
 mod issues;
 mod lines;
 mod parallel;
+mod reports;
 mod sites;
 mod snippets;
 mod symbols;
@@ -349,7 +350,16 @@ impl Index {
             }
         }
         issues::rerank(self, q, &qt, &mut ranked);
-        joint::select(self, &mut ranked, opts, q);
+        let variant = std::env::var("REPOMAP_TUNE").ok().and_then(|s| s.strip_prefix("lines=")?.parse::<u8>().ok()).unwrap_or(0);
+        let report = variant >= 5 && !symbolish && (q.len() > 128 || q.contains(['\r', '\n'])) && opts.limit > 0 && opts.kind.is_none();
+        if report {
+            let wider = SearchOptions { limit: opts.limit.max(100), path: opts.path.clone(), kind: None, ..*opts };
+            joint::select(self, &mut ranked, &wider, q);
+            reports::rerank(self, q, &qt, &mut ranked);
+            ranked.truncate(opts.limit);
+        } else {
+            joint::select(self, &mut ranked, opts, q);
+        }
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
             .map(|(file, c, score)| {
@@ -369,6 +379,9 @@ impl Index {
             })
             .collect();
         sites::refine(self, q, &mut hits);
+        if variant >= 6 && (report || intent::request(q).is_some()) {
+            sites::operations(self, q, &qt, &mut hits, opts.limit, variant);
+        }
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }
