@@ -1,7 +1,7 @@
 ---
 layout: home
 title: RepoMap 2.0.0
-titleTemplate: "RepoMap 2.0.0 | Local code intelligence for AI agents"
+titleTemplate: "Local code intelligence for AI agents"
 hero:
   name: RepoMap 2.0
   text: Share one index. Check each edit.
