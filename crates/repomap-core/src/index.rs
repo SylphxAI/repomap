@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 8;
+const CACHE_VERSION: u32 = 10;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
     pub path: String,
@@ -182,11 +182,11 @@ pub struct Index {
 }
 
 #[derive(Serialize, Deserialize)]
-struct CacheFile {
+struct CacheFile<T = HashMap<String, CacheEntry>> {
     version: u32,
     /// Embedding model the chunk vectors came from ("" for none).
     embed: String,
-    entries: HashMap<String, CacheEntry>,
+    entries: T,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -194,6 +194,17 @@ struct CacheEntry {
     mtime: u64,
     size: u64,
     facts: FileFacts,
+}
+
+// Postcard structs are consecutive fields. Read only the fixed schema prefix
+// before interpreting any variable-sized records with this build's FileFacts.
+fn decode_entries(bytes: &[u8], model_id: &str) -> Option<HashMap<String, CacheEntry>> {
+    let ((version, embed), body) = postcard::take_from_bytes::<(u32, &str)>(bytes).ok()?;
+    if version != CACHE_VERSION || embed != model_id {
+        return None;
+    }
+    let (entries, rest) = postcard::take_from_bytes(body).ok()?;
+    rest.is_empty().then_some(entries)
 }
 
 /// Product-wide cache root, also used by the one-time CLI star hint.
@@ -237,12 +248,16 @@ impl Index {
         let fp = fingerprint_of(&candidates);
 
         let cache_path = cache_dir(&root).join("facts.bin");
+        let graph_cache = opts.use_cache && snapshot::enabled(candidates.len());
+        let mut digest = None;
         let mut cache: HashMap<String, CacheEntry> = if opts.use_cache {
             std::fs::read(&cache_path)
                 .ok()
-                .and_then(|b| postcard::from_bytes::<CacheFile>(&b).ok())
-                .filter(|c| c.version == CACHE_VERSION && c.embed == model_id)
-                .map(|c| c.entries)
+                .and_then(|b| {
+                    let entries = decode_entries(&b, model_id)?;
+                    digest = graph_cache.then(|| snapshot::digest(&b));
+                    Some(entries)
+                })
                 .unwrap_or_default()
         } else {
             HashMap::new()
@@ -254,9 +269,9 @@ impl Index {
             candidates.iter().map(|c| cache.remove(&c.path).filter(|hit| hit.mtime == c.mtime && hit.size == c.size)).collect();
         // Entries for deferred trees stay in the cache (a later targeted query
         // reuses them) and do not count as stale.
-        let keep_old: Vec<String> = cache.keys().filter(|p| deferred.iter().any(|d| under(p, &d.dir))).cloned().collect();
-        let kept_old: Vec<(String, CacheEntry)> = keep_old.into_iter().filter_map(|p| cache.remove(&p).map(|e| (p, e))).collect();
-        let stale = !cache.is_empty();
+        let unmatched = cache.len();
+        cache.retain(|p, _| deferred.iter().any(|d| under(p, &d.dir)));
+        let stale = cache.len() != unmatched;
         let results: Vec<Option<(bool, CacheEntry)>> = candidates
             .par_iter()
             .zip(prior.into_par_iter())
@@ -289,27 +304,21 @@ impl Index {
                 kept.push((c, entry));
             }
         }
-        if stale {
-            dirty = true;
+        // Serialize borrowed entries before assembly consumes their strings and
+        // chunks. The encoded bytes use a bounded buffer, even for large repos.
+        if opts.use_cache && (dirty || stale) {
+            let entries: HashMap<&str, &CacheEntry> =
+                kept.iter().map(|(c, e)| (c.path.as_str(), e)).chain(cache.iter().map(|(p, e)| (p.as_str(), e))).collect();
+            let file = CacheFile { version: CACHE_VERSION, embed: model_id.to_string(), entries };
+            digest = snapshot::publish(&cache_path, &file, graph_cache, false).ok().flatten();
         }
         drop(cache);
 
         let t2 = Instant::now();
-        let mut index = assemble(root.clone(), &kept);
+        let snapshot = digest.map(|hash| snapshot::Key::new(hash, fp, cache_path.with_file_name("graph.bin"), !dirty && !stale));
+        let mut index = assemble_with_snapshot(root.clone(), kept, snapshot);
         index.model_id = model_id;
         stats.graph_ms = t2.elapsed().as_millis();
-
-        if opts.use_cache && dirty {
-            let entries: HashMap<String, CacheEntry> = kept.into_iter().map(|(c, e)| (c.path.clone(), e)).chain(kept_old).collect();
-            let file = CacheFile { version: CACHE_VERSION, embed: model_id.to_string(), entries };
-            if let Ok(bytes) = postcard::to_stdvec(&file) {
-                let _ = std::fs::create_dir_all(cache_path.parent().unwrap());
-                let tmp = cache_path.with_extension("tmp");
-                if std::fs::write(&tmp, bytes).is_ok() {
-                    let _ = std::fs::rename(&tmp, &cache_path);
-                }
-            }
-        }
         stats.total_ms = t0.elapsed().as_millis();
         index.stats = stats;
         index.git = git_info(&root);
@@ -348,37 +357,46 @@ impl Index {
     }
 }
 
-fn assemble(root: PathBuf, kept: &[(&Candidate, CacheEntry)]) -> Index {
+#[cfg(test)]
+fn write_cache(path: &Path, file: &CacheFile<HashMap<&str, &CacheEntry>>) -> Result<()> {
+    snapshot::publish(path, file, true, false).map(|_| ())
+}
+
+#[cfg(test)]
+fn assemble(root: PathBuf, kept: Vec<(&Candidate, CacheEntry)>) -> Index {
+    assemble_with_snapshot(root, kept, None)
+}
+
+fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>, key: Option<snapshot::Key>) -> Index {
     let mut files = Vec::with_capacity(kept.len());
-    let mut symbols = Vec::new();
+    let mut symbols = Vec::with_capacity(kept.iter().map(|(_, e)| e.facts.symbols.len()).sum());
     let mut path_ix = HashMap::with_capacity(kept.len());
-    let mut imports_raw = Vec::with_capacity(kept.len());
-    for (i, (c, e)) in kept.iter().enumerate() {
+    for (i, (c, e)) in kept.iter_mut().enumerate() {
         let base = symbols.len() as u32;
-        for s in &e.facts.symbols {
+        for s in std::mem::take(&mut e.facts.symbols) {
             symbols.push(Symbol {
-                name: s.name.clone(),
+                name: s.name,
                 kind: s.kind,
                 file: i as u32,
                 start: s.start,
                 end: s.end,
-                owner: s.owner.clone(),
+                owner: s.owner,
                 parent: s.parent.map(|p| p + base),
-                signature: s.signature.clone(),
+                signature: s.signature,
             });
         }
+        let is_test = is_test_path(&c.path);
         files.push(FileEntry {
             path: c.path.clone(),
             lang: c.lang,
             lines: e.facts.lines,
             bytes: c.size,
-            is_test: is_test_path(&c.path),
-            role: role_of(&c.path, is_test_path(&c.path)),
+            is_test,
+            role: role_of(&c.path, is_test),
             sym_start: base,
             sym_end: symbols.len() as u32,
         });
         path_ix.insert(c.path.clone(), i as u32);
-        imports_raw.push(e.facts.imports.clone());
     }
     let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
     for (i, s) in symbols.iter().enumerate() {
@@ -389,9 +407,14 @@ fn assemble(root: PathBuf, kept: &[(&Candidate, CacheEntry)]) -> Index {
     let bm25 = Bm25::build(kept.iter().enumerate().map(|(i, (_, e))| (i as u32, &files[i], &e.facts)));
     let mut dense = crate::semantic::Dense::default();
     if let Some(m) = crate::semantic::model().filter(|_| kept.iter().any(|(_, e)| e.facts.chunks.iter().any(|c| c.vec.is_some()))) {
-        dense = crate::semantic::Dense::new(m.dims());
-        for (_, e) in kept {
-            for c in &e.facts.chunks {
+        dense = crate::semantic::Dense::with_capacity(m.dims(), bm25.chunks.len());
+    }
+    // BM25 has consumed the term data. Release each file's scratch space
+    // as we copy its vectors so it does not overlap graph construction.
+    for (_, e) in &mut kept {
+        let chunks = std::mem::take(&mut e.facts.chunks);
+        if dense.dims != 0 {
+            for c in &chunks {
                 dense.push(c.vec.as_ref());
             }
         }
@@ -410,7 +433,7 @@ fn assemble(root: PathBuf, kept: &[(&Candidate, CacheEntry)]) -> Index {
         file_edges: Vec::new(),
         file_out: Vec::new(),
         file_in: Vec::new(),
-        imports_raw,
+        imports_raw: Vec::new(),
         file_rank: Vec::new(),
         sym_rank: Vec::new(),
         community: Vec::new(),
@@ -426,11 +449,14 @@ fn assemble(root: PathBuf, kept: &[(&Candidate, CacheEntry)]) -> Index {
         deferred: Vec::new(),
     };
     let facts: Vec<&FileFacts> = kept.iter().map(|(_, e)| &e.facts).collect();
-    graph::link(&mut index, &facts);
+    snapshot::link(&mut index, &facts, key);
+    // Linking reads imports from FileFacts. Transfer them after its last use.
+    index.imports_raw = kept.into_iter().map(|(_, e)| e.facts.imports).collect();
     index
 }
 
 mod containment;
+mod snapshot;
 use containment::under;
 mod walk;
 pub use walk::*;

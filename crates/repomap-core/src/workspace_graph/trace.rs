@@ -24,6 +24,15 @@ pub struct WorkspaceTrace {
 }
 
 impl WorkspaceGraph {
+    fn edge_label(&self, edge: &CrossEdge) -> &'static str {
+        let pkg = &self.packages[edge.package];
+        match pkg.kind.as_str() {
+            proto::KIND if pkg.key.starts_with("go:") => "cross-repo go_package",
+            proto::KIND => "cross-repo proto import",
+            _ => "cross-repo import",
+        }
+    }
+
     /// Local edges plus cross-repo edges, from one file node. `forward`: the
     /// files it depends on; otherwise the files that depend on it.
     fn neighbours(&self, (r, f): (usize, u32), forward: bool) -> Vec<((usize, u32), &'static str)> {
@@ -37,12 +46,12 @@ impl WorkspaceGraph {
         if forward {
             for e in self.edges.iter().filter(|e| e.from_repo == r && e.from_file == f) {
                 for t in self.package_files(e.package, e.sub.as_ref()) {
-                    out.push(((self.packages[e.package].repo, t), "cross-repo import"));
+                    out.push(((self.packages[e.package].repo, t), self.edge_label(e)));
                 }
             }
         } else {
             for e in self.importers_of(r, f) {
-                out.push(((e.from_repo, e.from_file), "cross-repo import"));
+                out.push(((e.from_repo, e.from_file), self.edge_label(e)));
             }
         }
         out
@@ -130,9 +139,7 @@ impl WorkspaceGraph {
             t.hops = h;
             t.note = Some("No path in that direction; this is the reverse path (the target reaches the source).".into());
         } else {
-            t.note = Some(
-                "No import path found, within or across repos (dynamic dispatch, contracts and config wiring are not followed).".into(),
-            );
+            t.note = Some("No import path found, within or across repos (dynamic dispatch and config wiring are not followed).".into());
         }
         Ok(t)
     }

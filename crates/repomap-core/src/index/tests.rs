@@ -157,3 +157,53 @@ mod fixture_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[test]
+fn streamed_cache_keeps_symbols_imports_calls_and_chunks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let path = root.join("cache/facts.bin");
+    let sources = [
+        ("a.ts", "export function saveRecord() { return 1; }"),
+        ("b.ts", "import { saveRecord } from './a';\nexport function submit() { return saveRecord(); }"),
+    ];
+    let entries: Vec<_> = sources
+        .iter()
+        .map(|(name, src)| {
+            let lang = Some(Lang::TypeScript);
+            let size = src.len() as u64;
+            let c = Candidate { path: name.to_string(), abs: root.join(name), size, mtime: 42, lang };
+            let e = CacheEntry { mtime: 42, size, facts: parse::extract(name, lang, src) };
+            (c, e)
+        })
+        .collect();
+    let file = CacheFile {
+        version: CACHE_VERSION,
+        embed: String::new(),
+        entries: entries.iter().map(|(c, e)| (c.path.as_str(), e)).collect::<HashMap<_, _>>(),
+    };
+    write_cache(&path, &file).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(bytes, postcard::to_stdvec(&file).unwrap());
+    let mut cached: CacheFile = postcard::from_bytes(&bytes).unwrap();
+    let kept = entries.iter().map(|(c, _)| (c, cached.entries.remove(&c.path).unwrap())).collect();
+    let idx = assemble(root.to_owned(), kept);
+    assert_eq!(idx.imports_raw[1], ["./a"]);
+    assert_eq!(idx.file_edges[0].imports, 1);
+    let from = idx.by_name["submit"][0];
+    let to = idx.by_name["saveRecord"][0];
+    assert!(idx.sym_edges.iter().any(|e| e.from == from && e.to == to));
+    assert!(idx.symbols[to as usize].signature.contains("saveRecord"));
+    assert!(!idx.bm25.search("record", 1, |_| true).is_empty());
+}
+
+#[test]
+fn failed_cache_publish_does_not_leave_partial_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("facts.bin");
+    std::fs::create_dir(&path).unwrap();
+    let file = CacheFile { version: CACHE_VERSION, embed: String::new(), entries: HashMap::new() };
+    assert!(write_cache(&path, &file).is_err());
+    assert!(path.is_dir());
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+}

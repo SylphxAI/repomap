@@ -185,36 +185,63 @@ pub fn analyze(q: &str) -> QueryTerms {
     out
 }
 
-/// How strongly a file path is one the query names: 1.0 for its full path,
-/// 0.5 for a bare file name, 0.8 for a module path (`a.b.c` for `a/b/c.py`).
-pub fn path_mention(file: &str, paths: &[String]) -> f32 {
-    let f = file.to_ascii_lowercase();
-    let stem = match f.rsplit_once('.') {
-        Some((s, _)) if !s.ends_with('/') && !s.is_empty() => s,
-        _ => f.as_str(),
-    };
-    let pkg = stem.strip_suffix("/__init__");
-    let mut best = 0f32;
-    for m in paths {
-        let last = m.rsplit('/').next().unwrap_or(m);
-        let v = if has_ext(last) {
-            if f == *m || (m.contains('/') && f.ends_with(&format!("/{m}"))) || (m.ends_with(&format!("/{f}")) && f.contains('/')) {
-                1.0
-            } else if !m.contains('/') && f.ends_with(&format!("/{m}")) {
-                0.5
-            } else {
-                0.0
-            }
-        } else if stem == m || stem.ends_with(&format!("/{m}")) {
-            0.8
-        } else if pkg.is_some_and(|p| p == m || p.ends_with(&format!("/{m}"))) {
-            0.6
-        } else {
-            0.0
-        };
-        best = best.max(v);
+/// Query paths are compared against the whole repository. Classify their
+/// suffixes once, then check directory boundaries without allocating strings.
+pub(crate) struct Mentions<'a>(Vec<(&'a str, bool, bool)>);
+
+fn suffix(path: &str, tail: &str) -> bool {
+    path.strip_suffix(tail).is_some_and(|dir| dir.ends_with('/'))
+}
+
+impl<'a> Mentions<'a> {
+    pub(crate) fn new(paths: &'a [String]) -> Self {
+        Self(
+            paths
+                .iter()
+                .map(|p| {
+                    let leaf = p.rsplit('/').next().unwrap_or(p);
+                    (p.as_str(), has_ext(leaf), p.contains('/'))
+                })
+                .collect(),
+        )
     }
-    best
+
+    pub(crate) fn score(&self, file: &str) -> f32 {
+        let lower;
+        let f = if file.as_bytes().iter().any(u8::is_ascii_uppercase) {
+            lower = file.to_ascii_lowercase();
+            lower.as_str()
+        } else {
+            file
+        };
+        let stem = match f.rsplit_once('.') {
+            Some((s, _)) if !s.ends_with('/') && !s.is_empty() => s,
+            _ => f,
+        };
+        let pkg = stem.strip_suffix("/__init__");
+        let mut best = 0f32;
+        for &(m, is_file, has_dir) in &self.0 {
+            if is_file {
+                if f == m || (has_dir && suffix(f, m)) || (suffix(m, f) && f.contains('/')) {
+                    return 1.0;
+                }
+                if !has_dir && suffix(f, m) {
+                    best = best.max(0.5);
+                }
+            } else if stem == m || suffix(stem, m) {
+                best = best.max(0.8);
+            } else if pkg.is_some_and(|p| p == m || suffix(p, m)) {
+                best = best.max(0.6);
+            }
+        }
+        best
+    }
+}
+
+/// How strongly a file path is one the query names: 1.0 for its full path,
+/// 0.5 for a bare file name, 0.8 for a module path (a.b.c for a/b/c.py).
+pub fn path_mention(file: &str, paths: &[String]) -> f32 {
+    Mentions::new(paths).score(file)
 }
 
 #[cfg(test)]
@@ -241,5 +268,25 @@ mod tests {
         assert_eq!(path_mention("django/db/models/sql/__init__.py", &p), 0.6);
         assert_eq!(path_mention("django/utils.py", &p), 0.5);
         assert_eq!(path_mention("django/db/models/base.py", &p), 0.0);
+    }
+
+    #[test]
+    fn prepared_mentions_require_directory_boundaries() {
+        let q = analyze("src/lib/Util.py other.py pkg.sub.declaration");
+        let names = Mentions::new(&q.paths);
+        for (file, score) in [
+            ("sRc/lib/UTIL.py", 1.0),
+            ("lib/util.py", 1.0),
+            ("util.py", 0.0),
+            ("prefixsrc/lib/util.py", 0.0),
+            ("src/notother.py", 0.0),
+            ("src/other.py", 0.5),
+            ("other.py", 1.0),
+            ("src/pkg/sub/declaration.rs", 0.8),
+            ("src/pkg/sub/declaration/__init__.py", 0.6),
+            ("src/μpkg/sub/declaration.rs", 0.0),
+        ] {
+            assert_eq!(names.score(file), score, "{file}");
+        }
     }
 }

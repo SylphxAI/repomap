@@ -1,0 +1,247 @@
+//! Lazy posting lists and trigram masks for symbol search.
+//! Hash collisions can cause extra work only. Every selected name goes
+//! through the original scoring function, including the exact token checks.
+
+use super::{tokenize, Bm25};
+use crate::index::Index;
+
+const BUCKETS: usize = 4096;
+fn bucket(term: &str) -> usize {
+    term.bytes().fold(0usize, |h, b| h.wrapping_mul(131).wrapping_add(b as usize)) % BUCKETS
+}
+
+pub(super) struct Postings {
+    ids: Vec<Vec<u32>>,
+    // For a query containing whitespace, exact and qualified equality
+    // require whitespace in the name or the owner. Always verify these.
+    spaced: Vec<u32>,
+}
+
+impl Postings {
+    fn new() -> Self {
+        Self { ids: vec![Vec::new(); BUCKETS], spaced: Vec::new() }
+    }
+
+    fn add(&mut self, name: &str, ids: &[u32], owner_has_space: impl Fn(u32) -> bool) {
+        if name.contains(char::is_whitespace) {
+            self.spaced.extend_from_slice(ids);
+        } else {
+            self.spaced.extend(ids.iter().copied().filter(|&id| owner_has_space(id)));
+        }
+        let mut keys: Vec<_> = tokenize(name).iter().map(|s| bucket(s)).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        for key in keys {
+            self.ids[key].extend_from_slice(ids);
+        }
+    }
+
+    fn candidates(&self, n: usize, terms: &[String]) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut hits = vec![0u8; n];
+        for &id in &self.spaced {
+            hits[id as usize] = 2;
+            out.push(id as usize);
+        }
+        // Repeated query terms count repeatedly in the original scorer.
+        // After two visits to a bucket, every member is already selected.
+        let mut visits = [0u8; BUCKETS];
+        for term in terms {
+            let key = bucket(term);
+            if visits[key] == 2 {
+                continue;
+            }
+            visits[key] += 1;
+            for &id in &self.ids[key] {
+                let i = id as usize;
+                match hits[i] {
+                    0 => hits[i] = 1,
+                    1 => {
+                        hits[i] = 2;
+                        out.push(i);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+}
+
+// Use the same ASCII-folded UTF-8 bytes as starts_with and contains. Any
+// matching substring contributes every query bit, even across non-ASCII
+// code points. Hash collisions only admit more candidates for exact checks.
+fn trigrams(lower: &str) -> u64 {
+    lower.as_bytes().windows(3).fold(0, |bits, w| {
+        let key = u32::from_le_bytes([w[0], w[1], w[2], 0]);
+        bits | (1u64 << (key.wrapping_mul(0x9e37_79b1) >> 26))
+    })
+}
+
+fn visit_word(masks: &[u64], query: &str, overlap: Vec<usize>, mut visit: impl FnMut(usize)) {
+    let required = trigrams(query);
+    // Token overlap (e.g. parse_config -> parseConfig) can match without
+    // any substring. Visit only the difference, so no id scores twice.
+    for i in overlap {
+        if masks[i] & required != required {
+            visit(i);
+        }
+    }
+    for (i, &mask) in masks.iter().enumerate() {
+        if mask & required == required {
+            visit(i);
+        }
+    }
+}
+
+impl Bm25 {
+    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], visit: impl FnMut(usize)) {
+        let masks = self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
+        let overlap = if terms.len() > 1 { self.prose_symbols(index, terms) } else { Vec::new() };
+        visit_word(masks, lower, overlap, visit);
+    }
+
+    pub(crate) fn prose_symbols(&self, index: &Index, terms: &[String]) -> Vec<usize> {
+        let lists = self.symbol_postings.get_or_init(|| {
+            let mut lists = Postings::new();
+            for (name, ids) in &index.by_name {
+                lists.add(name, ids, |id| index.symbols[id as usize].owner.as_ref().is_some_and(|o| o.contains(char::is_whitespace)));
+            }
+            lists
+        });
+        lists.candidates(index.symbols.len(), terms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_potential_match_is_returned_once() {
+        let names = ["readFile", "read", "File", "readFile", "read read", "山", "a", "run", "read_file", "a-b"];
+        let mut p = Postings::new();
+        p.add(names[0], &[0, 3], |_| false);
+        for (i, name) in names.iter().enumerate().skip(1) {
+            if i != 3 {
+                p.add(name, &[i as u32], |id| id == 7);
+            }
+        }
+        let long = "read ".repeat(300);
+        for q in ["read file", "read read", "readFile example", "read me.run", "a b", "山 a", "file file", "read_file test", &long] {
+            let terms = tokenize(q);
+            let mut ids = p.candidates(names.len(), &terms);
+            ids.sort_unstable();
+            assert!(ids.windows(2).all(|pair| pair[0] != pair[1]));
+            for (i, name) in names.iter().enumerate() {
+                let tokens = tokenize(name);
+                if terms.iter().filter(|t| tokens.contains(*t)).count() >= 2 || *name == q || (i == 7 && q == "read me.run") {
+                    assert!(ids.contains(&i), "missing {name} for {q}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_utf8_substring_is_a_mask_subset() {
+        for name in ["parse_config", "àÁ_Ω/UTF8", "用戶.資料", "é🦀!Byte#42", "aaaaaaaa", "X"] {
+            let name = name.to_ascii_lowercase();
+            let mask = trigrams(&name);
+            for (i, _) in name.char_indices() {
+                for (j, ch) in name.char_indices().filter(|&(j, _)| j >= i) {
+                    let sub = trigrams(&name[i..j + ch.len_utf8()]);
+                    assert_eq!(mask & sub, sub);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn word_filter_agrees_with_full_scan_scores() {
+        // Independent full scan: the original exact, prefix, substring, and
+        // repeated query term scores before any candidate pruning.
+        let names = [
+            "read",
+            "readread",
+            "READ",
+            "readFile",
+            "ReadFileBytes",
+            "read_file",
+            "fast_read_file",
+            "read.read",
+            "file_read",
+            "ReadFile",
+            "read-read",
+            "read read",
+            "HTTPServer2",
+            "decodeHTTPHeader",
+            "value+test",
+            "testValue",
+            "über_name",
+            "ü",
+            "À",
+            "資料_2",
+            "山",
+            "x🦀!y",
+            "🦀!",
+            "readFile9",
+        ];
+        let mut p = Postings::new();
+        for (i, name) in names.iter().enumerate() {
+            p.add(name, &[i as u32], |_| false);
+        }
+        let lower: Vec<_> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+        let masks: Vec<_> = lower.iter().map(|n| trigrams(n)).collect();
+        for query in [
+            "rea",
+            "READ",
+            "read_file",
+            "file_read",
+            "read_read",
+            "file_file",
+            "READ-FILE",
+            "readFile",
+            "value+test",
+            "read::file",
+            "HTTP_Server2",
+            "http_header",
+            "über",
+            "資料",
+            "山",
+            "🦀!",
+            "READ/READ",
+            "no_match",
+            "readFile9",
+        ] {
+            let q = query.to_ascii_lowercase();
+            let terms = tokenize(query);
+            let score = |i: usize| -> f32 {
+                let n = &lower[i];
+                if n.as_str() == q {
+                    3.0
+                } else if n.starts_with(&q) {
+                    2.0
+                } else if q.len() >= 4 && n.contains(&q) {
+                    1.5
+                } else {
+                    let tokens = tokenize(names[i]);
+                    let hits = terms.iter().filter(|t| tokens.contains(*t)).count();
+                    if hits >= 2 {
+                        hits as f32 / terms.len() as f32
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            let expected: Vec<_> = (0..names.len()).map(score).collect();
+            let mut actual = vec![0.0; names.len()];
+            let mut seen = vec![false; names.len()];
+            let overlap = if terms.len() > 1 { p.candidates(names.len(), &terms) } else { Vec::new() };
+            visit_word(&masks, &q, overlap, |i| {
+                assert!(!std::mem::replace(&mut seen[i], true), "duplicate {i} for {q}");
+                actual[i] = score(i);
+            });
+            assert_eq!(actual, expected, "{query}");
+        }
+    }
+}

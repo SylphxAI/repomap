@@ -14,6 +14,8 @@ pub(super) struct Resolver<'a> {
     dir_suffix: HashMap<String, Vec<&'a str>>,
     /// npm workspace package name -> package dir
     js_packages: Vec<(String, String)>,
+    /// Go module path -> directory, longer names first for nested modules.
+    go_modules: Vec<(String, &'a str)>,
     /// Rust crate name (underscored) -> src dir
     crates: HashMap<String, String>,
 }
@@ -25,6 +27,8 @@ impl<'a> Resolver<'a> {
         let mut by_dir: HashMap<&str, Vec<u32>> = HashMap::new();
         let mut js_packages = Vec::new();
         let mut crates = HashMap::new();
+        let mut go_modules = Vec::new();
+        let bindings = super::bindings::enabled();
         for (i, f) in index.files.iter().enumerate() {
             let name = f.path.rsplit('/').next().unwrap_or(&f.path);
             by_filename.entry(name).or_default().push(i as u32);
@@ -38,6 +42,20 @@ impl<'a> Resolver<'a> {
                         if let Some(n) = v.get("name").and_then(|n| n.as_str()) {
                             js_packages.push((n.to_string(), parent_dir(&f.path).to_string()));
                         }
+                    }
+                }
+            }
+            if bindings && name == "go.mod" {
+                if let Ok(text) = std::fs::read_to_string(index.root.join(&f.path)) {
+                    let module = text.lines().find_map(|line| {
+                        let mut words = line.split_whitespace();
+                        if words.next()? != "module" {
+                            return None;
+                        }
+                        Some(words.next()?.trim_matches(['"', '`']))
+                    });
+                    if let Some(module) = module.filter(|m| !m.is_empty()) {
+                        go_modules.push((module.to_owned(), parent_dir(&f.path)));
                     }
                 }
             }
@@ -80,7 +98,8 @@ impl<'a> Resolver<'a> {
         for v in dir_suffix.values_mut() {
             v.sort_by_key(|d| (d.len(), *d));
         }
-        Resolver { index, by_filename, by_stem_path, by_dir, by_stem_name, dir_suffix, js_packages, crates }
+        go_modules.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
+        Resolver { index, by_filename, by_stem_path, by_dir, by_stem_name, dir_suffix, js_packages, crates, go_modules }
     }
 
     fn file(&self, path: &str) -> Option<u32> {
@@ -225,6 +244,28 @@ impl<'a> Resolver<'a> {
     }
 
     fn resolve_go(&self, spec: &str) -> Vec<u32> {
+        // Exact module paths also handle single-directory packages, for which
+        // the suffix heuristic below would require too short a match.
+        for (module, base) in &self.go_modules {
+            let Some(tail) = spec.strip_prefix(module) else { continue };
+            let dir = if tail.is_empty() {
+                (*base).to_owned()
+            } else if let Some(sub) = tail.strip_prefix('/') {
+                join(base, sub)
+            } else {
+                continue;
+            };
+            if let Some(ids) = self.by_dir.get(dir.as_str()) {
+                return ids
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        let f = &self.index.files[i as usize];
+                        f.lang == Some(Lang::Go) && !f.is_test
+                    })
+                    .collect();
+            }
+        }
         let segs: Vec<&str> = spec.split('/').collect();
         if segs.len() < 2 {
             return Vec::new();

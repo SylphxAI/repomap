@@ -1,5 +1,7 @@
 # Benchmarks
 
+**Historical results.** The search, Verified localization and indexing runs started on September 30, 2026 at [`0f8bdad`](https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9). See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for newer measurements.
+
 ## Search quality
 
 <!-- SEARCH:START -->
@@ -25,11 +27,12 @@ semble's README also lists results from its authors' machine: CodeRankEmbed (a 1
 | repomap 1.2.2 | 0.463 | 0.486 | 0.567 | 0.386 | 0.412 | 5.5 s |
 | semble, same runner | 0.799 | 0.829 | 0.824 | 0.712 | 0.831 | 66.3 s |
 
-What this shows:
-- On the public set, semble wins: 0.851 versus repomap 0.845. The previous published repomap score was 0.851 ([run 36204314484](https://github.com/SylphxAI/repomap/actions/runs/36204314484)); this localization-focused change trades about 0.006 NDCG@10 here. The earlier score is a separate execution, not the 1.2.2 baseline in this table.
-- On large repositories, repomap improves from the previous published 0.794 to 0.846, ahead of semble at 0.799. semble still wins on VS Code (0.831 versus 0.707); repomap wins on Django, Kubernetes and rust-analyzer.
-- Embeddings add about 0.043 on the public set and 0.050 on large repositories.
-- TypeScript remains the weakest language. No weights were selected on either of these question sets in this outcome.
+### Findings from the September search run
+
+- On the public set, semble scored 0.851 and repomap scored 0.845. That put repomap about 0.006 NDCG@10 below its previous published score of 0.851 in [run 36204314484](https://github.com/SylphxAI/repomap/actions/runs/36204314484). The table used 1.2.2 as a separate baseline.
+- On large repositories, repomap improved from the previous published 0.794 to 0.846, ahead of semble at 0.799. Semble scored higher on VS Code (0.831 versus 0.707). Repomap scored higher on Django, Kubernetes and rust-analyzer.
+- Embeddings added about 0.043 on the public set and 0.050 on large repositories.
+- TypeScript was the weakest language. Neither set of questions was used to select weights for this run.
 
 <details>
 <summary>By language (frozen defaults, public set)</summary>
@@ -68,11 +71,11 @@ What this shows:
   - Take the top 10 results of the MCP `search` tool.
   - A target file counts as found at the rank of the first result in that file whose lines overlap the target's lines, if the target gives any.
   - NDCG@10 is averaged per repository, then per language, then over the languages.
-- **Runs.** On one GitHub-hosted `ubuntu-latest` runner in the [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml):
-  - this build;
-  - this build with `REPOMAP_EMBED=0` (keywords only);
-  - repomap 1.2.2, an older release baseline;
-  - semble itself, through its own harness, on the same repositories.
+- **Runs.** The [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) tested four configurations on one GitHub-hosted `ubuntu-latest` runner.
+  - repomap at `0f8bdad`
+  - The same revision with `REPOMAP_EMBED=0` (keywords only)
+  - repomap 1.2.2, an older release baseline
+  - semble through its own harness on the same repositories
 - **Speed columns.**
   - repomap's index time is `repomap index --no-cache` as a new process, which includes loading the model.
   - repomap's query time is a round trip over MCP stdio.
@@ -99,7 +102,7 @@ Before and selected repomap are from run [36779097206](https://github.com/Sylphx
 
 ### SWE-bench Verified (500 instances)
 
-Given a GitHub issue, does `search` rank the files the fix touches near the top? This runs on [SWE-bench Verified](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified) (500 instances, 12 Python repositories, dataset revision `c104f84`). Each repository is checked out at the instance's base commit, and each method gets the issue text as its only query, in one call. Files are ranked by their best-ranked result.
+The run tested how well `search` ranked the files touched by each fix on [SWE-bench Verified](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified) (500 instances, 12 Python repositories, dataset revision `c104f84`). Each method ran one query using only the issue text at the instance's base commit. Each file took the rank of its best result.
 
 - **Acc@k**: every file the gold patch modifies is among the top k files (the definition LocAgent and Agentless use).
 - **Hit@k**: at least one of them is.
@@ -134,13 +137,14 @@ Acc@10 by repository (every gold file in the top 10 files):
 | sympy/sympy | 75 | 65.3 | 80.0 | 74.7 | 64.0 | 74.7 | 4.7 s | 59 ms |
 <!-- LOC:END -->
 
-What this shows:
-- **The file-localization goal is met.** Acc@5 improves from 51.8 to 74.8 and Acc@10 from 62.2 to 83.0: +23.0 and +20.8 percentage points over before, and +13.2 and +12.0 over semble. Acc@1 rises from 23.6 to 48.8, versus semble's 34.0.
-- **Speed stays within 2×.** In this same execution, the old binary's median index/query costs are 1.686 s / 59.8 ms, versus 1.682 s / 54.4 ms for the new binary (1.00× / 0.91×). semble's costs are 12.813 s / 354.4 ms. Index time includes model loading; repomap queries are warmed MCP round trips, while semble queries are in-process Python calls.
-- The gains are not just embeddings: keywords-only repomap reaches 71.0 / 77.6 at Acc@5/10. Embeddings add another 3.8 / 5.4 points. Chunk@10 improves to 51.6, versus 35.4 before and 25.6 for semble.
-- repomap meets or exceeds semble's Acc@10 on every repository here, but this does **not** make it better on every query or benchmark. semble still wins on the public NDCG@10 set and on VS Code's large-repository questions above. Hybrid search also trails its own keywords-only result on pytest (68.4 versus 73.7 Acc@10).
-- Verified was measured once after freezing defaults at `0f8bdad`; no weights were changed after reading its results. The before binary is pinned to `ae40b64dbc1405564e21676871a53812e2cf4ad5`, not a moving main branch. Full ranks and timings are in [`results.json`](https://github.com/SylphxAI/repomap/blob/main/bench/localization/results.json).
-- This is one query per instance with the raw issue text. It is not an agent, so it is not comparable with the published agent numbers below.
+### Findings from the September localization run
+
+- **File localization improved.** Acc@5 rose from 51.8 to 74.8 and Acc@10 from 62.2 to 83.0. The gains were 23.0 and 20.8 percentage points over the previous binary and 13.2 and 12.0 over semble. Acc@1 rose from 23.6 to 48.8, versus semble's 34.0.
+- **Median times stayed within 2× of the previous binary.** In the same run, median index and query times were 1.686 s / 59.8 ms for the previous binary, 1.682 s / 54.4 ms for `0f8bdad` (1.00× / 0.91×) and 12.813 s / 354.4 ms for semble. Index time included model loading. Repomap queries used warm MCP round trips, while semble queries used in-process Python calls.
+- With keywords alone, repomap reached 71.0 / 77.6 at Acc@5/10. Embeddings added another 3.8 / 5.4 points. Chunk@10 improved to 51.6, versus 35.4 before and 25.6 for semble.
+- Repomap matched or exceeded semble's Acc@10 on every repository in this run. Semble scored higher on the public NDCG@10 set and on VS Code's large-repository questions above. Hybrid search also trailed repomap's keywords-only result on pytest (68.4 versus 73.7 Acc@10).
+- We measured Verified once after freezing defaults at `0f8bdad` and left the weights unchanged for these results. The baseline binary came from `ae40b64dbc1405564e21676871a53812e2cf4ad5`. See [`results.json`](https://github.com/SylphxAI/repomap/blob/main/bench/localization/results.json) for full ranks and timings.
+- Each instance used one query with the raw issue text. The agent results below used a different protocol, so the scores cannot be compared directly.
 
 Published file-level numbers on SWE-bench **Lite** (300 instances, a different subset with a different setup, the agents use a language model in a loop). Self-reported, different setup; we did not re-run them. From Table 4 of [LocAgent](https://arxiv.org/abs/2503.09089) (ACL 2025):
 
@@ -178,7 +182,7 @@ Query latency over MCP stdio, p50 / p95:
 | django | 23.9 / 28.8 ms | 0.4 / 2.1 ms | 0.9 / 3.6 ms | 0.3 / 0.4 ms |
 | rust-analyzer | 7.7 / 22.1 ms | 0.6 / 1.2 ms | 2.0 / 3.4 ms | 0.4 / 0.5 ms |
 
-Against the previous published run ([36202944872](https://github.com/SylphxAI/repomap/actions/runs/36202944872)), search p50 is 0.98–1.05× and cold index 1.01–1.03× across these four repositories, comfortably within 2×. These are separate executions on the same runner type; the localization table compares old and new binaries within the same execution.
+Relative to [run 36202944872](https://github.com/SylphxAI/repomap/actions/runs/36202944872), search p50 was 0.98–1.05× and cold indexing time was 1.01–1.03× across these four repositories. These were separate runs on the same runner type. The localization table compared both binaries within a single run.
 <!-- BENCH:END -->
 
 ## Method

@@ -1,4 +1,10 @@
 use super::*;
+mod exact;
+mod first;
+mod issues;
+mod parallel;
+mod snippets;
+mod symbols;
 
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
@@ -33,8 +39,26 @@ impl Default for SearchOptions {
     }
 }
 
+/// All ranking comparators include an id or location tie-breaker. Partition
+/// before sorting so a hot term doesn't force an entire list sort.
+fn top<T>(rows: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
+    if n == 0 {
+        rows.clear();
+        return;
+    }
+    if rows.len() > n {
+        rows.select_nth_unstable_by(n, &cmp);
+        rows.truncate(n);
+    }
+    rows.sort_unstable_by(cmp);
+}
+
 impl Index {
     pub fn search(&self, query: &str, opts: &SearchOptions) -> SearchResult {
+        self.search_with_intent(query, opts, !matches!(std::env::var("REPOMAP_EXACT_SYMBOLS").as_deref(), Ok("0" | "off" | "false")))
+    }
+
+    fn search_with_intent(&self, query: &str, opts: &SearchOptions, exact_symbols: bool) -> SearchResult {
         let path_ok = |file: u32| -> bool {
             let f = &self.files[file as usize];
             if !opts.include_tests && f.is_test {
@@ -53,8 +77,10 @@ impl Index {
             }
         };
 
-        let t = *crate::tune::get();
         let q = query.trim();
+        let model = crate::semantic::model().filter(|_| !self.dense.is_empty());
+        let parallel = parallel::Request::enter(model.is_some() && self.bm25.chunks.len() > 20_000);
+        let t = crate::tune::for_query(q, model.is_some(), self.bm25.chunks.len());
         let ql = q.to_ascii_lowercase();
         let qtoks: Vec<String> = tokenize(q);
         let single_word = !q.contains(char::is_whitespace);
@@ -71,64 +97,99 @@ impl Index {
         let terms: Vec<(String, f32)> = uniq.into_iter().map(|w| if id_toks.contains(&w) { (w, t.wt) } else { (w, 1.0) }).collect();
         let terms = self.bm25.cap_terms(terms, t.qcap);
         let file_limit = if t.wf > 0.0 && !symbolish { 100 } else { 0 };
-        let (bm, fbm) = self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| path_ok(c.file) && kind_ok(c.symbol));
+        let unfiltered = opts.include_tests && opts.kind.is_none() && opts.path.is_none();
+        let lexical = || self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| unfiltered || path_ok(c.file) && kind_ok(c.symbol));
+        let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
+        let semantic = || {
+            let mut out = Vec::new();
+            // Semantic: chunks whose embedding is closest to the query's, to its title's, and to its code.
+            if let Some(m) = model {
+                let mut lists: Vec<(&str, f32)> = vec![(q, w_dense)];
+                if !symbolish && t.wh > 0.0 && !qt.head.is_empty() && qt.head != q {
+                    lists.push((qt.head.as_str(), t.wh));
+                }
+                if !symbolish && t.wc > 0.0 && !qt.code.is_empty() {
+                    lists.push((qt.code.as_str(), t.wc));
+                }
+                for (text, w) in lists {
+                    let Some(qv) = m.embed(text) else { continue };
+                    let hits = self.dense.search_with_parallelism(&qv, t.cand, parallel.enabled(), |c| {
+                        if unfiltered {
+                            return true;
+                        }
+                        let c = &self.bm25.chunks[c as usize];
+                        path_ok(c.file) && kind_ok(c.symbol)
+                    });
+                    out.push((hits, w));
+                }
+            }
+            out
+        };
+        // The embedding scan is bandwidth-heavy. Overlap it with BM25
+        // using the same bounded pool as the tiles, with no extra threads.
+        let ((bm, fbm), dense) = if parallel.enabled() { rayon::join(lexical, semantic) } else { (lexical(), semantic()) };
 
         // Symbol-name matches.
         let mut sym_scores: Vec<(u32, f32)> = Vec::new();
+        let dotted = ql.contains('.');
+        let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
         if !ql.is_empty() {
-            for (i, s) in self.symbols.iter().enumerate() {
+            let score_symbol = |i: usize| {
+                let s = &self.symbols[i];
                 let nl = self.names_lower[i].as_str();
-                let score = if nl == ql || (s.owner.is_some() && ql.contains('.') && s.qualified().to_ascii_lowercase() == ql) {
+                let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
                     3.0
                 } else if single_word && nl.starts_with(&ql) && ql.len() >= 3 {
                     2.0
                 } else if single_word && ql.len() >= 4 && nl.contains(&ql) {
                     1.5
-                } else if qtoks.len() > 1 {
-                    let ntoks = tokenize(&s.name);
-                    let hit = qtoks.iter().filter(|t| ntoks.contains(t)).count();
-                    if hit >= 2 {
-                        hit as f32 / qtoks.len() as f32
-                    } else {
-                        0.0
-                    }
                 } else {
-                    0.0
+                    overlap.as_ref().map_or(0.0, |terms| terms.score(&s.name, nl))
                 };
                 if score > 0.0 && path_ok(s.file) && kind_ok(Some(i as u32)) {
                     sym_scores.push((i as u32, score + self.sym_rank[i] * 0.5));
                 }
+            };
+            // Only a single word can match a name by arbitrary prefix
+            // or substring. Prose always needs two hits or exact equality.
+            if !single_word && self.symbols.len() >= 4096 {
+                self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
+            } else if single_word && !dotted && ql.len() >= 3 && self.symbols.len() >= 4096 {
+                self.bm25.word_symbols(self, &ql, &qtoks, score_symbol);
+            } else {
+                (0..self.symbols.len()).for_each(score_symbol);
             }
         }
-        sym_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
-        sym_scores.truncate(60);
+        top(&mut sym_scores, 60, |a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
 
         // Symbols named exactly by an identifier in the text; a name shared by
         // many symbols says little and is skipped.
         let mut id_syms: Vec<(u32, f32)> = Vec::new();
         if t.wi > 0.0 && !qt.idents.is_empty() {
-            let wanted: HashSet<String> = qt.idents.iter().map(|i| i.to_ascii_lowercase()).collect();
-            let mut count: HashMap<&str, u32> = HashMap::new();
-            for nl in &self.names_lower {
-                if wanted.contains(nl.as_str()) {
-                    *count.entry(nl.as_str()).or_default() += 1;
+            // Count across the whole index before applying filters. Retain
+            // only enough indices to detect names above the frequency cap.
+            let mut wanted: HashMap<String, Vec<u32>> = qt.idents.iter().map(|i| (i.to_ascii_lowercase(), Vec::new())).collect();
+            for (i, nl) in self.names_lower.iter().enumerate() {
+                if let Some(ids) = wanted.get_mut(nl.as_str()) {
+                    if ids.len() <= t.symcap {
+                        ids.push(i as u32);
+                    }
                 }
             }
-            for (i, s) in self.symbols.iter().enumerate() {
-                let nl = self.names_lower[i].as_str();
-                let Some(&c) = count.get(nl) else { continue };
-                if c as usize <= t.symcap && path_ok(s.file) && kind_ok(Some(i as u32)) {
-                    id_syms.push((i as u32, 1.0 / c as f32 + self.sym_rank[i] * 0.5));
+            for ids in wanted.values().filter(|ids| ids.len() <= t.symcap) {
+                for &id in ids {
+                    let i = id as usize;
+                    if path_ok(self.symbols[i].file) && kind_ok(Some(id)) {
+                        id_syms.push((id, 1.0 / ids.len() as f32 + self.sym_rank[i] * 0.5));
+                    }
                 }
             }
-            id_syms.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-            id_syms.truncate(t.cand);
+            top(&mut id_syms, t.cand, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         }
 
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
         // queries lean on the lexical lists, sentences on the embedding.
         let k = t.k;
-        let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
         type Fused = (f32, u32, Option<u32>, Vec<String>);
         let mut fused: HashMap<(u32, u32), Fused> = HashMap::new();
         for (rank, h) in bm.iter().enumerate() {
@@ -154,26 +215,12 @@ impl Index {
                 e.2 = Some(*s);
             }
         }
-        // Semantic: chunks whose embedding is closest to the query's, to its title's, and to its code.
-        if let Some(m) = crate::semantic::model().filter(|_| !self.dense.is_empty()) {
-            let mut lists: Vec<(&str, f32)> = vec![(q, w_dense)];
-            if !symbolish && t.wh > 0.0 && !qt.head.is_empty() && qt.head != q {
-                lists.push((qt.head.as_str(), t.wh));
-            }
-            if !symbolish && t.wc > 0.0 && !qt.code.is_empty() {
-                lists.push((qt.code.as_str(), t.wc));
-            }
-            for (text, w) in lists {
-                let Some(qv) = m.embed(text) else { continue };
-                let hits = self.dense.search(&qv, t.cand, |c| {
-                    let c = &self.bm25.chunks[c as usize];
-                    path_ok(c.file) && kind_ok(c.symbol)
-                });
-                for (rank, (cid, _)) in hits.iter().enumerate() {
-                    let c = &self.bm25.chunks[*cid as usize];
-                    let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
-                    e.0 += w / (k + rank as f32);
-                }
+        // Preserve accumulation order, even when the independent lists were scored concurrently.
+        for (hits, w) in dense {
+            for (rank, (cid, _)) in hits.iter().enumerate() {
+                let c = &self.bm25.chunks[*cid as usize];
+                let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
+                e.0 += w / (k + rank as f32);
             }
         }
 
@@ -194,11 +241,12 @@ impl Index {
         // even when none of their chunks made a list.
         let mut mention: HashMap<u32, f32> = HashMap::new();
         if t.mw > 0.0 && !qt.paths.is_empty() {
+            let mentions = crate::qterms::Mentions::new(&qt.paths);
             for (i, f) in self.files.iter().enumerate() {
                 if !path_ok(i as u32) {
                     continue;
                 }
-                let m = crate::qterms::path_mention(&f.path, &qt.paths);
+                let m = mentions.score(&f.path);
                 if m > 0.0 {
                     mention.insert(i as u32, m);
                 }
@@ -215,12 +263,20 @@ impl Index {
                 by_file.entry(f).or_default().push(Cand { start: c.start, end: c.end, sym: c.symbol, score: 0.0, matched: Vec::new() });
             }
         }
-        let words: Vec<String> = query_words(q);
-        let file_sum: HashMap<u32, f32> = by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect();
+        let words = words_from_tokens(&qtoks);
+        let path_words = (!symbolish && !words.is_empty()).then(|| PathWords::new(&words));
+        // In short descriptions, reward a top chunk covering more of the
+        // distinct query terms. Keep the adjustment bounded to 4% and
+        // leave identifiers and multi-line report scoring alone.
+        let coverage =
+            if !single_word && !q.contains(['\r', '\n']) && (2..=16).contains(&terms.len()) { 0.04 / terms.len() as f32 } else { 0.0 };
+        let file_sum: HashMap<u32, f32> =
+            if t.agg > 0.5 { HashMap::new() } else { by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect() };
         let max_file = file_sum.values().fold(0f32, |a, b| a.max(*b)).max(1e-9);
         let mut ranked: Vec<(u32, Cand, f32)> = Vec::new();
         for (file, mut cs) in by_file {
-            cs.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
+            // Only the first nine can contribute to a file score.
+            top(&mut cs, 9, |a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
             let f = &self.files[file as usize];
             let s0 = cs[0].score;
             let mut fs = if t.agg > 0.5 {
@@ -232,8 +288,8 @@ impl Index {
             };
             // A file whose name or folder says what the query asks for
             // ("session handling" -> sessions.py) gets lifted.
-            if !words.is_empty() && !symbolish {
-                fs += max * t.pw * path_match(&f.path, &words);
+            if let Some(matcher) = &path_words {
+                fs += max * t.pw * matcher.score(&f.path);
             }
             if let Some(m) = mention.get(&file) {
                 fs += max * t.mw * m;
@@ -242,6 +298,7 @@ impl Index {
                 fs += t.wf / (k + *r as f32);
             }
             fs *= path_penalty(f);
+            fs *= 1.0 + coverage * cs[0].matched.len() as f32;
             fs *= 1.0 + 0.15 * self.file_rank[file as usize];
             // Spread results over files: each further chunk of a file counts less.
             for (i, c) in cs.into_iter().take(6).enumerate() {
@@ -249,61 +306,41 @@ impl Index {
                 ranked.push((file, c, fs * share * t.dec.powi(i as i32)));
             }
         }
-        ranked.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
-        ranked.truncate(opts.limit);
-        let merged: Vec<((u32, u32), Fused)> =
-            ranked.into_iter().map(|(file, c, score)| ((file, c.start), (score, c.end, c.sym, c.matched))).collect();
-
-        let qset: HashSet<String> = qtoks.iter().cloned().collect();
-        let hits = merged
-            .into_iter()
-            .map(|((file, start), (score, end, sym, matched))| {
-                let snippet = self.snippet(file, start, end, &qset, opts.snippet_lines);
-                SearchHit {
-                    file: self.files[file as usize].path.clone(),
-                    start,
-                    end,
-                    symbol: sym.map(|s| self.sym_ref(s)),
-                    score: (score * 1000.0).round() / 1000.0,
-                    snippet,
-                    matched,
-                }
-            })
-            .collect();
-        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
-    }
-
-    /// The first line plus the lines that best match the query terms.
-    fn snippet(&self, file: u32, start: u32, end: u32, terms: &HashSet<String>, n: usize) -> Vec<(u32, String)> {
-        if n == 0 {
-            return Vec::new();
+        if model.is_some() && !symbolish {
+            first::rerank(self, q, &words, &mut ranked, |c| c.sym);
         }
-        let Some(body) = self.read_lines(file, start, end) else { return Vec::new() };
-        let lines: Vec<&str> = body.lines().collect();
-        let first = lines.iter().position(|l| !l.trim().is_empty()).unwrap_or(0);
-        let mut scored: Vec<(usize, usize)> = lines
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != first)
-            .map(|(i, l)| (i, tokenize(l).iter().filter(|t| terms.contains(*t)).count()))
-            .filter(|(_, s)| *s > 0)
-            .collect();
-        scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let mut pick: Vec<usize> = vec![first];
-        pick.extend(scored.iter().take(n.saturating_sub(1)).map(|(i, _)| *i));
-        if pick.len() < n {
-            for (i, line) in lines.iter().enumerate().skip(first + 1) {
-                if pick.len() >= n {
-                    break;
+        // A method inside a small class can share its chunk, or even its
+        // first line, with the class. Preserve the requested symbol's identity.
+        if exact_symbols {
+            if let Some(id) = exact::definition(self, q, |i, s| path_ok(s.file) && kind_ok(Some(i))) {
+                let s = &self.symbols[id as usize];
+                let mut matched = Vec::new();
+                let best = ranked.iter().map(|r| r.2).fold(0.0, f32::max);
+                if let Some(i) = ranked.iter().position(|(f, c, _)| *f == s.file && c.start == s.start) {
+                    matched = ranked.swap_remove(i).1.matched;
                 }
-                if !pick.contains(&i) && !line.trim().is_empty() {
-                    pick.push(i);
-                }
+                let c = Cand { start: s.start, end: s.end, sym: Some(id), score: best, matched };
+                ranked.push((s.file, c, best + k.recip()));
             }
         }
-        pick.sort();
-        pick.dedup();
-        pick.into_iter().filter(|i| *i < lines.len()).map(|i| (start + i as u32, truncate(lines[i].trim_end(), 160))).collect()
+        issues::rerank(self, q, &qt, &mut ranked);
+        top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
+        let mut hits: Vec<SearchHit> = ranked
+            .into_iter()
+            .map(|(file, c, score)| SearchHit {
+                file: self.files[file as usize].path.clone(),
+                start: c.start,
+                end: c.end,
+                symbol: c.sym.map(|s| self.sym_ref(s)),
+                score: (score * 1000.0).round() / 1000.0,
+                snippet: Vec::new(),
+                matched: c.matched,
+            })
+            .collect();
+        if opts.snippet_lines > 0 {
+            snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
+        }
+        SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }
 }
 
@@ -356,14 +393,16 @@ const STOPWORDS: &[&str] = &[
 
 /// Lowercased query words of 3+ letters that are not stopwords.
 fn query_words(q: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for w in tokenize(q) {
-        if w.len() >= 3 && !STOPWORDS.contains(&w.as_str()) && !out.contains(&w) {
-            out.push(w);
-        }
-    }
-    out
+    words_from_tokens(&tokenize(q))
 }
+
+fn words_from_tokens(tokens: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    tokens.iter().filter(|w| w.len() >= 3 && !STOPWORDS.contains(&w.as_str()) && seen.insert(w.as_str())).cloned().collect()
+}
+
+mod paths;
+use paths::PathWords;
 
 /// Share of query words found in a file's name or parent folder; a word and a
 /// name part match when one starts with the other and the shorter has 3+
@@ -376,13 +415,14 @@ fn path_match(path: &str, words: &[String]) -> f32 {
     if let Some(dir) = segs.next() {
         parts.extend(tokenize(dir));
     }
-    let stem_of = |w: &str| -> String { w.chars().take(w.chars().count().saturating_sub(if w.len() > 5 { 2 } else { 0 })).collect() };
     let hit = words
         .iter()
         .filter(|w| {
             parts.iter().any(|p| {
                 let (short, long) = if w.len() <= p.len() { (w.as_str(), p.as_str()) } else { (p.as_str(), w.as_str()) };
-                short.len() >= 3 && (long.starts_with(short) || long.starts_with(&stem_of(short)) && stem_of(short).len() >= 4)
+                // Tokenizer output is ASCII, so trimming the last two letters
+                // is a slice, not an allocation for every path-word pair.
+                short.len() >= 3 && (long.starts_with(short) || short.len() > 5 && long.starts_with(&short[..short.len() - 2]))
             })
         })
         .count();
@@ -397,20 +437,20 @@ fn path_match(path: &str, words: &[String]) -> f32 {
 /// Tests, examples, docs, compatibility shims and re-export files rank lower.
 fn path_penalty(f: &crate::index::FileEntry) -> f32 {
     use crate::index::Role;
-    let p = f.path.to_ascii_lowercase();
-    let name = p.rsplit('/').next().unwrap_or(&p);
+    let p = f.path.as_str();
+    let name = p.rsplit('/').next().unwrap_or(p);
     let mut w = match f.role {
         Role::Core => 1.0,
         Role::Test => 0.3,
         Role::Example | Role::Doc | Role::Bench => 0.3,
     };
-    if p.split('/').any(|s| matches!(s, "compat" | "_compat" | "legacy")) {
+    if p.split('/').any(|s| s.eq_ignore_ascii_case("compat") || s.eq_ignore_ascii_case("_compat") || s.eq_ignore_ascii_case("legacy")) {
         w *= 0.3;
     }
-    if matches!(name, "__init__.py" | "package-info.java") {
+    if name.eq_ignore_ascii_case("__init__.py") || name.eq_ignore_ascii_case("package-info.java") {
         w *= 0.5;
     }
-    if name.ends_with(".d.ts") {
+    if name.as_bytes().last_chunk::<5>().is_some_and(|ext| ext.eq_ignore_ascii_case(b".d.ts")) {
         w *= 0.7;
     }
     if f.lang.is_none() {

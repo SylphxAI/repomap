@@ -2,15 +2,14 @@ use super::*;
 
 /// Louvain modularity communities over the undirected, weighted file graph.
 pub fn louvain(n: usize, edges: &[(u32, u32, f32)]) -> Vec<u32> {
-    let mut node_comm: Vec<u32> = (0..n as u32).collect();
     let mut cur_n = n;
-    let mut cur_edges: Vec<(u32, u32, f32)> = edges.to_vec();
+    let mut cur_edges = std::borrow::Cow::Borrowed(edges);
     let mut mapping: Vec<u32> = (0..n as u32).collect(); // original -> current node
     for _level in 0..10 {
         let mut adj: Vec<Vec<(u32, f32)>> = vec![Vec::new(); cur_n];
         let mut k = vec![0f64; cur_n];
         let mut m2 = 0f64;
-        for &(a, b, w) in &cur_edges {
+        for &(a, b, w) in cur_edges.iter() {
             let w = w as f64;
             adj[a as usize].push((b, w as f32));
             if a != b {
@@ -26,32 +25,42 @@ pub fn louvain(n: usize, edges: &[(u32, u32, f32)]) -> Vec<u32> {
         let mut comm: Vec<u32> = (0..cur_n as u32).collect();
         let mut tot: Vec<f64> = k.clone();
         let mut improved = false;
+        // Community ids remain dense within a level. Reset only the touched
+        // entries. A separate flag handles zero-weight and cancelling edges.
+        let mut w_to = vec![0.0f64; cur_n];
+        let mut present = vec![false; cur_n];
+        let mut touched = Vec::new();
         for _pass in 0..20 {
             let mut moved = 0;
             for i in 0..cur_n {
                 let ci = comm[i] as usize;
-                let mut w_to: HashMap<u32, f64> = HashMap::new();
                 for &(j, w) in &adj[i] {
                     if j as usize != i {
-                        *w_to.entry(comm[j as usize]).or_insert(0.0) += w as f64;
+                        let c = comm[j as usize] as usize;
+                        if !present[c] {
+                            present[c] = true;
+                            touched.push(c);
+                        }
+                        w_to[c] += w as f64;
                     }
                 }
                 tot[ci] -= k[i];
-                let own = *w_to.get(&(ci as u32)).unwrap_or(&0.0);
-                let mut best = ci as u32;
-                let mut best_gain = own - tot[ci] * k[i] / m2;
-                let mut keys: Vec<(&u32, &f64)> = w_to.iter().collect();
-                keys.sort_by_key(|(c, _)| **c);
-                for (&c, &w) in keys {
-                    let gain = w - tot[c as usize] * k[i] / m2;
+                let mut best = ci;
+                let mut best_gain = w_to[ci] - tot[ci] * k[i] / m2;
+                // Retain the old tie break by considering lower ids first.
+                touched.sort_unstable();
+                for c in touched.drain(..) {
+                    present[c] = false;
+                    let w = std::mem::take(&mut w_to[c]);
+                    let gain = w - tot[c] * k[i] / m2;
                     if gain > best_gain + 1e-12 {
                         best_gain = gain;
                         best = c;
                     }
                 }
-                tot[best as usize] += k[i];
-                if best as usize != ci {
-                    comm[i] = best;
+                tot[best] += k[i];
+                if best != ci {
+                    comm[i] = best as u32;
                     moved += 1;
                     improved = true;
                 }
@@ -73,38 +82,38 @@ pub fn louvain(n: usize, edges: &[(u32, u32, f32)]) -> Vec<u32> {
             *m = comm[*m as usize];
         }
         let mut agg: HashMap<(u32, u32), f32> = HashMap::new();
-        for &(a, b, w) in &cur_edges {
+        for &(a, b, w) in cur_edges.iter() {
             let (x, y) = (comm[a as usize], comm[b as usize]);
             let key = if x <= y { (x, y) } else { (y, x) };
             *agg.entry(key).or_insert(0.0) += w;
         }
         cur_n = renum.len();
         let mut next: Vec<(u32, u32, f32)> = agg.into_iter().map(|((a, b), w)| (a, b, w)).collect();
-        next.sort_by_key(|a| (a.0, a.1));
-        cur_edges = next;
+        next.sort_unstable_by_key(|a| (a.0, a.1));
+        cur_edges = std::borrow::Cow::Owned(next);
     }
-    for (i, c) in node_comm.iter_mut().enumerate() {
-        *c = mapping[i];
-    }
-    node_comm
+    mapping
 }
 
 pub(super) fn communities(index: &Index) -> (Vec<u32>, Vec<Community>) {
     use crate::index::Role;
     let n = index.files.len();
     let code: Vec<u32> = index.code_files().filter(|(_, f)| f.role == Role::Core).map(|(i, _)| i).collect();
-    let mut local: HashMap<u32, u32> = HashMap::new();
+    let mut local = vec![u32::MAX; n];
     for (k, &f) in code.iter().enumerate() {
-        local.insert(f, k as u32);
+        local[f as usize] = k as u32;
     }
     let mut und: HashMap<(u32, u32), f32> = HashMap::new();
     for e in &index.file_edges {
-        let (Some(&a), Some(&b)) = (local.get(&e.from), local.get(&e.to)) else { continue };
+        let (a, b) = (local[e.from as usize], local[e.to as usize]);
+        if a == u32::MAX || b == u32::MAX {
+            continue;
+        }
         let key = if a <= b { (a, b) } else { (b, a) };
         *und.entry(key).or_insert(0.0) += e.weight();
     }
     let mut edges: Vec<(u32, u32, f32)> = und.into_iter().map(|((a, b), w)| (a, b, w)).collect();
-    edges.sort_by_key(|a| (a.0, a.1));
+    edges.sort_unstable_by_key(|a| (a.0, a.1));
     let raw = louvain(code.len(), &edges);
 
     // Group, then fold tiny groups into their directory's dominant community.

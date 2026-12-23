@@ -27,22 +27,31 @@ Gold files and line ranges are used for scoring, never as search input.
 
 Methods: repomap `search` (with and without embeddings), optional before binary
 (`--baseline`, labeled `main`), BM25 over tracked text files (`rank_bm25`,
-code-aware tokens), and semble pinned at `24497845460960db1839c8485319df189a889225`.
+code-aware tokens), and Semble 0.9.2 pinned at `b470e8324fa2c6b942d3b5abf318913f05845fa8`.
+Historical results used `24497845460960db1839c8485319df189a889225`. Compare
+methods on the same run before drawing conclusions about a new version.
 Variants share the new binary's index, but each has its own MCP process with
 `REPOMAP_TUNE` set before initialization. Index timings include model loading;
 query timings are a warmed MCP round trip (semble is an in-process Python call).
 
 ## Tuning and evaluation
 
-Only `manifest-tune.json` selects ranking defaults. Two runs tested 26 single
+The historical issue profile was selected on `manifest-tune.json`. Two runs tested 26 single
 changes and 10 combinations. Select the highest Acc@5 + Acc@10 among candidates
 within 2× the before binary's median query time. Freeze the winner before the
 one full Verified evaluation: `wh=1,wc=1,wf=2,qcap=48`.
 
+Single-line hybrid searches of at most 128 UTF-8 bytes now use a separate
+profile. Its weights were developed on 44 public search repositories and
+the four large-repository question sets. One repository per language was
+excluded from the public parameter sweep. Full search scores therefore
+include development data. Verified labels played no part in that choice.
+A manual `REPOMAP_TUNE` setting overrides the automatic profile.
+
 Run through Actions, `bench-localization`, mode `full`, with the desired manifest.
-It compiles in CI, runs 10 shards on free GitHub-hosted standard `ubuntu-latest`
+It compiles in CI, defaults to 10 shards on free GitHub-hosted standard `ubuntu-latest`
 runners and merges them in the summary job. The summary shows the metrics;
-the raw shard JSONs are available for one day. Each shard records the frozen
+the shard and merged JSON files are retained for seven days. Each shard records the frozen
 manifest selection, methods and shard count.
 The merger independently derives that plan from the manifest and the same
 `--smoke`, `--only`, `--skip`, `--no-semble`, `--baseline`, `--variants` options;
@@ -55,6 +64,6 @@ Legacy shards without a plan cannot be merged; historical committed results
 are unchanged. Run the offline regressions with
 `python3 -m unittest discover -s scripts -p test_bench_validity.py`.
 Before publishing numbers, verify the frozen plan matches the intended run.
-Download the shard artifacts within one day and run the same local merge to
+Download the shard artifacts within seven days and run the same local merge to
 produce the result JSON in this directory. Update `docs/benchmarks.md`, the README's search claim and the CHANGELOG in
 the same PR. Do not tune defaults after reading Verified.

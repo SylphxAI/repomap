@@ -40,10 +40,14 @@ test("both copy surfaces include table, held-out protocol and NDCG limitation", 
     expect(copy).toContain("scope=\"row\"");
     expect(copy).toContain("300 disjoint SWE-bench test instances");
     expect(copy).toContain("one evaluation on all 500 Verified instances");
-    expect(copy).toContain("File retrieval, not issue resolution");
+    expect(copy).toContain("file retrieval only");
+    expect(copy).toContain("Issue resolution was outside the test");
+    expect(copy).toContain("Historical results from September 30, 2026");
+    expect(copy).toContain("0f8bdad");
+    expect(copy).toContain('href="https://github.com/SylphxAI/repomap/pull/220"');
     expect(copy).toContain("0.845");
     expect(copy).toContain("0.851");
-    expect(copy).toContain("semble wins there");
+    expect(copy).toContain("semble scored higher on NDCG@10");
     expect(copy).toContain("results.json");
   }
 });
@@ -71,12 +75,13 @@ function changedFixture(change: (files: Record<string, any>) => void) {
   const dir = mkdtempSync(join(root, ".hero-test-"));
   const names = ["bench/localization/results.json", "bench/localization/manifest.json", "bench/localization/manifest-tune.json"];
   const files = Object.fromEntries(names.map(name => [name, JSON.parse(readFileSync(join(root, name), "utf8"))]));
+  files["docs/benchmarks.md"] = readFileSync(join(root, "docs/benchmarks.md"), "utf8");
   try {
     change(files);
     mkdirSync(join(dir, "bench/localization"), { recursive: true });
     mkdirSync(join(dir, "docs"));
     for (const name of names) writeFileSync(join(dir, name), JSON.stringify(files[name]));
-    writeFileSync(join(dir, "docs/benchmarks.md"), readFileSync(join(root, "docs/benchmarks.md")));
+    writeFileSync(join(dir, "docs/benchmarks.md"), files["docs/benchmarks.md"]);
     expect(() => readHeroData(dir)).toThrow();
   } finally {
     rmSync(dir, { recursive: true });
@@ -100,4 +105,16 @@ test("reject overlapping tuning IDs and repeated Verified evaluations", () => {
     files["bench/localization/manifest-tune.json"].items[0].id = files["bench/localization/manifest.json"].items[0].id;
   });
   changedFixture(files => { files["bench/localization/results.json"].evaluation.verified_evaluations = 2; });
+});
+
+test("historical captions require the measured run and revision", () => {
+  const svg = heroSvg(data);
+  expect(svg).toContain("0f8bdad · Sep 2026");
+  changedFixture(files => { files["bench/localization/results.json"].evaluation.head = "different"; });
+  changedFixture(files => { files["bench/localization/results.json"].evaluation.run = 0; });
+  for (const provenance of ["actions/runs/36781120651", "frozen defaults at `0f8bdad`"]) {
+    changedFixture(files => {
+      files["docs/benchmarks.md"] = files["docs/benchmarks.md"].replace(provenance, "different");
+    });
+  }
 });

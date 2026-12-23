@@ -9,6 +9,8 @@ pub struct ContextResult {
     pub symbol: Option<SymRef>,
     pub signature: Option<String>,
     pub code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scip: Option<crate::scip::References>,
     pub callers: Vec<Site>,
     pub callees: Vec<Site>,
     pub subtypes: Vec<SymRef>,
@@ -87,6 +89,7 @@ impl Index {
             module: self.community_name(sym.file).to_string(),
             symbol: Some(self.sym_ref(s)),
             signature: Some(sym.signature.clone()),
+            scip: crate::scip::references(self, s, opts.limit),
             code,
             callers,
             callees,
@@ -139,6 +142,7 @@ impl Index {
             module: self.community_name(f).to_string(),
             symbol: None,
             signature: None,
+            scip: None,
             code: None,
             callers,
             callees: Vec::new(),
@@ -237,6 +241,9 @@ impl ContextResult {
         };
         site(&mut o, "Called by", &self.callers, true);
         site(&mut o, "Calls", &self.callees, false);
+        if let Some(scip) = &self.scip {
+            o.push_str(&scip.render());
+        }
         let list = |o: &mut String, title: &str, v: &[SymRef]| {
             if v.is_empty() {
                 return;

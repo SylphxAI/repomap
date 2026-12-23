@@ -15,6 +15,7 @@ pub mod multirepo;
 pub mod parse;
 pub mod qterms;
 pub mod query;
+pub mod scip;
 pub mod score;
 pub mod semantic;
 pub use mcp_kit::search as tokenize;
