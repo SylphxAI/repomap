@@ -8,11 +8,11 @@ unsafe fn avx2(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     let mut a = _mm256_setzero_ps();
     let mut b = a;
     for (&q, c) in query.iter().zip(columns) {
-        // SAFETY: a column is exactly 16 bytes. Neither load needs alignment.
-        let v = unsafe { _mm_loadu_si128(c.as_ptr().cast()) };
+        // SAFETY: each load covers one half of this 16-byte column.
+        let (l, h) = unsafe { (_mm_loadu_si64(c.as_ptr().cast()), _mm_loadu_si64(c.as_ptr().add(8).cast())) };
         let x = _mm256_set1_ps(q);
-        let lo = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(v));
-        let hi = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128::<8>(v)));
+        let lo = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(l));
+        let hi = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(h));
         a = _mm256_add_ps(a, _mm256_mul_ps(lo, x));
         b = _mm256_add_ps(b, _mm256_mul_ps(hi, x));
     }
@@ -24,8 +24,29 @@ unsafe fn avx2(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     }
     out
 }
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f")]
+unsafe fn avx512(query: &[f32], columns: &[Column]) -> [f32; LANES] {
+    use std::arch::x86_64::*;
+    let mut acc = _mm512_setzero_ps();
+    for (&q, column) in query.iter().zip(columns) {
+        // SAFETY: each Column holds exactly 16 bytes, no alignment required.
+        let v = unsafe { _mm_loadu_si128(column.as_ptr().cast()) };
+        let x = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(v));
+        acc = _mm512_add_ps(acc, _mm512_mul_ps(x, _mm512_set1_ps(q)));
+    }
+    let mut out = [0.; LANES];
+    // SAFETY: the store fills the entire 16-element output.
+    unsafe { _mm512_storeu_ps(out.as_mut_ptr(), acc) };
+    out
+}
 #[inline]
 pub(super) fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx512f") {
+        // SAFETY: detected above.
+        return unsafe { avx512(query, columns) };
+    }
     #[cfg(target_arch = "x86_64")]
     if std::is_x86_feature_detected!("avx2") {
         // SAFETY: runtime check above, column lengths are fixed.
@@ -70,6 +91,12 @@ mod tests {
         for dims in [1, 15, 17, 255, 256, 311] {
             let columns: Vec<Column> = (0..dims).map(|i| std::array::from_fn(|j| (i * 33 + j * 79) as i8)).collect();
             let q: Vec<_> = (0..dims).map(|i| (i as f32 - 32.04) / 29.7).collect();
+            #[cfg(target_arch = "x86_64")]
+            if std::is_x86_feature_detected!("avx2") {
+                // SAFETY: check the fallback even on AVX-512 hosts.
+                let exact = unsafe { avx2(&q, &columns) };
+                assert_eq!(exact.map(f32::to_bits), super::super::portable(&q, &columns).map(f32::to_bits));
+            }
             assert_eq!(dot_tile(&q, &columns).map(f32::to_bits), super::super::portable(&q, &columns).map(f32::to_bits));
         }
     }

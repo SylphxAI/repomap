@@ -131,6 +131,7 @@ pub struct ExportFact {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
+    pub(crate) sites: sites::Sites,
     pub(crate) go: Option<Box<go::Methods>>,
     pub digest: [u8; 32],
     pub blob: String,
@@ -145,6 +146,8 @@ pub struct FileFacts {
     pub imports: Vec<String>,
     pub chunks: Vec<Chunk>,
 }
+
+pub(crate) mod sites;
 
 thread_local! {
     static PARSERS: RefCell<HashMap<Lang, Parser>> = RefCell::new(HashMap::new());

@@ -18,8 +18,7 @@ pub(super) fn rerank(index: &Index, q: &str, qt: &QueryTerms, rows: &mut [(u32, 
     if rows.len() < 2 {
         return;
     }
-    let head = lexical(index, &qt.head);
-    let body = lexical(index, q);
+    let (head, body) = rayon::join(|| lexical(index, &qt.head), || lexical(index, q));
 
     let title = query_words(&qt.head);
     let ids: HashSet<_> = qt

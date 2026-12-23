@@ -44,6 +44,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         parser.parse(src, None)
     });
     let Some(tree) = tree else { return };
+    facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
     facts.valid_syntax = !tree.root_node().has_error();
     if lang == Lang::Go {
         facts.go = super::go::collect(tree.root_node(), src);

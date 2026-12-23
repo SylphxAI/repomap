@@ -14,9 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 20;
+const CACHE_VERSION: u32 = 21;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    pub(crate) sites: crate::parse::sites::Sites,
     pub contracts: Vec<crate::contracts::Contract>,
     pub digest: [u8; 32],
     pub blob: String,
@@ -45,14 +46,7 @@ pub struct Symbol {
     pub signature: String,
 }
 
-impl Symbol {
-    pub fn qualified(&self) -> String {
-        match &self.owner {
-            Some(o) => format!("{o}.{}", self.name),
-            None => self.name.clone(),
-        }
-    }
-}
+mod qualified;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EdgeKind {
@@ -415,6 +409,7 @@ fn assemble_with_snapshot(
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
+            sites: std::mem::take(&mut e.facts.sites),
             contracts: std::mem::take(&mut e.facts.contracts),
             digest: e.facts.digest,
             blob: std::mem::take(&mut e.facts.blob),

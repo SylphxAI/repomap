@@ -1,61 +1,13 @@
 //! Narrow an edit request to a statement only with explicit source evidence.
 //! The symbol and the write anchor always retain the complete declaration.
 use super::*;
-use tree_sitter::{Node, Parser};
-
-fn statement(kind: &str) -> bool {
-    matches!(
-        kind,
-        "return_statement"
-            | "expression_statement"
-            | "let_declaration"
-            | "variable_declaration"
-            | "lexical_declaration"
-            | "short_var_declaration"
-            | "assignment_statement"
-            | "raise_statement"
-            | "throw_statement"
-            | "assert_statement"
-            | "field_declaration"
-            | "pair"
-            | "match_arm"
-            | "property_signature"
-            | "public_field_definition"
-            | "const_item"
-            | "use_declaration"
-            | "import_statement"
-            | "import_from_statement"
-            | "import_declaration"
-            | "decorator"
-            | "attribute_item"
-            | "return_expression"
-            | "call_expression"
-            | "call"
-            | "assignment"
-            | "augmented_assignment"
-    )
-}
-
-fn enclosing(mut node: Node, range: std::ops::Range<usize>) -> Option<(u32, u32)> {
-    loop {
-        if node.start_byte() < range.start || node.end_byte() > range.end || node.has_error() {
-            return None;
-        }
-        if statement(node.kind()) {
-            return Some((
-                node.start_position().row as u32 + 1,
-                node.end_position().row as u32 + u32::from(node.end_position().column > 0),
-            ));
-        }
-        node = node.parent()?;
-    }
-}
-
-type Sources = HashMap<u32, Option<(String, Option<tree_sitter::Tree>)>>;
+pub(super) type Sources = HashMap<u32, Option<String>>;
 pub(super) fn refine(index: &Index, q: &str, terms: &crate::qterms::QueryTerms, hits: &mut Vec<SearchHit>, report: bool, limit: usize) {
     let mut files = Sources::new();
     narrow(index, q, hits, &mut files);
-    if limit > 1 && (report || intent::request(q).is_some()) {
+    if std::env::var_os("REPOMAP_TUNE").is_some() && intent::request(q).is_some() {
+        focus::expand(index, q, hits, limit, &mut files);
+    } else if limit > 1 && (report || intent::request(q).is_some()) {
         if let Some((rank, site)) = operation(index, q, terms, hits, &mut files) {
             hits.insert(rank + 1, site);
             hits.truncate(limit);
@@ -80,17 +32,17 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
             continue;
         }
         let f = &index.files[sym.file as usize];
-        let Some(lang) = f.lang else { continue };
-        let Some((src, parsed)) = files.entry(sym.file).or_insert_with(|| index.verified_source(sym.file).ok().map(|s| (s, None))) else {
+        if f.lang.is_none() {
+            continue;
+        }
+        let Some(src) = files.entry(sym.file).or_insert_with(|| index.verified_source(sym.file).ok()) else {
             continue;
         };
         let Some(body) = src.get(sym.bytes.clone()) else { continue };
-        let mut best = (0, 0, 0);
+        let mut best = (0, 0);
         let mut tied = false;
-        let mut pos = sym.bytes.start;
+
         for (i, line) in body.split_inclusive('\n').enumerate() {
-            let offset = pos;
-            pos += line.len();
             if i == 0 || line.trim().is_empty() || line.trim_start().starts_with('#') || line.trim_start().starts_with("//") {
                 continue;
             }
@@ -104,8 +56,7 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
             }
             let weight = if named { usize::MAX } else { matched.iter().map(|w| w.len().min(16)).sum() };
             if weight > best.0 {
-                let start = offset + line.len() - line.trim_start().len();
-                best = (weight, start, offset + line.trim_end().len());
+                best = (weight, line_no);
                 tied = false;
             } else if best.0 == weight {
                 tied = true;
@@ -114,18 +65,8 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
         if best.0 == 0 || tied {
             continue;
         }
-        if parsed.is_none() {
-            let mut parser = Parser::new();
-            if parser.set_language(&lang.grammar()).is_err() {
-                continue;
-            }
-            *parsed = parser.parse(src.as_bytes(), None);
-        }
-        if let Some(span) = parsed
-            .as_ref()
-            .and_then(|t| t.root_node().named_descendant_for_byte_range(best.1, best.2))
-            .and_then(|n| enclosing(n, sym.bytes.clone()))
-        {
+        if let Some((end, false)) = f.sites.span(best.1).filter(|(end, _)| *end <= sym.end) {
+            let span = (best.1, end);
             // A unique matching line in a long report does not localize
             // the rest of a multiline expression. Keep the enclosing unit
             // unless the caller supplied a location or a direct edit request.
@@ -165,17 +106,17 @@ fn operation(
             continue;
         }
         let f = &index.files[sym.file as usize];
-        let Some(lang) = f.lang else { continue };
-        let Some((src, tree)) = files.entry(sym.file).or_insert_with(|| index.verified_source(sym.file).ok().map(|s| (s, None))) else {
+        if f.lang.is_none() {
+            continue;
+        }
+        let Some(src) = files.entry(sym.file).or_insert_with(|| index.verified_source(sym.file).ok()) else {
             continue;
         };
         let Some(body) = src.get(sym.bytes.clone()) else { continue };
-        let mut offset = sym.bytes.start;
+
         let mut peak = 0;
         let mut top = None;
         for (i, line) in body.split_inclusive('\n').enumerate() {
-            let start = offset + line.len() - line.trim_start().len();
-            offset += line.len();
             let t = line.trim();
             if i == 0 || t.len() < 4 || t.starts_with('#') || t.starts_with("//") {
                 continue;
@@ -190,25 +131,14 @@ fn operation(
             let coverage: usize = words.iter().filter(|w| title.contains(w)).map(|w| w.len().min(16)).sum();
             let score = 1000 * usize::from(copied) + code + coverage;
             if score > peak {
-                top = Some((start, start + t.len()));
+                top = Some(sym.start + i as u32);
                 peak = score;
             } else if score == peak {
                 top = None
             }
         }
-        let Some((a, b)) = top else { continue };
-        if tree.is_none() {
-            let mut parser = Parser::new();
-            if parser.set_language(&lang.grammar()).is_err() {
-                continue;
-            }
-            *tree = parser.parse(src.as_bytes(), None);
-        }
-        let Some((start, end)) =
-            tree.as_ref().and_then(|t| t.root_node().named_descendant_for_byte_range(a, b)).and_then(|n| enclosing(n, sym.bytes.clone()))
-        else {
-            continue;
-        };
+        let Some(start) = top else { continue };
+        let Some((end, _)) = f.sites.span(start) else { continue };
         if start != end {
             continue;
         }
