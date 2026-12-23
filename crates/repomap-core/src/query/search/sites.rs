@@ -115,7 +115,12 @@ pub(super) fn refine(index: &Index, q: &str, hits: &mut [SearchHit]) {
             .and_then(|t| t.root_node().named_descendant_for_byte_range(best.1, best.2))
             .and_then(|n| enclosing(n, sym.bytes.clone()))
         {
-            (h.start, h.end) = span;
+            // A unique matching line in a long report does not localize
+            // the rest of a multiline expression. Keep the enclosing unit
+            // unless the caller supplied a location or a direct edit request.
+            if span.0 == span.1 || request.is_some() || best.0 == usize::MAX {
+                (h.start, h.end) = span;
+            }
         }
     }
 }
@@ -137,6 +142,8 @@ mod tests {
         };
         assert_eq!(ask("render"), (1, 6, 1, 6));
         assert_eq!(ask("Fix format_currency in render"), (3, 5, 1, 6));
+        assert_eq!(ask("render format_currency\nSomething changed while formatting."), (1, 6, 1, 6));
+        assert_eq!(ask("render format_currency\nSee render.py:3"), (3, 5, 1, 6));
         std::fs::write(p, src.replace("check", "verify")).unwrap();
         assert_eq!(ask("Fix format_currency in render"), (1, 6, 1, 6));
     }
