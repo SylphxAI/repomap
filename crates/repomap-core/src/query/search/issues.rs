@@ -6,9 +6,9 @@ use crate::index::{FileEntry, Index, Role};
 use crate::qterms::{path_mention, QueryTerms};
 use std::collections::HashMap;
 
-// Preserve previous controls 0–3. The new profile adds exact declaration
-// evidence to the graph and discounts unrelated static bundles.
-const DEFAULT_MODE: u8 = 4;
+// Retain the previous file order by default. Opt-in profile 4 adds exact
+// declaration evidence and discounts unrelated static bundles.
+const DEFAULT_MODE: u8 = 3;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };
