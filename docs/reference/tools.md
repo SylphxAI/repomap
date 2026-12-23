@@ -14,7 +14,7 @@ Start here. Returns modules (communities of files that depend on each other), th
 
 ## `search`
 
-Hybrid search that fuses symbol-name matches with BM25 over AST chunks, using reciprocal-rank fusion.
+Hybrid search fuses symbol names, BM25 and optional local embeddings. Results can narrow a hit to an inspection site inside a definition. Only a verified definition anchor from a task brief can authorize a CLI edit.
 
 | Arg | Type | |
 |---|---|---|

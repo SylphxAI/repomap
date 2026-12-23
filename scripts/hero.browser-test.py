@@ -1,11 +1,12 @@
 """Check the built docs chart after client-side navigation, not only SSR.
 
-Run with a Python environment containing Playwright and system Chromium:
+Run with Playwright and system Chromium (override the binary with CHROMIUM_PATH):
   python scripts/hero.browser-test.py
 The server uses an ephemeral loopback port and shuts down when the test ends.
 """
 import functools
 import json
+import os
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -15,6 +16,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "docs/.vitepress/dist"
+
+
+class DocsServer(ThreadingHTTPServer):
+    # A cold page loads many module preloads concurrently.
+    request_queue_size = 128
 
 
 class DocsHandler(SimpleHTTPRequestHandler):
@@ -31,17 +37,18 @@ class DocsHandler(SimpleHTTPRequestHandler):
 
 def main():
     assert (DIST / "index.html").is_file(), "Run bun run docs:build first"
-    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(DocsHandler, directory=str(DIST)))
+    server = DocsServer(("127.0.0.1", 0), functools.partial(DocsHandler, directory=str(DIST)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         origin = f"http://127.0.0.1:{server.server_port}"
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+            browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"))
             try:
                 for mode, colors in (
-                    ("light", ["rgb(42, 120, 214)", "rgb(235, 104, 52)", "rgb(27, 175, 122)"]),
-                    ("dark", ["rgb(57, 135, 229)", "rgb(217, 89, 38)", "rgb(25, 158, 112)"]),
+                    # RepoMap 2.0, v1.11.0, Semble in chart and keyboard order.
+                    ("light", ["rgb(42, 120, 214)", "rgb(27, 175, 122)", "rgb(235, 104, 52)"]),
+                    ("dark", ["rgb(57, 135, 229)", "rgb(25, 158, 112)", "rgb(217, 89, 38)"]),
                 ):
                     context = browser.new_context(color_scheme=mode, viewport={"width": 1000, "height": 900})
                     page = context.new_page()
@@ -67,9 +74,9 @@ def main():
                     assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "0"
                     chart.locator("g.bar").first.focus()
                     page.keyboard.press("Tab")
-                    assert second.evaluate("el => el === document.activeElement"), "Keyboard did not focus the semble bar"
+                    assert second.evaluate("el => el === document.activeElement"), "Keyboard did not focus the v1.11.0 bar"
                     assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "1", "Keyboard value remained hidden"
-                    assert tooltip.text_content() == "34.0%"
+                    assert tooltip.text_content() == "48.8%"
                     assert chart.locator("g.bar").count() == 9
                     print(json.dumps({"mode": mode, "client_navigation": True, "fills": fills, "keyboard_value": tooltip.text_content()}), flush=True)
                     context.close()

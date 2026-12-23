@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.SylphxAI/repomap",
   "title": "repomap",
-  "description": "A map of your codebase for AI agents: code graph, search, call paths and change impact. No API key.",
+  "description": "Local code intelligence for AI agents. Share snapshots, pinpoint edits and check callers before CI.",
   "repository": {
     "url": "https://github.com/SylphxAI/repomap",
     "source": "github"

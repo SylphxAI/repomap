@@ -1,4 +1,16 @@
-# From Spine or Locus
+# Upgrade to RepoMap 2.0.0
+
+Run `repomap --version` to check the CLI. Update with `npm i -g @sylphx/repomap@2.0.0` or `pip install --upgrade sylphx-repomap==2.0.0`. If your editor pins an older version, change its command and restart the server.
+
+## From 1.x
+
+- Keep the six read-only tool names `map`, `search`, `context`, `trace`, `impact` and `db`. Remove the legacy tool-list switch and update old calls using the table below.
+- Remove CLI `--focus-lines` and MCP `focus_lines`. Search now handles issue text automatically. Rust callers should replace `Index::search_focused` with `Index::search` and recompile.
+- Replace inline database URLs with the name of an environment variable through `--url-env` or `url_env`.
+- Allow the first invocation to rebuild incompatible local caches. Republish incompatible [mounted snapshots](/guide/snapshots) with matching binaries and embedding settings.
+- Pass `query` to `context` for a [task brief](/guide/surgery). Keep using `target` for direct navigation. Writes require a separate CLI command and explicit consent through `--apply`.
+
+## From Spine or Locus
 
 repomap merges **Spine** (`@sylphx/spine`, architecture graph) and **Locus** (`@sylphx/locus`, formerly `@sylphx/coderag`, BM25 code search).
 

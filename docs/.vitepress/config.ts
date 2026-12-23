@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitepress'
+import brand from '../../brand.json'
 import tokens from '../../brand/tokens.json'
 
 const base = '/repomap/'
 const url = 'https://sylphxai.github.io/repomap/'
-const desc = 'A map of your codebase for AI agents: code graph, search, call paths and change impact, with an interactive graph UI. Local, no API key, MIT.'
+const desc = brand.oneliner
 
 export default defineConfig({
   base,
@@ -24,7 +25,7 @@ export default defineConfig({
     ['meta', { property: 'og:image', content: `${url}og.png` }],
     ['meta', { property: 'og:image:width', content: '1200' }],
     ['meta', { property: 'og:image:height', content: '630' }],
-    ['meta', { property: 'og:image:alt', content: 'repomap: a map of your codebase for AI agents' }],
+    ['meta', { property: 'og:image:alt', content: desc }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ['meta', { name: 'twitter:image', content: `${url}og.png` }],
     [
@@ -91,6 +92,8 @@ export default defineConfig({
     sidebar: [
       { text: 'Guide', items: [
         { text: 'Quickstart', link: '/guide/quickstart' },
+        { text: 'Surgical edits and checks', link: '/guide/surgery' },
+        { text: 'Shared snapshots', link: '/guide/snapshots' },
         { text: 'Editors and agents', link: '/guide/setup' },
         { text: 'Graph UI and export', link: '/guide/ui' },
         { text: 'Live demo', link: '/demo' },
@@ -98,7 +101,7 @@ export default defineConfig({
         { text: 'Database map', link: '/guide/database' },
         { text: 'Agent-readiness score', link: '/guide/score' },
         { text: 'How it works', link: '/guide/how-it-works' },
-        { text: 'From Spine or Locus', link: '/guide/migrate' },
+        { text: 'Upgrade to 2.0', link: '/guide/migrate' },
       ] },
       { text: 'Reference', items: [
         { text: 'MCP tools', link: '/reference/tools' },

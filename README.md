@@ -1,11 +1,10 @@
 <div align="center">
 
-# repomap
+# RepoMap 2.0
 
-<!-- oneliner --><strong>A map of your codebase for AI agents: code graph, search, call paths and change impact. No API key.</strong><!-- /oneliner -->
+<!-- oneliner --><strong>Local code intelligence for AI agents. Share snapshots, pinpoint edits and check callers before CI.</strong><!-- /oneliner -->
 
-Code graph · hybrid search · call paths · change impact · an interactive graph UI.<br>
-One Rust binary. Local. No API key. MIT.
+One Rust binary · Six read-only MCP tools · No API key · MIT
 
 ```bash
 npx -y @sylphx/repomap setup
@@ -14,58 +13,55 @@ npx -y @sylphx/repomap setup
 [![npm](https://mark.sylphx.com/npm/v/@sylphx/repomap?color=8aa4ff&label=npm)](https://www.npmjs.com/package/@sylphx/repomap)
 [![npm downloads](https://mark.sylphx.com/npm/dm/@sylphx/repomap?color=8aa4ff&label=downloads)](https://www.npmjs.com/package/@sylphx/repomap)
 [![CI](https://github.com/SylphxAI/repomap/actions/workflows/ci.yml/badge.svg)](https://github.com/SylphxAI/repomap/actions/workflows/ci.yml)
-[![MCP Registry](https://mark.sylphx.com/badge/MCP%20Registry-io.github.SylphxAI%2Frepomap-42d6a4)](https://registry.modelcontextprotocol.io/v0/servers?search=repomap)
+[![MCP Registry](https://mark.sylphx.com/badge/MCP%20Registry-io.github.SylphxAI%2Frepomap-42d6a4)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.SylphxAI%2Frepomap/versions/2.0.0)
 [![Glama MCP Server Quality Score](https://glama.ai/mcp/servers/SylphxAI/repomap/badges/score.svg)](https://glama.ai/mcp/servers/SylphxAI/repomap)
-[![License: MIT](https://mark.sylphx.com/badge/license-MIT-ffb454)](https://github.com/SylphxAI/repomap/blob/main/LICENSE) <!-- repomap:agent-ready -->[![agent-ready 93/100](https://mark.sylphx.com/badge/agent--ready-93%2F100-brightgreen)](https://github.com/SylphxAI/repomap#agent-readiness-score)<!-- /repomap:agent-ready -->
+[![License: MIT](https://mark.sylphx.com/badge/license-MIT-ffb454)](https://github.com/SylphxAI/repomap/blob/main/LICENSE) <!-- repomap:agent-ready -->[![agent-ready 93/100](https://mark.sylphx.com/badge/agent--ready-93%2F100-brightgreen)](https://sylphxai.github.io/repomap/guide/score)<!-- /repomap:agent-ready -->
 
 [**Live demo**](https://sylphxai.github.io/repomap/demo) · [Docs](https://sylphxai.github.io/repomap/) · [Quickstart](https://github.com/SylphxAI/repomap#quickstart) · [Tools](https://github.com/SylphxAI/repomap#what-your-agent-gets) · [Graph UI](https://github.com/SylphxAI/repomap#the-graph-ui) · [Benchmarks](https://sylphxai.github.io/repomap/benchmarks) · [Compare](https://github.com/SylphxAI/repomap#how-it-compares)
 
-<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/demo.gif" alt="repomap demo: the map of excalidraw, searching restoreElements, its code and callers, then the impact of changing it" width="100%">
-
-<sub>Excalidraw walkthrough: find a symbol, inspect its code and callers, then see what depends on its file. <a href="https://sylphxai.github.io/repomap/demo">Try it in your browser</a>, no install needed.</sub>
+[**Release 2.0.0**](https://github.com/SylphxAI/repomap/releases/tag/v2.0.0) · [Upgrade from 1.x](https://sylphxai.github.io/repomap/guide/migrate)
 
 </div>
 
+## What's new in 2.0
+
+**Build one index for many agents.** On Django, 64 processes used **888 MiB of private memory** with a shared snapshot, down from 8,643 MiB on v1.11.0. Each process sees its own checkout’s edits. No shared daemon is required.
+
+**Give an agent a budget and a task.** A single `context` query can return definitions, callers, contracts and test paths. Pass back the anchors for code already seen. Unchanged bodies drop out of the response. A file change invalidates its anchors.
+
+**Check the change before CI.** Preview an AST-anchored replacement, then ask `impact` which callers need work. Only `repomap edit --apply` on Unix writes a definition. A stale file digest stops the edit.
+
 ## See it work
 
-Run it on any repository. This is the real output on repomap's own source (v1.5.0, trimmed): ask what breaks if `pagerank` changes.
+Suppose you add a required tax argument to `subtotal`. A caller still passes two arguments. Here is the relevant output from the [two-file walkthrough](https://sylphxai.github.io/repomap/guide/surgery) using the published 2.0.0 CLI.
 
-```text
-$ npx -y @sylphx/repomap impact pagerank
+```console
+$ repomap context --query subtotal --tokens 1200 --json | jq -r '.evidence[]'
+caller cart.py:4 checkout → subtotal
 
-# Impact (MEDIUM risk)
-Changing: function pagerank (crates/repomap-core/src/graph.rs:639)
-2 direct callers, 4 symbols affected in total across 6 files and 3 modules; 5 files importing the changed files; 1 test file to run.
-
-## Direct callers (will break if the contract changes)
-- method DbSchema.graph_json — crates/repomap-core/src/db.rs:1981
-- function link — crates/repomap-core/src/graph.rs:122
-
-## Indirect (depth 2)
-- function assemble — crates/repomap-core/src/index.rs:700
+$ repomap impact --changed
+# Impact (HIGH risk)
+Changing: function subtotal (prices.py:1)
+…
+- cart.py:4 arity subtotal expects 3 positional arguments, found 2
 ```
 
-One local call, no API key, and an answer your agent can cite as `file:line`.
+The full check exits nonzero on structural findings. `repomap impact --changed --tests-only --json` selects test paths. Run your compiler and tests for dynamic calls and other cases static analysis can miss.
 
 ## Quickstart
 
 ```bash
-npx -y @sylphx/repomap setup     # add repomap to Claude Code, Codex, Cursor, VS Code, Claude Desktop, Windsurf, Gemini CLI
-npx -y @sylphx/repomap serve     # open the graph UI for the current repo
+npx -y @sylphx/repomap setup --dry-run  # preview editor configuration
+npx -y @sylphx/repomap setup            # connect detected clients
+npx -y @sylphx/repomap serve            # explore a local graph
 ```
 
-Prefer to wire one client by hand? `claude mcp add repomap -- npx -y @sylphx/repomap mcp` for Claude Code; the [Cursor, VS Code, Codex and Docker snippets](#cursor-and-vs-code-one-click) follow.
+Install the CLI with `npm i -g @sylphx/repomap`, `pip install sylphx-repomap` or `cargo install --locked sylphx-repomap`. [Standalone binaries and MCP bundles](https://github.com/SylphxAI/repomap/releases/latest) cover macOS and Linux on ARM64 and x64, and Windows x64.
 
-That's it. Add `--claude-hooks` to also [enrich Claude Code's Grep and Glob](#claude-code-hook). `setup` detects the clients you have, writes their MCP config, and prints every change it made. Run it again and nothing changes. Then ask your agent: *"Use repomap to map this repo."*
+[Claude Code, Codex, Cursor, VS Code and Docker](https://sylphxai.github.io/repomap/guide/setup) · [Agent hooks](https://sylphxai.github.io/repomap/guide/claude-code-hook) · [CLI reference](https://sylphxai.github.io/repomap/reference/cli)
 
-### Install from PyPI
-
-Install the `repomap` CLI with pip, or run it without a persistent install using uvx:
-
-```bash
-pip install sylphx-repomap
-uvx --from sylphx-repomap repomap --version
-```
+<details>
+<summary>Cursor and VS Code installation links and JSON</summary>
 
 <!-- editor-install:start (generated by scripts/editor-install.ts) -->
 ### Cursor and VS Code, one click
@@ -116,66 +112,56 @@ For `.vscode/mcp.json`, use the VS Code `servers` format:
 ```
 <!-- editor-install:end -->
 
-<details>
-<summary>Manual MCP config</summary>
-
-```json
-{
-  "mcpServers": {
-    "repomap": { "command": "npx", "args": ["-y", "@sylphx/repomap", "mcp"] }
-  }
-}
-```
-
-Claude Code: `claude mcp add repomap -- npx -y @sylphx/repomap mcp`
-Claude Desktop, one click: download `repomap-<version>.mcpb` from the [latest release](https://github.com/SylphxAI/repomap/releases/latest), open it, and pick your project folder.
-Claude Code plugin: `/plugin marketplace add SylphxAI/repomap`, then `/plugin install repomap@repomap`
-Codex (`~/.codex/config.toml`):
-
-```toml
-[mcp_servers.repomap]
-command = "npx"
-args = ["-y", "@sylphx/repomap", "mcp"]
-```
-
-Docker (stdio, amd64/arm64):
-
-```json
-{ "mcpServers": { "repomap": { "command": "docker", "args": ["run", "-i", "--rm", "-v", "/path/to/repo:/workspace:ro", "ghcr.io/sylphxai/repomap"] } } }
-```
-
-The server indexes the client's workspace root (or its working directory, or `REPOMAP_ROOT`). Every tool also takes `root`.
-
-The GHCR image includes the embedding model. The root `Dockerfile` is a lightweight build for MCP catalogs and defaults to keyword search without the model.
 </details>
 
-## File localization on SWE-bench Verified
+## How it compares
+
+### Linux release measurements
+
+| Workload | v1.11.0 | 2.0.0 |
+|---|---:|---:|
+| Private memory across 64 Django processes | 8,643 MiB | **888 MiB** (−89.7%) |
+| First local CLI query after preparation | 374.32 ms | **19.02 ms** |
+| Warm Django MCP median | 1.906 ms | **1.436 ms** |
+| Long Verified issue median | **28.3 ms** | 30.2 ms |
+
+The fast local path uses a [prebuilt, validated snapshot](https://sylphxai.github.io/repomap/guide/snapshots). A fresh consumer took 126–136 ms. Without a mount, 2.0 took 555 ms on first launch. Eight-client shared throughput rose 69.7% on Django and 87.2% on rust-analyzer. The median query took 4.04 ms on 500,000 generated files. [Runs, hardware and limits](https://sylphxai.github.io/repomap/benchmarks#systems)
+
+### SWE-bench Verified
 
 <!-- localization-hero:start -->
-<p><strong>Historical results from September 30, 2026</strong> · <a href="https://github.com/SylphxAI/repomap/pull/220">New measurements in PR #220</a></p>
-<p>At <a href="https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9"><code>0f8bdad</code></a>, one issue-text search found every fix file in the top 10 for <strong>83.0% of SWE-bench Verified issues</strong>. The rate for semble was 71.0%. This measured file retrieval only. Issue resolution was outside the test.</p>
-<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/localization.svg" width="720" alt="In September 2026, repomap at 0f8bdad found every fix file in the top 10 for 83.0% of 500 SWE-bench Verified issues. The rates for semble and BM25 were 71.0% and 55.8%. The table gives Acc@1, 5 and 10.">
-<details><summary>Chart values and evaluation protocol</summary>
-<table><caption>SWE-bench Verified at 0f8bdad · every gold fix file in the top k files</caption><thead><tr><th scope="col">Method</th><th scope="col">Acc@1</th><th scope="col">Acc@5</th><th scope="col">Acc@10</th></tr></thead><tbody><tr><th scope="row">repomap</th><td>48.8%</td><td>74.8%</td><td>83.0%</td></tr>
-<tr><th scope="row">semble</th><td>34.0%</td><td>61.6%</td><td>71.0%</td></tr>
-<tr><th scope="row">BM25</th><td>20.8%</td><td>45.4%</td><td>55.8%</td></tr></tbody></table>
-<p>We selected defaults on 300 disjoint SWE-bench test instances, excluding every Verified ID. We froze those defaults before one evaluation on all 500 Verified instances. Each method ran one search per issue at its base commit. The scorer alone used the gold files. All three methods scored 500/500 with zero errors.</p>
-<p><a href="https://sylphxai.github.io/repomap/benchmarks#file-localization">Split definitions, pinned revisions and full results</a> · <a href="https://github.com/SylphxAI/repomap/blob/main/bench/localization/results.json">Committed chart data</a></p>
+<p>One issue-text search found every fix file in the first ten distinct paths for <strong>87.4% of 500 SWE-bench Verified issues</strong>, up from 84.6% with v1.11.0. This measures file retrieval. It does not measure issue resolution.</p>
+<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/localization.svg" width="720" alt="SWE-bench Verified file retrieval. RepoMap 2.0 found every fix file in ten distinct paths on 87.4% of 500 issues. Full values follow.">
+<details><summary>Chart data and scoring</summary>
+<table><caption>SWE-bench Verified · all required files retrieved</caption><thead><tr><th scope="col">Method</th><th scope="col">Acc@1</th><th scope="col">Acc@5</th><th scope="col">Acc@10</th></tr></thead><tbody><tr><th scope="row">RepoMap 2.0</th><td>53.6%</td><td>80.6%</td><td>87.4%</td></tr>
+<tr><th scope="row">v1.11.0</th><td>48.8%</td><td>76.2%</td><td>84.6%</td></tr>
+<tr><th scope="row">Semble</th><td>34.6%</td><td>63.0%</td><td>72.4%</td></tr></tbody></table>
+<p>We used 300 separate reports for development. Verified is a historical regression suite. Each method searched each issue at its base commit. Repeated paths count once. Restricting 2.0 to ten raw hits gives 435/500.</p>
+<p><a href="https://sylphxai.github.io/repomap/benchmarks#file-localization">Method and limitations</a> · <a href="https://github.com/SylphxAI/repomap/actions/runs/51440667035">Release replay at 640456a</a> · <a href="https://github.com/SylphxAI/repomap/tree/main/bench/release-2.0">Per-issue ranks and replay code</a></p>
 </details>
-<p>On the <a href="https://sylphxai.github.io/repomap/benchmarks#search-quality">public code-search set</a> in that run, semble scored higher on NDCG@10. It scored <strong>0.851</strong> and repomap scored <strong>0.845</strong>.</p>
 <!-- localization-hero:end -->
 
-## Why
+### Blind localization on 24 other repositories
 
-Agents burn most of their context on `grep`, `ls` and reading whole files just to work out where things are. repomap gives them the map up front:
+| Engine | First file /120 | All files /120 | Multi-file /72 | Overlap /120 | Exact /120 |
+|---|---:|---:|---:|---:|---:|
+| RepoMap 2.0.0 | 64 | 74 | 38 | **56** | 3 |
+| RepoMap 1.11.0 | 64 | 71 | 36 | 52 | 0 |
+| Semble 0.9.2 | **69** | **78** | **40** | 49 | 0 |
+| SpannerCG MCP | 31 | 56 | 32 | 13 | **8** |
 
-- **Where is it?** Hybrid search that matches symbol names, the words inside functions *and* what the code means, with the lines that matched. Ask "where are failed requests retried" or `parseConfig`.
-- **What is this?** One call returns a symbol's code, callers with call-site lines, callees, subtypes and the tests that reach it.
-- **How does A reach B?** The shortest call path, each hop cited `file:line`.
-- **What breaks if I change this?** Direct and indirect callers, importing files, modules touched, tests to run, and a risk level. Point it at your `git diff` before you commit.
-- **What does this repo look like?** Modules found from real dependencies (not just folders), the most central files, the most used symbols, and entry points.
+[Study D](https://sylphxai.github.io/repomap/benchmarks#study-d) used 120 commit subjects. Semble found more complete file sets in ten distinct paths. RepoMap overlapped more edits in ten raw hits. SpannerCG matched more exact boundaries. On macOS, warm 100-hit searches were slower than v1 (3.61 vs 2.55 ms).
 
-All of it comes from a local index: tree-sitter parsing, a resolved import and call graph, PageRank, Louvain communities, BM25 over AST chunks, and a small static code embedding model (33 MB, downloaded once from Hugging Face, then offline). Nothing leaves your machine, and no API is called; the model download is the only network request (set `REPOMAP_EMBED=0` to skip it).
+### Agent editing on 12 two-file tasks
+
+| Qwen2.5-Coder-7B | Total tokens | Model calls | First patch passed | Solved |
+|---|---:|---:|---:|---:|
+| rg/cat | 29,484 | 31 | 2 | 3 |
+| v1.11.0 | 18,009 | 28 | 4 | 4 |
+| 2.0 candidate, primary JSON | 15,527 | 30 | 3 | 3 |
+| Same candidate, text repeat | 12,365 | 24 | 6 | 7 |
+
+The primary run solved fewer tasks than v1. The text repeat used **58.1% fewer tokens** than rg/cat on the same tasks. Presentation changed after the first results. [Experiment design and caveats](https://sylphxai.github.io/repomap/benchmarks#agent-editing) · [Recompute the tables](https://github.com/SylphxAI/repomap/tree/main/bench/release-2.0)
 
 ## What your agent gets
 
@@ -192,206 +178,28 @@ Six tools, each with an obvious job:
 | `db` | `table: users`, or `url_env: DATABASE_URL` for a live database | Tables, keys, indexes, and the code (`file:line`) that queries each table |
 <!-- tools:end -->
 
-Answers are compact text that cites `file:line`, so they cost few tokens. Pass `format: "json"` for structured output.
-
-```text
-> impact target=decode
-
-# Impact (LOW risk)
-Changing: function decode (src/auth/token.ts:14)
-1 direct caller, 3 symbols affected in total across 3 files and 2 modules; 1 file importing the changed files; no tests reach this.
-
-## Direct callers (will break if the contract changes)
-- function verifyToken — src/auth/token.ts:8
-
-## Indirect (depth 2)
-- method SessionStore.refresh — src/auth/session.ts:5
-
-## Indirect (depth 3)
-- function handleRefresh — src/api/router.ts:6
-
-## Importing files
-- src/auth/session.ts
-```
-
-The same commands work in your terminal: `repomap map`, `repomap search "…"`, `repomap context X`, `repomap trace A B`, `repomap impact --changed`, `repomap db`.
+[Tool arguments](https://sylphxai.github.io/repomap/reference/tools) · [Database access](https://sylphxai.github.io/repomap/guide/database) · [Agent-readiness score](https://sylphxai.github.io/repomap/guide/score)
 
 ## The graph UI
 
-```bash
-npx -y @sylphx/repomap serve            # live, with code preview
-npx -y @sylphx/repomap export           # repomap.html: one self-contained file you can publish
-```
+<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/demo.gif" alt="repomap demo: the map of excalidraw, searching restoreElements, its code and callers, then the impact of changing it" width="100%">
 
-<table>
-<tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/impact-tokio.webp" alt="Impact view on tokio: dependents of runtime/task/mod.rs highlighted by depth"></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/code-panel-tokio.webp" alt="Code panel on tokio: harness.rs poll() with its callers and callees"></td>
-</tr>
-<tr>
-<td><b>Impact.</b> Select a file and press <kbd>i</kbd>: everything that depends on it lights up by depth, with a list you can click through.</td>
-<td><b>Code.</b> Click a symbol to see its source, callers and callees. <b>Open ↗</b> jumps to your editor or to GitHub.</td>
-</tr>
-</table>
+<sub>Excalidraw walkthrough: find a symbol, inspect its code and callers, then see what depends on its file. <a href="https://sylphxai.github.io/repomap/demo">Try it in your browser</a>, no install needed.</sub>
 
-- WebGL rendering (Sigma.js) that stays smooth with tens of thousands of files and edges
-- Modules coloured and clustered by their real dependencies, file size by PageRank; tests, examples and docs are muted and one click away
-- <kbd>/</kbd> searches files, symbols and code; <kbd>d</kbd> shows dependencies; <kbd>f</kbd> fits the view
-- Click a module to focus it, <kbd>Shift</kbd>-click to hide it; toggle tests, edges and labels
-- `export` writes one HTML file with deep links (`#path/to/file`) and GitHub links pinned to your commit. It's a good fit for a README, a wiki or a design review.
-
-## Database map
-
-```bash
-npx -y @sylphx/repomap db                              # from migrations / Prisma / Drizzle / SQLAlchemy / Diesel / Django
-npx -y @sylphx/repomap db --url-env DATABASE_URL       # live Postgres, MySQL or SQLite, read-only
-npx -y @sylphx/repomap db users                        # one table: columns, indexes, who references it, where it is queried
-npx -y @sylphx/repomap db --serve                      # the same graph UI, for tables and foreign keys
-```
-
-repomap reads your schema from the repository: SQL migrations (applied in order, with `down` migrations skipped), `schema.prisma`, Drizzle `pgTable`/`mysqlTable`/`sqliteTable`, SQLAlchemy and Flask-SQLAlchemy models, Diesel `table!`, and Django `models.py` (fields, `ForeignKey`/`ManyToManyField`, `Meta`, implicit join tables). It can also introspect a live database. Each table is linked to the code that queries it: raw SQL (`FROM users`), Prisma (`prisma.user.findMany`), Diesel (`users::table`), Django (`Post.objects…`), and ORM models or tables used by files that import them.
-
-<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/db-crates-io.webp" alt="repomap db --serve on crates.io: 39 tables, 78 foreign keys, 527 code references" width="100%">
-
-Live connections are strictly read-only:
-- **Postgres** runs in a `READ ONLY` transaction that the server must confirm.
-- **MySQL** runs in a `START TRANSACTION READ ONLY` transaction.
-- **SQLite** is opened read-only with `query_only`.
-
-Only catalog metadata is read, never table rows. The connection string comes from an argument or an environment variable, and it is never stored or printed. Agents get the same data through the `db` MCP tool; pass `url_env` rather than the URL itself.
-
-## Agent-readiness score
-
-```bash
-npx -y @sylphx/repomap score
-```
-
-The score rates how well an AI agent can work in the repository, from 0 to 100. It covers eight checks:
-- agent instructions (AGENTS.md / CLAUDE.md and how useful they are)
-- discoverable build and test commands
-- test coverage
-- CI
-- module boundaries
-- file sizes
-- docs
-- types
-
-Each check that falls short comes with a concrete fix, and the score ends with a badge line for your README. For CI, use `--min 70`; `--update-readme README.md` refreshes the badge.
-
-Keep the badge fresh with the GitHub Action:
-
-```yaml
-# .github/workflows/agent-ready.yml
-on: { push: { branches: [main] } }
-permissions: { contents: write, pull-requests: write }
-jobs:
-  score:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: SylphxAI/repomap@v1
-        with:
-          update-readme: true   # opens or updates one PR with the fresh badge
-          min-score: 0          # set e.g. 70 to fail below a bar
-```
-
-## Claude Code hook
-
-```bash
-npx -y @sylphx/repomap setup --claude-hooks
-```
-
-This is opt-in and safe to run again; `setup --remove` takes it out. It installs a PreToolUse hook: whenever Claude Code runs `Grep` or `Glob`, repomap adds where the symbol is defined, who calls it and which module it belongs to. It answers in tens of milliseconds and never blocks the search.
-
-```text
-repomap (code map) for this search:
-- function `compose` defined at src/compose.ts:15 (module router); 3 callers: Hono.route (src/hono-base.ts:228), Hono.#dispatch (src/hono-base.ts:452), every (src/middleware/combine/index.ts:102)
-```
+Use `repomap serve` to explore a checkout or `repomap export` to save a standalone HTML map. [Graph UI guide](https://sylphxai.github.io/repomap/guide/ui)
 
 ## Languages
 
 Parsed with tree-sitter for symbols, calls, imports and inheritance: **TypeScript, TSX, JavaScript, Python, Go, Rust, Java, Kotlin, Swift, C, C++, C#, Ruby, PHP.**
 Search also covers Markdown, YAML, TOML, JSON, SQL, shell, Protobuf, GraphQL, HTML/CSS, Vue, Svelte, Scala and more.
 
-Modules are found among your core code only. Tests, examples, docs and benchmarks are grouped separately, so they never name or blur a module.
+## Upgrading
 
-Import resolution understands relative paths, `@/` aliases, npm workspace packages, Python packages and relative imports, Go modules, Rust `mod`/`use`/workspace crates, Java/PHP namespaces, C/C++ includes and Ruby `require`. `.gitignore` is respected, and so is `.repomapignore`.
+The six MCP names stay read-only. Remove legacy `architecture_*`, `codebase_search`, `find_related` and `focus_lines` from saved calls. Incompatible local caches rebuild automatically. Republish older mounted snapshots. [Migration guide](https://sylphxai.github.io/repomap/guide/migrate)
 
-## Search that understands the question
+## Privacy
 
-See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for new measurements. The following results came from the September 30, 2026 runs at [`0f8bdad`](https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9).
-
-On [semble's public code-search benchmark](https://sylphxai.github.io/repomap/benchmarks) (63 repositories, 19 languages, 1,251 questions), repomap's `search` scored NDCG@10 **0.845** and semble scored **0.851** on the same runner. On our 60 large-repository questions, repomap scored **0.846** and semble scored **0.799**. Semble scored higher on VS Code.
-
-For [file localization](https://sylphxai.github.io/repomap/benchmarks#file-localization), one search with the issue text found every fix file in the top 10 for **83.0%** of the 500 SWE-bench Verified issues. Acc@5 was **74.8%** and Acc@1 was **48.8%**. Semble scored **71.0% / 61.6% / 34.0%** respectively. The median index time was **1.682 s** and a warm MCP query took **54.4 ms** at the median.
-
-This needs no GPU, no vector database and no API key. A 33 MB static code model runs on the CPU, next to BM25 and symbol names.
-
-## Fast
-
-The index is built in parallel and cached per file, so after the first run only changed files are parsed again. The MCP server keeps the graph in memory and refreshes it when files change.
-
-The [September 30, 2026 run](https://sylphxai.github.io/repomap/benchmarks#indexing-speed) measured `0f8bdad` on a 4 vCPU GitHub-hosted runner. See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for newer timings.
-
-| Repository | Code files | Cold index | Warm index | search p50 | impact p50 |
-|---|---:|---:|---:|---:|---:|
-| kubernetes | 11,710 | 13.1 s | 2.0 s | 74 ms | 6 ms |
-| vscode | 6,126 | 9.3 s | 1.4 s | 17 ms | 8 ms |
-| django | 2,271 | 2.6 s | 0.5 s | 24 ms | 1 ms |
-| rust-analyzer | 1,512 | 2.1 s | 0.4 s | 8 ms | 2 ms |
-
-## How it compares
-
-| | **repomap** | GitNexus | Serena | claude-context | Aider repo map |
-|---|---|---|---|---|---|
-| Licence | **MIT** | PolyForm Noncommercial | MIT | MIT | Apache-2.0 (inside Aider) |
-| Setup | `npx … setup`, one binary, or a one-click `.mcpb` | `npx`, Node | Python + language servers | Vector DB + embedding API key | Part of Aider |
-| API key / network | **None** (model downloaded once) | None for the graph | None | Required (embeddings) | None |
-| Code graph (calls, imports, inheritance) | ✅ | ✅ | Via LSP references | — | Ranking only |
-| Change impact / blast radius | ✅ incl. `git diff` | ✅ | — | — | — |
-| Call path between two symbols | ✅ | ✅ | — | — | — |
-| Search | ✅ names + BM25 + local embeddings | ✅ | ✅ symbols | Semantic (vectors) | — |
-| Interactive graph UI | ✅ local + static export | ✅ | — | — | — |
-| Claude Code Grep/Glob hook | ✅ opt-in | ✅ | — | — | — |
-| Database schema map linked to code | ✅ live (read-only) + migrations/ORMs | — | — | — | — |
-| Agent-readiness score + badge | ✅ + GitHub Action | — | — | — | — |
-| Module detection | ✅ Louvain | ✅ | — | — | — |
-| Edits code | Unix CLI with explicit `--apply` | — | ✅ | — | ✅ |
-| Engine | Rust | TypeScript | Python | TypeScript | Python |
-
-Pick Serena if you want LSP-precise refactoring edits. repomap is for understanding and navigating a codebase with zero setup, including semantic search without a vector database or an API key, and a licence you can use at work. Search quality is measured on public benchmarks in [Benchmarks](https://sylphxai.github.io/repomap/benchmarks).
-
-## Free
-
-Everything repomap does is free under MIT, including the multi-repository workspace (`--workspace`) and `impact` in your own CI. There is no licence key and no paid tier.
-
-## CLI
-
-```text
-repomap setup [--client cursor,codex] [--claude-hooks] [--dry-run] [--remove]
-repomap serve [dir] [--port 7878] [--no-open]
-repomap export [dir] [--out repomap.html] [--json]
-repomap map [dir-to-focus] [-C root] [--tokens 1000] [--json]
-repomap search <query> [--path src/] [--kind function] [--limit 10]
-repomap context <target> [--code-lines 60]
-repomap trace <from> [to] [--callers] [--depth 3]
-repomap impact [targets…] [--changed] [--base main]
-repomap context --query TASK [--tokens N] [--seen anchors.json] [--json]
-repomap edit [--apply] < request.json
-repomap impact --changed [--tests-only] [--json]
-repomap index [dir] --snapshot DIR --json
-repomap setup --harness
-repomap db [table] [--url-env VAR] [--serve | --out db.html] [--json]
-repomap score [dir] [--json] [--min N] [--update-readme README.md [--insert]]
-repomap index [dir] [--no-cache] [--json]
-repomap mcp [--root dir]
-```
-
-Binaries for macOS (arm64, x64), Linux glibc (x64, arm64) and Windows x64 ship as npm optional dependencies. They're also attached to each [GitHub release](https://github.com/SylphxAI/repomap/releases). From source: `cargo install --git https://github.com/SylphxAI/repomap sylphx-repomap`.
-
-## Migrating from Spine, Locus or CodeRAG
-
-`@sylphx/spine`, `@sylphx/locus` and `@sylphx/coderag` are thin aliases of `@sylphx/repomap`, and 2.0 removes their legacy MCP tool names. See the [migration guide](https://sylphxai.github.io/repomap/guide/migrate) for the name mapping and how to switch.
+Source analysis runs locally. Search downloads an embedding model once unless you set `REPOMAP_EMBED=0` for keyword search. Keep snapshots private and review what your client passes on to its model. Live database inspection is read-only and accepts credentials via a named environment variable. [Security boundary](https://github.com/SylphxAI/repomap/blob/main/SECURITY.md)
 
 ## Contributing
 
@@ -415,19 +223,6 @@ Built by [Sylphx](https://sylphx.com).
 
 More from Sylphx: https://sylphx.com/open-source
 <!-- /generated:also-from -->
-
-## Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=SylphxAI/repomap&type=Date)](https://star-history.com/#SylphxAI/repomap&Date)
-
-## Privacy
-
-repomap runs on your machine. Indexing, search and every query read your code
-locally and send nothing anywhere. The one network request repomap makes is a
-single download of the embedding model from Hugging Face the first time you
-search; it sends no code. Set `REPOMAP_EMBED=0` to skip it and use keyword
-search only. `repomap export` files hold paths, symbol names and line numbers,
-never source. See [SECURITY.md](https://github.com/SylphxAI/repomap/blob/main/SECURITY.md) for the full boundary.
 
 ## Support
 

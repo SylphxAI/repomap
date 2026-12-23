@@ -6,13 +6,15 @@ the Code column exists (`scripts/check-capabilities.ts`). The destination is in
 
 | ID | Capability | Status | Code | Depends on |
 | --- | --- | --- | --- | --- |
-| RM-PARSE | Parse 20+ languages with tree-sitter into symbols, imports and calls | supported | crates/repomap-core/src/parse.rs, crates/repomap-core/src/lang.rs | |
+| RM-PARSE | Parse supported source languages with tree-sitter into symbols, imports and calls | supported | crates/repomap-core/src/parse.rs, crates/repomap-core/src/lang.rs | |
 | RM-GRAPH | Resolve imports and calls into one file and symbol graph; PageRank centrality and module detection; per-file parse cache | supported | crates/repomap-core/src/graph.rs, crates/repomap-core/src/index.rs | RM-PARSE |
 | RM-SEARCH | Hybrid search: BM25, query terms, a local embedding model and tuned ranking | supported | crates/repomap-core/src/bm25.rs, crates/repomap-core/src/qterms.rs, crates/repomap-core/src/semantic.rs, crates/repomap-core/src/tune.rs | RM-GRAPH |
 | RM-QUERY | `map` (with a token budget), `context`, `trace` and `impact` (including `--changed`, risk and tests to run) | supported | crates/repomap-core/src/query.rs | RM-GRAPH |
 | RM-DB | Database map from migrations and live read-only connections, with the code that queries each table | supported | crates/repomap-core/src/db.rs, crates/repomap/src/dblive.rs | RM-GRAPH |
 | RM-WORKSPACE | One graph across several repository roots, free. `map`, `search`, `context`, `trace` and `impact` join across repos through shared packages (npm, Cargo, Go, Python); `db` answers once per root, never as a merged schema. | supported | crates/repomap-core/src/workspace_graph.rs, crates/repomap-core/src/multirepo.rs, crates/repomap/src/roots.rs | RM-QUERY, RM-DB |
 | RM-MCP | MCP server with six tools over stdio, refreshed when files change | supported | crates/repomap/src/mcp.rs, crates/repomap/src/tools.rs, crates/repomap/src/workspace.rs | RM-QUERY |
+| RM-SNAPSHOT | Share a memory-mapped index with checkout-specific changes | supported | crates/repomap-core/src/index/base.rs | RM-GRAPH |
+| RM-SURGERY | Budgeted context, seen anchors and CLI-only definition replacement | supported | crates/repomap-core/src/surgery.rs | RM-QUERY |
 | RM-CLI | Command line with the same queries, plus `index`, `setup` and the Claude Code hook | supported | crates/repomap/src/main.rs, crates/repomap/src/setup.rs, crates/repomap/src/hook.rs | RM-QUERY |
 | RM-UI | Graph UI: `serve` (local, token for non-loopback) and a self-contained `export` | supported | crates/repomap/src/serve.rs, crates/repomap-core/src/export.rs, crates/repomap/assets, ui | RM-GRAPH |
 | RM-SCORE | Agent-readiness score, badge and GitHub Action | supported | crates/repomap-core/src/score.rs, action.yml | RM-GRAPH |

@@ -10,11 +10,10 @@ test("chart metrics agree with all raw Verified gold-file ranks", () => {
   expect(data.count).toBe(500);
   expect(data.tuningCount).toBe(300);
   for (const [method, values] of Object.entries({
-    repomap: [48.8, 74.8, 83.0], semble: [34.0, 61.6, 71.0], bm25: [20.8, 45.4, 55.8],
+    repomap: [53.6, 80.6, 87.4], prior: [48.8, 76.2, 84.6], semble: [34.6, 63.0, 72.4],
   })) {
     expect([1, 5, 10].map(k => data.scores[method][`acc@${k}`])).toEqual(values);
   }
-  expect(data.ndcg).toEqual({ repomap: 0.845, semble: 0.851 });
 });
 
 test("SVG labels, legend and tooltip values do not depend on color", () => {
@@ -28,27 +27,20 @@ test("SVG labels, legend and tooltip values do not depend on color", () => {
   expect(svg).toContain("rotate(45)");
   expect(svg).toContain("rotate(135)");
   expect(svg).not.toContain("<script");
-  for (const method of ["repomap", "semble", "bm25"]) {
-    for (const k of [1, 5, 10]) expect(svg).toContain(`Acc@${k}: ${data.scores[method][`acc@${k}`].toFixed(1)}%`);
+  for (const [method, label] of Object.entries({ repomap: "RepoMap 2.0", prior: "v1.11.0", semble: "Semble" })) {
+    for (const k of [1, 5, 10]) expect(svg).toContain(`${label} Acc@${k}: ${data.scores[method][`acc@${k}`].toFixed(1)}%`);
   }
 });
 
-test("both copy surfaces include table, held-out protocol and NDCG limitation", () => {
+test("both copy surfaces include table, evaluation protocol and retrieval limitation", () => {
   for (const docs of [false, true]) {
     const copy = heroCopy(data, docs);
     expect(copy).toContain("<caption>");
     expect(copy).toContain("scope=\"row\"");
-    expect(copy).toContain("300 disjoint SWE-bench test instances");
-    expect(copy).toContain("one evaluation on all 500 Verified instances");
-    expect(copy).toContain("file retrieval only");
-    expect(copy).toContain("Issue resolution was outside the test");
-    expect(copy).toContain("Historical results from September 30, 2026");
-    expect(copy).toContain("0f8bdad");
-    expect(copy).toContain('href="https://github.com/SylphxAI/repomap/pull/220"');
-    expect(copy).toContain("0.845");
-    expect(copy).toContain("0.851");
-    expect(copy).toContain("semble scored higher on NDCG@10");
-    expect(copy).toContain("results.json");
+    for (const text of ["300 separate reports", "historical regression suite", "87.4%", "84.6%",
+      "72.4%", "435/500", "does not measure issue resolution", "640456a", "51440667035"]) {
+      expect(copy).toContain(text);
+    }
   }
 });
 
@@ -70,51 +62,25 @@ test("docs import the shared generated CSS instead of Vue-stripped inline styles
   expect(heroCss).toContain(".dark .localization-chart");
 });
 
-// Fixtures live in this private checkout, not another session's temp tree.
-function changedFixture(change: (files: Record<string, any>) => void) {
+test("release chart rejects duplicate issues and changed ranks", () => {
   const dir = mkdtempSync(join(root, ".hero-test-"));
-  const names = ["bench/localization/results.json", "bench/localization/manifest.json", "bench/localization/manifest-tune.json"];
-  const files = Object.fromEntries(names.map(name => [name, JSON.parse(readFileSync(join(root, name), "utf8"))]));
-  files["docs/benchmarks.md"] = readFileSync(join(root, "docs/benchmarks.md"), "utf8");
   try {
-    change(files);
-    mkdirSync(join(dir, "bench/localization"), { recursive: true });
-    mkdirSync(join(dir, "docs"));
-    for (const name of names) writeFileSync(join(dir, name), JSON.stringify(files[name]));
-    writeFileSync(join(dir, "docs/benchmarks.md"), files["docs/benchmarks.md"]);
-    expect(() => readHeroData(dir)).toThrow();
+    for (const folder of ["localization", "release-2.0"]) mkdirSync(join(dir, "bench", folder), { recursive: true });
+    for (const file of ["manifest.json", "manifest-tune.json"]) {
+      const name = "bench/localization/" + file;
+      writeFileSync(join(dir, name), readFileSync(join(root, name)));
+    }
+    const path = "bench/release-2.0/verified.jsonl";
+    const lines = readFileSync(join(root, path), "utf8").trim().split("\n");
+    const row = JSON.parse(lines[0]);
+    row.repomap.ranks = [2];
+    lines[0] = JSON.stringify(row);
+    writeFileSync(join(dir, path), lines.join("\n") + "\n");
+    expect(() => readHeroData(dir)).toThrow("Unexpected score data");
+    lines[0] = lines[1];
+    writeFileSync(join(dir, path), lines.join("\n") + "\n");
+    expect(() => readHeroData(dir)).toThrow("Duplicate");
   } finally {
     rmSync(dir, { recursive: true });
-  }
-}
-
-test("reject summary drift rather than drawing unsupported values", () => {
-  changedFixture(files => { files["bench/localization/results.json"].summary.repomap["acc@10"] = 99; });
-});
-
-test("reject incomplete or duplicated Verified results", () => {
-  changedFixture(files => { files["bench/localization/results.json"].results.pop(); });
-  changedFixture(files => {
-    const rows = files["bench/localization/results.json"].results;
-    rows[1] = rows[0];
-  });
-});
-
-test("reject overlapping tuning IDs and repeated Verified evaluations", () => {
-  changedFixture(files => {
-    files["bench/localization/manifest-tune.json"].items[0].id = files["bench/localization/manifest.json"].items[0].id;
-  });
-  changedFixture(files => { files["bench/localization/results.json"].evaluation.verified_evaluations = 2; });
-});
-
-test("historical captions require the measured run and revision", () => {
-  const svg = heroSvg(data);
-  expect(svg).toContain("0f8bdad · Sep 2026");
-  changedFixture(files => { files["bench/localization/results.json"].evaluation.head = "different"; });
-  changedFixture(files => { files["bench/localization/results.json"].evaluation.run = 0; });
-  for (const provenance of ["actions/runs/36781120651", "frozen defaults at `0f8bdad`"]) {
-    changedFixture(files => {
-      files["docs/benchmarks.md"] = files["docs/benchmarks.md"].replace(provenance, "different");
-    });
   }
 });

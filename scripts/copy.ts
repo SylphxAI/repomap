@@ -44,6 +44,13 @@ const between = (start: string, end: string, body: string) => (s: string) => {
 
 sync("packages/repomap/package.json", json("description"));
 sync("server.json", json("description"));
+sync(".claude-plugin/plugin.json", json("description"));
+sync(".claude-plugin/marketplace.json", s => {
+  const marketplace = JSON.parse(s);
+  marketplace.description = oneliner;
+  marketplace.plugins.find((p: { name: string }) => p.name === "repomap").description = oneliner;
+  return JSON.stringify(marketplace, null, 2) + "\n";
+});
 sync("README.md", between("<!-- oneliner -->", "<!-- /oneliner -->", `<strong>${oneliner}</strong>`));
 sync("docs/index.md", (s) => s.replace(/^  tagline: .*$/m, `  tagline: ${JSON.stringify(oneliner)}`));
 
