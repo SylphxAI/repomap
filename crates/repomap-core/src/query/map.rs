@@ -303,16 +303,26 @@ impl MapResult {
     /// once and each removed line is subtracted, so the cost is linear.
     pub fn fit_tokens(&mut self, tokens: usize) {
         self.budget = None;
-        let mut chars = self.text().chars().count();
+        let len = |s: &str| s.chars().count();
+        let mut cut = BudgetCut { tokens, ..Default::default() };
+        // The outline is always cut before the rest. If the rest already
+        // exceeds budget, count the same removals without rendering symbols.
+        let outline = std::mem::take(&mut self.outline);
+        let mut chars = len(&self.text());
+        if !outline.is_empty() && budget::fits(chars, 0, tokens) {
+            self.outline = outline;
+            chars = len(&self.text());
+        } else {
+            cut.outline_files = outline.len();
+            cut.outline_symbols = outline.iter().map(|f| f.symbols.len().saturating_sub(3)).sum();
+        }
         if budget::fits(chars, 0, tokens) {
             return;
         }
-        let len = |s: &str| s.chars().count();
-        let mut cut = BudgetCut { tokens, ..Default::default() };
         let mut ocur = self.outline.len();
         loop {
-            let note = note_text(&cut).map_or(0, |n| len(&n));
-            if budget::fits(chars, note, tokens) {
+            // Formatting the note cannot bring an over-budget map under budget.
+            if budget::fits(chars, 0, tokens) && budget::fits(chars, note_text(&cut).map_or(0, |n| len(&n)), tokens) {
                 break;
             }
             // Cursor over files still above 3 symbols, from the lowest-ranked end.
