@@ -42,20 +42,24 @@ def measure(binary, output, root):
     data["index"] = {k: v for k, v in index.items() if k != "root"}
     if index["files"] != 500000 or index["symbols"] != 500000 or index["model"] != "potion-code-16M-v2":
         raise ValueError("unexpected corpus size or model")
-    client = Mcp(src, env, binary)
-    try:
-        client.search("evaluate request")
-        for j in range(36):
-            i = (j * 97181 + 498617) % 500000
-            query = [name(i), name(i).replace("_", " "),
-                     f"where to {ACTIONS[i % 10]} the {OBJECTS[i // 10 % 10]} value"][j % 3]
-            ms, hits = client.search(query)
-            if not hits:
-                raise ValueError(f"empty result for {query}")
-            data["rows"].append(dict(query=query, kind=KINDS[j % 3], ms=ms, top=hits[0]["file"]))
-            output.write_text(json.dumps(data, indent=2))
-    finally:
-        client.close()
+    for turn, arm in enumerate(["bucket","bitmap","bitmap","bucket"]):
+        if arm=="bucket":env["REPOMAP_COMPARE_BUCKETS"]="1"
+        else:env.pop("REPOMAP_COMPARE_BUCKETS",None)
+        client = Mcp(src, env, binary)
+        try:
+            client.search("evaluate request")
+            for j in range(144):
+                i = (j * 97181 + 498617) % 500000
+                query = [name(i), name(i).replace("_", " "),
+                         f"where to {ACTIONS[i % 10]} the {OBJECTS[i // 10 % 10]} value"][j % 3]
+                ms, hits = client.search(query)
+                if not hits:
+                    raise ValueError(f"empty result for {query}")
+                data["rows"].append(dict(digest=hashlib.sha256(json.dumps(hits,sort_keys=True).encode()).hexdigest(),arm=arm,turn=turn,query=query, kind=KINDS[j % 3], ms=ms, top=hits[0]["file"]))
+    
+        finally:
+            client.close()
+        output.write_text(json.dumps(data,indent=2))
     data["complete"] = True
     data["median"] = statistics.median(x["ms"] for x in data["rows"])
     output.write_text(json.dumps(data, indent=2))

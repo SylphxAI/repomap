@@ -148,7 +148,11 @@ impl Index {
             let dotted = ql.contains('.');
             let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
             if !ql.is_empty() {
-                let score_symbol = |i: usize| {
+                let mut score_symbol = |i: usize, hits: u32| {
+                    if hits > 0 && unfiltered {
+                        sym_scores.push((i as u32, hits as f32 / qtoks.len() as f32 + self.sym_rank[i] * 0.5));
+                        return;
+                    }
                     let s = &self.symbols[i];
                     let lower;
                     let nl = if self.symbols.mapped() {
@@ -173,11 +177,11 @@ impl Index {
                 // Only a single word can match a name by arbitrary prefix
                 // or substring. Prose always needs two hits or exact equality.
                 if !single_word && self.symbols.len() >= 4096 {
-                    self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
+                    self.bm25.visit_prose(self, &qtoks, score_symbol);
                 } else if single_word && !dotted && ql.len() >= 3 && self.symbols.len() >= 4096 {
-                    self.bm25.word_symbols(self, &ql, &qtoks, score_symbol);
+                    self.bm25.word_symbols(self, &ql, &qtoks, |i| score_symbol(i, 0));
                 } else {
-                    (0..self.symbols.len()).for_each(score_symbol);
+                    (0..self.symbols.len()).for_each(|i| score_symbol(i, 0));
                 }
             }
             top(&mut sym_scores, 60, |a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
