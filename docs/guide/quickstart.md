@@ -61,6 +61,8 @@ Restart the client, then ask:
 
 > Use repomap to map this repo, then show me what would break if I changed `SessionStore.refresh`.
 
+For a task instead of a symbol name, ask the agent to use `context` with `query` and a token budget. [See a complete two-file example](/guide/surgery).
+
 ## 2. See the map
 
 ```bash
@@ -68,7 +70,7 @@ cd your-repo
 npx -y @sylphx/repomap serve
 ```
 
-Your browser opens the [graph UI](/guide/ui). To publish a snapshot, run `npx -y @sylphx/repomap export`. It writes `repomap.html`, which you can open anywhere.
+Your browser opens the [graph UI](/guide/ui). To save a standalone HTML map, run `npx -y @sylphx/repomap export`. It writes `repomap.html`, which you can open anywhere.
 
 ## 3. Use it from the terminal
 
@@ -82,6 +84,8 @@ npx -y @sylphx/repomap impact --changed          # blast radius of your diff
 
 For a global install, run `npm i -g @sylphx/repomap`, then use `repomap …`.
 
+For multiple agents, [publish a shared index](/guide/snapshots). For an existing setup, [check the 2.0 upgrade notes](/guide/migrate).
+
 ## Supported platforms
 
-macOS (Apple silicon, Intel), Linux glibc (x64, arm64) and Windows x64. Node 18+ is only used to launch the native binary. You can also download a binary from [GitHub releases](https://github.com/SylphxAI/repomap/releases) or build one with `cargo install --git https://github.com/SylphxAI/repomap sylphx-repomap`.
+macOS (Apple silicon, Intel), Linux glibc (x64, arm64) and Windows x64. Node 18+ is only used to launch the native binary. You can also download a binary from [GitHub releases](https://github.com/SylphxAI/repomap/releases) or build one with `cargo install --locked sylphx-repomap`.

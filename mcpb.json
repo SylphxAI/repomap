@@ -1,6 +1,6 @@
 {
   "author": { "name": "Sylphx", "url": "https://github.com/SylphxAI" },
-  "long_description": "repomap maps your codebase for your AI agent: modules, central files, a call graph, hybrid search (keywords plus a local code embedding model), call paths and change impact, each answer cited file:line. It runs locally and needs no API key.",
+  "long_description": "Local code intelligence for AI agents. Share snapshots, pinpoint edits and check callers before CI. The six read-only MCP tools map dependencies, search code, return budgeted context, trace calls, inspect changes and describe schemas. Source edits require the separate CLI.",
   "server": { "mcp_config": { "env": { "REPOMAP_ROOT": "${user_config.project}" } } },
   "user_config": {
     "project": {

@@ -17,7 +17,13 @@ Do not open public issues for sensitive reports.
   use.
 - The only subprocess repomap runs is `git` (commit, remote, diff), plus the
   `claude` CLI in `repomap setup`.
-- The MCP server speaks stdio only.
+- All six MCP tools are read-only. The separate Unix CLI command `edit --apply`
+  can replace one verified definition. Preview the request first. Use a private
+  checkout and coordinate with other writers because the lock is advisory.
+- Protect shared index snapshots as source data. Pin a trusted address, mount
+  the file read-only and never change or truncate it while mapped.
+- The MCP client connects over stdio. A private Unix socket can share access
+  to one checkout, including uncommitted files, with trusted local clients.
 - `repomap serve` binds to `127.0.0.1` by default and rejects requests whose
   `Host` header is not a loopback address (DNS-rebinding guard). Binding any
   other address requires a token (`--token`, `REPOMAP_TOKEN`, or a generated

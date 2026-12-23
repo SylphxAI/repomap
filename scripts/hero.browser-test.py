@@ -67,9 +67,9 @@ def main():
                     assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "0"
                     chart.locator("g.bar").first.focus()
                     page.keyboard.press("Tab")
-                    assert second.evaluate("el => el === document.activeElement"), "Keyboard did not focus the semble bar"
+                    assert second.evaluate("el => el === document.activeElement"), "Keyboard did not focus the v1.11.0 bar"
                     assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "1", "Keyboard value remained hidden"
-                    assert tooltip.text_content() == "34.0%"
+                    assert tooltip.text_content() == "48.8%"
                     assert chart.locator("g.bar").count() == 9
                     print(json.dumps({"mode": mode, "client_navigation": True, "fills": fills, "keyboard_value": tooltip.text_content()}), flush=True)
                     context.close()

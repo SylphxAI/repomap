@@ -1,34 +1,95 @@
-# RepoMap 2.0 candidate
+# Check a two-file edit with RepoMap 2.0
 
-## Trust and identity
+A checkout function passes two arguments to `subtotal`. Add a required tax argument and see how RepoMap identifies the caller that needs to change. This example uses the released 2.0.0 CLI, Git, a POSIX shell and [jq](https://jqlang.org/). The six MCP tools can read the same code. Only the CLI can apply a replacement.
 
-The six MCP tools are read-only. Use `context` with a task query for a bounded brief or a target for direct navigation. A source anchor carries the repository-relative path, qualified name, kind, inclusive line range, half-open UTF-8 byte range and SHA-256 of the entire file. Byte offsets distinguish siblings on one line. An anchor is valid for one revision of one file. Send previously delivered anchors as `seen` to collapse exact matches. Never mark an omitted body as read.
+## Make a disposable checkout
 
-Writes belong to a separate CLI operation. The caller must supply an anchor, replacement and explicit apply intent. There is no implicit retry or fuzzy relocation. Check syntax and identity again before committing a single file. MCP, the shared socket and the HTTP UI have no edit route. Live database credentials come from a named environment variable.
+```sh
+lab=$(mktemp -d)
+mkdir "$lab/shop"
+cd "$lab/shop"
+git init -q
+printf 'def subtotal(price, count):\n    return price * count\n' > prices.py
+printf 'from prices import subtotal\n\ndef checkout():\n    return subtotal(9, 2)\n' > cart.py
+git add prices.py cart.py
+git -c user.name=Example -c user.email=example@example.invalid commit -qm initial
+unset REPOMAP_BASE
+export REPOMAP_EMBED=0
+```
 
-## Evaluation protocol
-
-Develop on generated fixtures and the designated tuning split only. Keep the released public, large, Study C and Verified panels for regression measurement. Pin the source, binary, model, environment, evaluator, eligibility rules and sampling seed before collecting any new blind repository. Exclude development and historical repositories, forks and duplicate changes. Index strictly at the pre-change parent. Restrict history to ancestors visible there. Never read patch labels in the engine. Preserve raw outputs, costs, failures and exclusions per task. Retire a blind panel permanently after a single evaluation. Any changed candidate needs a fresh panel.
-
-Compare default top ten results on identical inputs. Report first file, any and all files, multi-file all, hunk overlap, exact old hunk boundaries and exact enclosing syntax as separate metrics. Do not score a large enclosing function as an exact patch. Report per-repo and paired aggregate results with uncertainty and all regressions. Record process launch through first complete answer separately from indexing and resident latency. Measure private memory separately from shared pages. Run the same agent, prompt, model, budgets and sandboxed test oracle for all arms. Count every tool round and all context tokens including failed attempts. Scripted examples are functional tests only.
-
-Release requires every accuracy, latency, fleet, agent and delivery bar in the Day-1 blueprint. A draft PR, a passing CI run or a package build alone cannot establish readiness.
+Keyword search keeps this example offline. The JSON files below stay outside the repository.
 
 ## Use a task brief
 
 ```sh
-repomap context --query "refresh token expiry" --tokens 1600 --json > /tmp/brief.json
-jq '[.targets[] | select(.code != null) | .anchor]' /tmp/brief.json > /tmp/anchors.json
-repomap context --query "refresh token expiry" --seen /tmp/anchors.json --json
-repomap edit < request.json
-repomap edit --apply < request.json
+repomap context --query subtotal --tokens 1200 --json > "$lab/brief.json"
+jq -r '.evidence[]' "$lab/brief.json"
+```
+
+```text
+caller cart.py:4 checkout → subtotal
+```
+
+A brief can include ranked definitions, callers, test paths and contract evidence. The budget estimates one token per four UTF-8 bytes. Check `omitted` and `deferred_files` before assuming coverage. Treat literal contracts and co-change history as leads. History considers up to 128 reachable non-merge commits.
+
+An anchor includes the path, qualified name, kind, inclusive lines, half-open UTF-8 byte range and whole-file SHA-256. Save only anchors whose bodies you actually received.
+
+```sh
+jq '[.targets[] | select(.code != null) | .anchor]' "$lab/brief.json" > "$lab/seen.json"
+repomap context --query subtotal --tokens 1200 --seen "$lab/seen.json" --json
+```
+
+The unchanged target now has `seen: true` and no repeated body. A change anywhere in that file invalidates the anchor. With [MCP context](/reference/tools#context), send the array itself as `seen`.
+
+## Preview and apply
+
+```sh
+jq -e '.targets[] | select(.anchor.path == "prices.py" and .anchor.name == "subtotal") |
+  {anchor, replacement: "def subtotal(price, count, tax):\n    return price * count + tax"}' \
+  "$lab/brief.json" > "$lab/request.json"
+repomap edit < "$lab/request.json"
+```
+
+Preview reports `changed: true` and `applied: false`. Review the definition. To make the change in this disposable checkout on Unix, run the next block.
+
+```sh
+repomap edit --apply < "$lab/request.json"
+git diff -- prices.py
+```
+
+The CLI validates syntax and the definition’s name, owner, kind, byte range and file digest. Keep adjacent exports, indentation outside the capture and trailing newlines intact. A stale request fails with `stale or unknown anchor`. Refresh the brief and review the new definition before trying again.
+
+::: warning Write boundary
+Preview works across platforms. Apply needs Unix and an ordinary single-link file. The CLI uses an advisory lock and atomic rename. Coordinate with editors that can ignore locks. Permissions are preserved but ACLs and extended attributes are not copied. Kotlin edits are rejected because parsing can adjust input bytes.
+:::
+
+## Check the caller
+
+```sh
+repomap impact --changed
+```
+
+The full review exits with status 1 for this mismatch. It includes the following diagnostic.
+
+```text
+- cart.py:4 arity subtotal expects 3 positional arguments, found 2
+```
+
+Fix the caller, then check both the review and the selected test paths.
+
+```sh
+printf 'from prices import subtotal\n\ndef checkout():\n    return subtotal(9, 2, 0)\n' > cart.py
 repomap impact --changed --json
 repomap impact --changed --tests-only --json
 ```
 
-Supply the exact `anchor` object and a string `replacement` in the request. The replacement must cover one complete captured definition with the same name, owner and kind. Leave adjacent exports, indentation outside the capture and trailing newlines intact. Any edit to that file invalidates the anchor. The response reports whether the requested bytes differ in `changed` and whether the file was written in `applied`. Identical replacements preserve the original inode and return false for both fields. Preview works across platforms. Applying requires Unix, an ordinary single-link file and an exclusive advisory lock. The final rename is atomic. Coordinate with other writers since unrelated editors need not honor advisory locks. Kotlin's parser can adjust input bytes, so the editor rejects Kotlin. Use a clean worktree and review the diff. File modes are preserved. Extended attributes and ACLs are not copied.
+This fixture has no tests, so the last command returns `[]`. Run your ordinary suite when selection is empty. Use the full review for diagnostics. Test selection alone is not a verification gate.
 
-A brief estimates one token per four UTF-8 bytes. It can omit bodies to fit. The `seen` field indicates exact prior delivery. History evidence uses up to 128 non-merge commits reachable from the indexed revision. Contract links use literal strings and can be ambiguous. Treat them as leads. The changed gate compares indexed files with Git SHA-1 blobs. It checks a subset of fixed positional signatures in Python, TypeScript, Go and Rust, possible removed calls and literal contracts. Diagnostics cause a nonzero CLI exit in full review mode. Skips, deferred files, dynamic calls and indirect dependencies still need compilation and tests. Test selection returns paths, grouped by repo for workspaces. An empty result warrants the normal suite.
+The checker compares indexed files to Git SHA-1 blobs. It covers some fixed positional signatures in Python, TypeScript, Go and Rust, possible removed calls and literal contracts. Check skipped and deferred files. Dynamic calls and indirect dependencies still need compilation and tests.
+
+## Mount a base
+
+For independent agents, [publish a shared snapshot](/guide/snapshots) and mount the same file in each checkout. Use the same embedding settings on both ends.
 
 ## Interpret search ranges
 
@@ -41,16 +102,6 @@ For short change requests, a uniquely named API among the strongest candidates c
 Calls with a known argument count prefer compatible fixed signatures when overloads exist. Unknown signatures remain candidates. Project aliases support JSON comments, trailing commas, a local relative `extends` chain and indexed base URL targets. Runtime module loaders, arbitrary package inheritance and type inference remain outside this resolver.
 
 On unfiltered searches over at least 196,608 fully embedded 256-dimensional chunks, the engine shortlists candidates by sign agreement and reranks them with the original dot product. This can change nearest-neighbor recall. Filtered searches still score eligible vectors directly. The lexical stage skips near-universal terms on large collections when a more selective term is present.
-
-## Mount a base
-
-```sh
-repomap index --snapshot /trusted/repomap-store --json
-export REPOMAP_BASE=/trusted/repomap-store/ADDRESS.rmb
-repomap search "refresh token expiry"
-```
-
-Use the returned snapshot path and pin its full address from your own trusted build. The store must be outside the checkout, private and read-only to consumers. Never alter or truncate mounted files. Keep snapshots as private as source code. Use matching binaries, embedding settings and a little-endian host. Local validation receipts use Unix file identity and change timestamps after the first byte check. The publisher verifies the local checkout when exporting. On a fresh consumer, RepoMap verifies the content address and reads local source bytes in parallel. On Unix the walker records directory identities and ignore rules before descent, then checks them again before caching the inventory. A missing observation or changed rule prevents publication. Every reuse checks directory stamps, policy and individual file metadata. Measure the first transferred mount separately from a query following local export. The base stays immutable after edits. The loader overlaps metadata decoding, model startup and filesystem traversal. It loads symbol pages on demand and delays navigation data until needed. For unchanged declaration slots and forwarding imports, mounted overlays and resident refreshes relink only dirty source rows. The engine can reuse ranking when the dependency topology stays fixed. Membership, configuration or namespace changes can still require a full link. Search tables and adjacency lists are reassembled. Inspect `relinked_graph_rows`, `reused_graph_rows` and `reused_ranking` in index JSON. Regenerate snapshots from earlier development builds. Use separate processes for separate base mounts. Unset `REPOMAP_BASE` for local indexing.
 
 ## Embed in an agent harness
 

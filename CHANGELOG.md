@@ -1,13 +1,15 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## [2.0.0](https://github.com/SylphxAI/repomap/releases/tag/v2.0.0) · 2026-12-23
+
+[Upgrade guide](https://sylphxai.github.io/repomap/guide/migrate) · [Release measurements](https://sylphxai.github.io/repomap/benchmarks)
 
 - Use `context --query` for a bounded change brief with SHA-256 anchors and caller-supplied seen state. Preview a single definition replacement with `edit`. Applying it requires the Unix CLI and `--apply`.
 - Review fixed-arity changes and removed contracts with `impact --changed`. Select test files with `--tests-only`.
 - Publish an immutable base with `index --snapshot DIR` and mount it using `REPOMAP_BASE`. Clean checkouts share mapped vector and posting pages.
 - Resolve simple TypeScript paths and Python and Rust re-exports. Search combines file coupling with lexical and semantic matches. Literal SQL, HTTP and event evidence connects workspace members.
 - Long and multiline reports now use frame, call and title evidence automatically. Remove the old `--focus-lines` CLI switch and `focus_lines` tool argument. Replace `Index::search_focused` with `Index::search`.
-- **Breaking changes** include removal of legacy MCP tool names, the legacy tool-list switch and inline database URLs. Supply `url_env` or `--url-env`. Regenerate local caches and recompile downstream Rust callers.
+- **Breaking changes** include removal of legacy MCP tool names, the legacy tool-list switch and inline database URLs. Supply `url_env` or `--url-env`. Local caches rebuild on demand. Republish incompatible mounted snapshots and recompile downstream Rust callers.
 
 ## 1.11.0
 

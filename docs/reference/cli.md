@@ -1,5 +1,7 @@
 # CLI
 
+[2.0 surgical workflow](/guide/surgery) · [Share a snapshot across checkouts](/guide/snapshots) · [Upgrade notes](/guide/migrate)
+
 ```text
 repomap setup [--client a,b] [--claude-hooks] [--dry-run] [--remove]
                                                      configure MCP clients (+ Claude Code hook)
@@ -105,8 +107,8 @@ name-based heuristic for diagnosis. Explicit Protobuf imports and Go
 
 Long-lived servers use filesystem notifications to recheck files on the next
 request. An on-demand scan after 1.5 seconds covers missed notifications.
-A change can require rebuilding the graph. Cache format v10 invalidates older
-facts on the next build. With at least 100 candidate files, repomap also
+A change can require rebuilding the graph. RepoMap rebuilds incompatible local cache entries automatically on the next build.
+Republish incompatible mounted snapshots with the current binary. With at least 100 candidate files, repomap also
 caches a graph snapshot by default. Set `REPOMAP_GRAPH_CACHE=1` to enable
 snapshots on smaller repositories or `REPOMAP_GRAPH_CACHE=0` to skip them.
 Setting `REPOMAP_BINDINGS` to any value disables graph snapshots.

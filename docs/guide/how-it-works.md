@@ -1,5 +1,7 @@
 # How it works
 
+RepoMap 2.0 can [share an immutable index](/guide/snapshots) while each process overlays local changes. Symbol pages load on demand. Compatible changes reuse unchanged graph rows. Membership or namespace changes can still require a full link.
+
 1. **Walk.** The [`ignore`](https://docs.rs/ignore) crate walks the repo in parallel, the same engine ripgrep uses. It respects `.gitignore`, global excludes and `.repomapignore`, and also skips vendored and build directories, lockfiles, minified and generated files, and anything over 1 MB. Huge fixture trees (`testdata`, `fixtures`, `__fixtures__`, `__snapshots__`, or the first folder below `tests/` such as `tests/cases`, with 1,000 or more files) are deferred: `repomap index` and `map` report how many files were left out, a query that names a path inside one indexes it on demand, and `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) indexes them all. Ordinary tests next to code stay indexed.
 2. **Parse.** tree-sitter grammars run with one query per language. The queries capture definitions (with full extents and owners), bare and member calls with their receivers, imports, and `extends`/`implements`. Results are cached per file (mtime + size), so later runs only parse what changed.
 3. **Resolve imports.** Language-aware resolvers cover relative paths, `@/` aliases, npm workspaces, Python packages, Go modules, Rust `mod`/`use`/crates, Java and PHP namespaces, C/C++ includes and Ruby `require`.
@@ -7,7 +9,7 @@
 5. **Rank and cluster.** Weighted PageRank over the file graph finds central files, and symbols are ranked by who calls them. Louvain modularity finds modules, which are named after the directory that holds most of their central files.
 6. **Chunk and index.** Every function, method and class becomes a chunk, and large classes are split into their members. The rest of each file is split into fixed windows. Each chunk is indexed twice:
    - BM25: tokens split camelCase and snake_case, symbol names are boosted, and path terms count too.
-   - An embedding: the chunk's path and code through [potion-code-16M-v2](https://huggingface.co/minishlab/potion-code-16M-v2), a static model distilled from CodeRankEmbed. A static model gives each token a fixed vector, so an embedding is a mean of vectors and a CPU embeds a large repository in about a second. The vectors are stored as int8 in the per-file cache. The model downloads once (33 MB); without it, search is keyword-only.
+   - An embedding: the chunk's path and code through [potion-code-16M-v2](https://huggingface.co/minishlab/potion-code-16M-v2), a static model distilled from CodeRankEmbed. A static model gives each token a fixed vector, so an embedding is a mean of vectors and the engine can embed code locally on a CPU. The vectors are stored as int8 in the per-file cache. The model downloads once (33 MB); without it, search is keyword-only.
 7. **Search.** Three lists are fused by reciprocal rank: symbol-name matches, BM25 and embedding similarity. Identifier-like queries weigh the first two more. Then:
    - Files whose name or folder matches the question are lifted.
    - A file with several matching chunks lifts its best one.

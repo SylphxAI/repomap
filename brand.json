@@ -1,4 +1,4 @@
 {
-  "oneliner": "A map of your codebase for AI agents: code graph, search, call paths and change impact. No API key.",
-  "cargoInstall": "cargo install --git https://github.com/SylphxAI/repomap sylphx-repomap"
+  "oneliner": "Local code intelligence for AI agents. Share snapshots, pinpoint edits and check callers before CI.",
+  "cargoInstall": "cargo install --locked sylphx-repomap"
 }

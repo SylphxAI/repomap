@@ -1,198 +1,141 @@
-# Benchmarks
+---
+title: RepoMap 2.0.0 benchmarks
+description: Paired measurements of shared memory, startup, retrieval and agent edits. Includes the Study D blind comparison, timings and replayable data.
+---
 
-**Historical results.** The search, Verified localization and indexing runs started on September 30, 2026 at [`0f8bdad`](https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9). See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for newer measurements.
+# RepoMap 2.0.0 benchmarks
+
+**The biggest change is what happens when the next agent starts.** With a prepared snapshot, 64 Django processes used 888 MiB of private memory in total, down from 8,643 MiB. One local CLI query took 19 ms after export. Moving that snapshot to a new consumer still incurs a validation cost.
+
+The [2.0.0 release](https://github.com/SylphxAI/repomap/releases/tag/v2.0.0) and the [tested PR head](https://github.com/SylphxAI/repomap/commit/640456ae99d870caa9fe33f0053ededdbc058df1) have identical source trees. The comparisons below use 1.11.0 as the baseline. We identify earlier builds separately.
+
+[Recompute the tables](#reproduce) · [Fresh blind results](#study-d) · [Agent editing](#agent-editing) · [September 2026 archive](/benchmarks-september-2026)
+
+## Shared memory and launch time {#systems}
+
+[Linux release run](https://github.com/SylphxAI/repomap/actions/runs/51439084566) on a GitHub-hosted x86-64 runner, four CPUs. The [snapshot guide](/guide/snapshots) explains how to reproduce the setup.
+
+| Django workload | 1.11.0 | 2.0.0 mounted |
+|---|---:|---:|
+| Index preparation | 2.67 s | 3.67 s |
+| First local CLI query after preparation | 374.32 ms | **19.02 ms** |
+| Next 11 CLI queries, median | 371.46 ms | **20.91 ms** |
+| 60 warm MCP queries, median | 1.906 ms | **1.436 ms** |
+| 64 processes, total private memory | 8,643 MiB | **888 MiB** |
+
+**89.7% less private memory** refers to the sum of unique resident memory after queries. It excludes shared pages. Total system RAM, disk usage and the RSS of an individual process answer different questions.
+
+**19.7× faster first local query** compares fresh CLI processes with the OS page cache available. Local publication pays for validation up front. Without a mount, 2.0 took 555 ms on first launch. Three fresh consumer launches took 135.86, 126.31 and 130.20 ms. A 25 ms cold start is not established for a transferred snapshot.
+
+### Throughput and scale
+
+With eight clients on a shared Unix socket, median paired queries per second rose **69.7% on Django** and **87.2% on rust-analyzer**. We paired each of four turns with its v1 control before taking the median ratio. The socket shares a live checkout. The private memory experiment used separate processes.
+
+The 500,000-file synthetic index held one function per generated Python file. The build took 14.45 s. On 36 identifier, word and description queries the median was **4.04 ms**, maximum **4.57 ms**. The files had no call edges. Results on a densely connected monorepo can differ.
+
+| Earlier paired runs | First local query, v1 → mounted | 64 processes, MiB | Shared QPS gain, Django / rust-analyzer | 500k median / max, ms |
+|---|---:|---:|---:|---:|
+| [Round 3](https://github.com/SylphxAI/repomap/actions/runs/51422500702) | 367 → 19 ms | 8,638 → 845 | 35.1% / 41.6% | 4.07 / 4.60 |
+| [Round 3 repeat](https://github.com/SylphxAI/repomap/actions/runs/51422518933) | 369 → 19 ms | 8,640 → 851 | 34.0% / 39.9% | 4.17 / 4.76 |
+| [Round 4](https://github.com/SylphxAI/repomap/actions/runs/51436823631) | 298 → 16 ms | 8,647 → 875 | 70.0% / 91.1% | 3.11 / 3.78 |
+| [Round 4 repeat](https://github.com/SylphxAI/repomap/actions/runs/51436806880) | 386 → 19 ms | 8,645 → 873 | 69.9% / 89.7% | 4.26 / 5.71 |
+
+Across both earlier Round 4 runs and the release head, **106/108** queries finished under 5 ms. The release-head warm median exceeded the 1.3 ms goal.
+
+### Structural verification
+
+[Two Linux trials](https://github.com/SylphxAI/repomap/actions/runs/51439170825) alternated a broken and a compatible call on 512- and 4,096-file fixtures. Each trial made 24 edits per size. The CLI and MCP each responded to all 96 edits. **192/192 responses** agreed with the expected diagnostic and test path and took under 50 ms, with a maximum of 34.48 ms. These were repeated fixed-arity checks. They do not measure arbitrary builds or test suites.
+
+## SWE-bench Verified {#file-localization}
+
+[Release replay](https://github.com/SylphxAI/repomap/actions/runs/51440667035) · [Per-issue results](https://github.com/SylphxAI/repomap/blob/main/bench/release-2.0/verified.jsonl)
+
+For each of 500 issues, each engine searched the issue text once at the base commit. Acc@k requires **all** gold fix files among the first k distinct paths, preserving first appearance in up to 100 results. Overlap and exact require at least one matching range among ten raw results. Each path must match. Exact requires both endpoints to match the stored old-side interval. For pure insertions the Verified manifest anchors a neighboring line. Study D below uses only removed or replaced rows. Finding a declaration is different from predicting the precise patch.
+
+| Engine | Acc@1 | Acc@5 | Acc@10 | Overlap /500 | Exact /500 |
+|---|---:|---:|---:|---:|---:|
+| RepoMap 2.0.0 | 53.6% | 80.6% | **87.4%** | 279 | 28 |
+| RepoMap 1.11.0 | 48.8% | 76.2% | 84.6% | 249 | 0 |
+| Semble | 34.6% | 63.0% | 72.4% | 114 | 0 |
+
+RepoMap found all files for **437/500** issues, with 16 wins and two losses against v1. Limiting the search to ten raw hits before deduplication gives **435/500**. The 249 v1 overlaps are the paired control here. An earlier measurement reported 262. Long-report query latency regressed from 28.3 to 30.2 ms at the median and from 50.5 to 52.7 ms at p95.
+
+Verified is a historical retrieval suite. We used [300 separate reports](https://github.com/SylphxAI/repomap/actions/runs/51436819592) for development. Repositories can overlap. No patches were generated, compiled or submitted for a SWE-bench resolve score.
+
+### Historical Study C
+
+On 120 earlier change subjects, first-file hits held at 63. All-found improved from 80 to 81, multi-file from 36 to 37 of 72, overlap from 57 to 65 and exact intervals from zero to three. SpannerCG MCP matched seven exact intervals. Only three exact matches existed even in RepoMap’s first 100 hits. Improvement here requires generating better candidate spans. Project-level overlap fell in three Study C projects and two Verified projects.
+
+## Blind localization on new projects {#study-d}
+
+Study D used **120 commit subjects from 24 public repositories in 13 languages**. The three groups each contained eight projects with two single-file and three multi-file changes per project. The selection excluded 586 previous names and 307 repository IDs. The curator saw labels. The engines saw only a clean, shallow parent checkout and the subject. The panel was evaluated once with the frozen binary. It is now retired.
+
+| Engine | Top 1 | All@5 | All@10 | Multi@10 | Line@10 | Exact@10 | NDCG@10 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RepoMap 2.0.0 | 64 | 61 | 74 | 38 | **56** | 3 | 0.6333 |
+| RepoMap 1.11.0 | 64 | 62 | 71 | 36 | 52 | 0 | 0.6245 |
+| Semble 0.9.2 | **69** | **62** | **78** | **40** | 49 | 0 | **0.6372** |
+| SpannerCG MCP 0.1.19 | 31 | 39 | 56 | 32 | 13 | **8** | 0.4007 |
+
+Top 1 credits any required file. All and Multi require all files among distinct paths. Multi uses **72** tasks. The other counts use **120**. NDCG rewards ranking required files earlier. Line and Exact score the first ten raw hits, including duplicates. Eleven insertion-only tasks count as misses. Each fresh MCP session received one neutral request and three identical target requests. Only the first prediction counted. All 480 responses were retained.
+
+| RepoMap 2.0.0 vs 1.11.0 | Wins | Ties | Losses | Difference, percentage points (95% interval) |
+|---|---:|---:|---:|---:|
+| Top 1 | 0 | 120 | 0 | 0 (0 to 0) |
+| All@10 | 3 | 117 | 0 | +2.50 (0 to +6.67) |
+| Multi@10 | 2 | 70 | 0 | +2.78 (0 to +6.94) |
+| Line@10 | 7 | 110 | 3 | +3.33 (−1.67 to +8.33) |
+| Exact@10 | 3 | 117 | 0 | +2.50 (0 to +6.67) |
+
+**What the scores miss.** Longer ranges can overlap more lines. Median / p95 widths among the top ten were 17 / 215 lines for 2.0, 17 / 93 for v1, 18 / 34 for Semble and 1 / 1 for SpannerCG’s SQLite MCP adapter. Eight Semble locations extended beyond the file, two in the first ten. We preserved them. All 11,887 RepoMap 2.0 locations were in bounds. Commit subjects can reveal a solution. Public model exposure is unknown. This sample cannot establish a universal winner.
+
+The [paired results and case ledger](https://github.com/SylphxAI/repomap/pull/222) include all cohorts, pins and comparator differences. Exploratory intervals resample repositories within cohorts 10,000 times using seed 20261223 without multiple-testing correction.
+
+### Matched macOS timing
+
+One preselected case per repository, four methods in rotating order, 96 fresh sessions. Times are medians across cases. Startup includes process creation, indexing and a neutral query. Warm is the median of three 100-hit target requests per session. Direct process RSS includes shared pages. OS cache and host load were uncontrolled.
+
+| Engine | Startup | Warm | RSS |
+|---|---:|---:|---:|
+| RepoMap 2.0.0 | 362 ms | 3.61 ms | 59.51 MiB |
+| RepoMap 1.11.0 | 294 ms | 2.55 ms | 55.26 MiB |
+| Semble | 6,363 ms | 44.11 ms | 261.33 MiB |
+| SpannerCG MCP | 2,716 ms | 19.63 ms | 300.94 MiB |
+
+On these cases v1 was faster and used less memory. CLI restarts with prepared local caches took 145.23 ms vs 129.78 ms for v1, alternating version order with two launches each. This experiment used separate application caches without the Linux snapshot mount.
 
 ## Search quality
 
-<!-- SEARCH:START -->
-Run [36781120651](https://github.com/SylphxAI/repomap/actions/runs/36781120651), frozen defaults at `0f8bdad`, 4 vCPU `ubuntu-latest`. NDCG@10, where higher is better and 1.0 means every relevant file is at the top.
+The [release search suite](https://github.com/SylphxAI/repomap/actions/runs/51439084566) recorded **zero NDCG@10 losses across 67 repository comparisons** against v1 at four decimal places. This metric rewards relevant files near the top. Average each language’s repositories first, then weight languages equally.
 
-**semble's public benchmark**: 63 repositories, 19 languages, 1,251 questions.
+| Panel | 1.11.0 | 2.0.0 | Wins / ties / losses |
+|---|---:|---:|---:|
+| 63 public repositories | 0.86868 | 0.86953 | 1 / 62 / 0 |
+| 4 large repositories | 0.87500 | 0.88060 | 3 / 1 / 0 |
 
-| Method | NDCG@10 | architecture | semantic | symbol | index, mean | query p50 |
-|---|---:|---:|---:|---:|---:|---:|
-| repomap, frozen defaults | 0.845 | 0.807 | 0.848 | 0.925 | 199 ms | 2.90 ms |
-| repomap, keywords only (`REPOMAP_EMBED=0`) | 0.802 | 0.750 | 0.803 | 0.917 | 163 ms | 2.22 ms |
-| repomap 1.2.2 | 0.685 | 0.614 | 0.668 | 0.883 | 159 ms | 2.17 ms |
-| semble, same runner | 0.851 | | | | 1,735 ms | 5.97 ms |
+VS Code scored 0.7520, versus 0.7385 for v1 and 0.7392 for Semble on this panel. Individual queries can regress even if a repository average holds.
 
-semble's README also lists results from its authors' machine: CodeRankEmbed (a 137M-parameter transformer) 0.839, ColGREP 0.693, BM25 0.673, codebase-memory-mcp 0.630, ripgrep 0.126. These are cited, not re-run.
+## Agent editing
 
-**Large repositories**: 60 questions of our own over Django, Kubernetes, VS Code and rust-analyzer.
+Qwen2.5-Coder-7B-Instruct, greedy four-bit MLX, attempted 12 named two-file changes across two Python source slices. The agent had three model calls of up to 450 generated tokens each. We counted the initial lookup, repeated inputs, outputs and failures. Solved means the patch satisfied the task oracle and regression checks within budget. The primary run used the [earlier frozen build](https://github.com/SylphxAI/repomap/commit/b93db2acc5da). It presented definitions as JSON.
 
-| Method | mean | django | kubernetes | rust-analyzer | vscode | index, mean |
-|---|---:|---:|---:|---:|---:|---:|
-| repomap, frozen defaults | 0.846 | 0.951 | 0.946 | 0.779 | 0.707 | 6.9 s |
-| repomap, keywords only | 0.796 | 0.912 | 0.867 | 0.742 | 0.661 | 5.8 s |
-| repomap 1.2.2 | 0.463 | 0.486 | 0.567 | 0.386 | 0.412 | 5.5 s |
-| semble, same runner | 0.799 | 0.829 | 0.824 | 0.712 | 0.831 | 66.3 s |
-
-### Findings from the September search run
-
-- On the public set, semble scored 0.851 and repomap scored 0.845. That put repomap about 0.006 NDCG@10 below its previous published score of 0.851 in [run 36204314484](https://github.com/SylphxAI/repomap/actions/runs/36204314484). The table used 1.2.2 as a separate baseline.
-- On large repositories, repomap improved from the previous published 0.794 to 0.846, ahead of semble at 0.799. Semble scored higher on VS Code (0.831 versus 0.707). Repomap scored higher on Django, Kubernetes and rust-analyzer.
-- Embeddings added about 0.043 on the public set and 0.050 on large repositories.
-- TypeScript was the weakest language. Neither set of questions was used to select weights for this run.
-
-<details>
-<summary>By language (frozen defaults, public set)</summary>
-
-| Language | NDCG@10 |
-|---|---:|
-| bash | 0.829 |
-| c | 0.795 |
-| cpp | 0.893 |
-| csharp | 0.899 |
-| elixir | 0.908 |
-| go | 0.885 |
-| haskell | 0.813 |
-| java | 0.812 |
-| javascript | 0.901 |
-| kotlin | 0.782 |
-| lua | 0.882 |
-| php | 0.844 |
-| python | 0.876 |
-| ruby | 0.834 |
-| rust | 0.833 |
-| scala | 0.880 |
-| swift | 0.823 |
-| typescript | 0.721 |
-| zig | 0.851 |
-
-</details>
-<!-- SEARCH:END -->
-
-### Method
-
-- **Question sets.**
-  - [semble's benchmark](https://github.com/MinishLab/semble/tree/24497845460960db1839c8485319df189a889225/benchmarks), at commit `2449784`: 1,251 questions over 63 open-source repositories in 19 languages, each pinned to a commit. The questions are sorted into architecture ("how are routes registered"), semantic ("session management") and symbol (`Blueprint`). semble's authors wrote the questions and relevant files with Claude Sonnet 4.6 and checked them with an LLM judge. We use the set as published.
-  - Our [large-repository set](https://github.com/SylphxAI/repomap/tree/main/bench/search): 60 plain-language questions over Django, Kubernetes, VS Code and rust-analyzer, at the commits of the speed benchmark below. We wrote the questions and answers before running any search, and checked every answer path against the pinned tree. Because we wrote this set, read it together with the public one.
-- **Scoring**, the same as semble's `run_benchmark.py`:
-  - Take the top 10 results of the MCP `search` tool.
-  - A target file counts as found at the rank of the first result in that file whose lines overlap the target's lines, if the target gives any.
-  - NDCG@10 is averaged per repository, then per language, then over the languages.
-- **Runs.** The [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) tested four configurations on one GitHub-hosted `ubuntu-latest` runner.
-  - repomap at `0f8bdad`
-  - The same revision with `REPOMAP_EMBED=0` (keywords only)
-  - repomap 1.2.2, an older release baseline
-  - semble through its own harness on the same repositories
-- **Speed columns.**
-  - repomap's index time is `repomap index --no-cache` as a new process, which includes loading the model.
-  - repomap's query time is a round trip over MCP stdio.
-  - semble's numbers come from its harness: indexing in-process, and a Python function call per query.
-  - So the speed columns show the size of the costs. They are not a race.
-- **Tuning.** The older 1.3 ranking had been tuned on 20 of the 63 repositories. This localization-focused outcome selected changes only on the disjoint 300-instance SWE-bench tuning split below, froze them, then evaluated these question sets without tuning on their results. The public set is therefore a regression check, not a wholly unseen benchmark for the historical ranking.
-
-## File localization
-
-### Tuning split (300 instances, not Verified)
-
-Defaults were selected **only** on `manifest-tune.json`: 300 instances from the pinned full SWE-bench test set (`e48e2bd`), excluding every Verified instance, evenly spaced by instance id. This is not SWE-bench Lite. Gold files score the candidates; the search query is only the issue text, truncated to 20,000 characters for every method.
-
-Two tuning runs tested 26 individual changes and 10 combinations. We selected the highest Acc@5 + Acc@10 among candidates within 2× the old binary's median query time, then froze the defaults before measuring Verified: `wh=1,wc=1,wf=2,qcap=48` (title and code embedding lists, file BM25 weight 2, at most 48 weighted lexical terms). Other defaults are unchanged from the tuning implementation.
-
-| Method | Acc@1 | Acc@5 | Acc@10 | index, median | query, median |
+| Arm | Lookups | Calls | Tokens | First patch passed | Solved |
 |---|---:|---:|---:|---:|---:|
-| repomap before | 19.7 | 42.0 | 53.0 | 1.755 s | 48.5 ms |
-| **repomap, frozen defaults** | **41.3** | **64.3** | **73.0** | **1.739 s** | **45.0 ms** |
-| semble | 30.7 | 52.7 | 62.0 | 13.338 s | 342.9 ms |
-| BM25 over files | 16.7 | 34.7 | 43.7 | 2.384 s | 68.6 ms |
+| rg/cat | 19 | 31 | 29,484 | 2 | 3 |
+| RepoMap 1.11.0 | 22 | 28 | 18,009 | 4 | 4 |
+| 2.0 candidate, primary JSON | 29 | 30 | 15,527 | 3 | 3 |
+| Same candidate, text repeat | 20 | 24 | 12,365 | 6 | 7 |
 
-Before and selected repomap are from run [36779097206](https://github.com/SylphxAI/repomap/actions/runs/36779097206), same runner shards. semble and BM25 are from the earlier tuning run [36525197903](https://github.com/SylphxAI/repomap/actions/runs/36525197903), on the identical split and standard runner type, not the same execution. Every method scored 300/300 with zero errors. Selection-set gains are not held-out evidence; use Verified below for that. The selected query median is 0.93× before, and index median 0.99×. Full ranks, timings, experiment summaries and run provenance are in [`results-tune.json`](https://github.com/SylphxAI/repomap/blob/main/bench/localization/results-tune.json).
+The primary run saved 47.3% of tokens vs rg/cat but solved one fewer task than v1. After observing failures, we restored the earlier text presentation and follow-up behavior. That repeat saved **58.1% of tokens** and **22.6% of model calls** vs rg/cat, with one extra lookup. Repeating the same 12 tasks cannot establish a general success-rate improvement. [Per-task outcomes](https://github.com/SylphxAI/repomap/blob/main/bench/release-2.0/agents.jsonl)
 
-### SWE-bench Verified (500 instances)
+## Reproduce
 
-The run tested how well `search` ranked the files touched by each fix on [SWE-bench Verified](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified) (500 instances, 12 Python repositories, dataset revision `c104f84`). Each method ran one query using only the issue text at the instance's base commit. Each file took the rank of its best result.
+From a checkout of the [repository](https://github.com/SylphxAI/repomap), run the following with Python 3.9+ to recompute the headline tables without contacting a service.
 
-- **Acc@k**: every file the gold patch modifies is among the top k files (the definition LocAgent and Agentless use).
-- **Hit@k**: at least one of them is.
-- **Chunk@k**: one of the top k result chunks overlaps a line the gold patch changes (repomap and semble only, since BM25 over files returns no line ranges).
+```sh
+python3 -B bench/release-2.0/replay.py
+```
 
-<!-- LOC:START -->
-Run [36781120696](https://github.com/SylphxAI/repomap/actions/runs/36781120696), frozen defaults at `0f8bdad`, 4 vCPU `ubuntu-latest`, 10 shards. Every method scored 500/500 with zero errors. 500 instances scored.
+[Data layout and scope](https://github.com/SylphxAI/repomap/tree/main/bench/release-2.0) · [Pinned Verified inputs](https://github.com/SylphxAI/repomap/blob/main/bench/localization/manifest.json) · [PR receipts and limitations](https://github.com/SylphxAI/repomap/pull/222)
 
-| Method | Acc@1 | Acc@5 | Acc@10 | Hit@1 | Hit@5 | Hit@10 | Chunk@5 | Chunk@10 | index, median | query, median |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| repomap `search`, before (`main`) | 23.6 | 51.8 | 62.2 | 27.6 | 58.6 | 69.2 | 29.8 | 35.4 | 1.7 s | 60 ms |
-| repomap `search` | 48.8 | 74.8 | 83.0 | 56.2 | 83.6 | 89.6 | 42.8 | 51.6 | 1.7 s | 54 ms |
-| repomap, keywords only (`REPOMAP_EMBED=0`) | 43.8 | 71.0 | 77.6 | 50.6 | 79.2 | 84.0 | 43.4 | 47.6 | 1.5 s | 45 ms |
-| BM25 over files | 20.8 | 45.4 | 55.8 | 23.2 | 51.0 | 62.8 |  |  | 2.3 s | 72 ms |
-| semble | 34.0 | 61.6 | 71.0 | 39.4 | 69.6 | 79.2 | 20.2 | 25.6 | 12.8 s | 354 ms |
-
-Acc@10 by repository (every gold file in the top 10 files):
-
-| Repository | instances | repomap `search`, before (`main`) | repomap `search` | repomap, keywords only (`REPOMAP_EMBED=0`) | BM25 over files | semble | repomap index, median | repomap query, median |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| astropy/astropy | 22 | 63.6 | 86.4 | 81.8 | 63.6 | 63.6 | 2.1 s | 55 ms |
-| django/django | 231 | 63.2 | 85.7 | 79.2 | 55.0 | 73.6 | 1.7 s | 65 ms |
-| matplotlib/matplotlib | 34 | 64.7 | 82.4 | 76.5 | 50.0 | 58.8 | 1.8 s | 47 ms |
-| mwaskom/seaborn | 2 | 100.0 | 100.0 | 100.0 | 100.0 | 100.0 | 0.3 s | 10 ms |
-| pallets/flask | 1 | 100.0 | 100.0 | 100.0 | 0.0 | 100.0 | 0.1 s | 4 ms |
-| psf/requests | 8 | 100.0 | 100.0 | 100.0 | 62.5 | 100.0 | 0.2 s | 4 ms |
-| pydata/xarray | 22 | 72.7 | 86.4 | 81.8 | 54.5 | 77.3 | 0.5 s | 22 ms |
-| pylint-dev/pylint | 10 | 40.0 | 40.0 | 30.0 | 30.0 | 30.0 | 0.5 s | 23 ms |
-| pytest-dev/pytest | 19 | 47.4 | 68.4 | 73.7 | 47.4 | 68.4 | 0.3 s | 19 ms |
-| scikit-learn/scikit-learn | 32 | 81.2 | 93.8 | 93.8 | 81.2 | 90.6 | 1.1 s | 41 ms |
-| sphinx-doc/sphinx | 44 | 31.8 | 75.0 | 65.9 | 36.4 | 50.0 | 0.8 s | 27 ms |
-| sympy/sympy | 75 | 65.3 | 80.0 | 74.7 | 64.0 | 74.7 | 4.7 s | 59 ms |
-<!-- LOC:END -->
-
-### Findings from the September localization run
-
-- **File localization improved.** Acc@5 rose from 51.8 to 74.8 and Acc@10 from 62.2 to 83.0. The gains were 23.0 and 20.8 percentage points over the previous binary and 13.2 and 12.0 over semble. Acc@1 rose from 23.6 to 48.8, versus semble's 34.0.
-- **Median times stayed within 2× of the previous binary.** In the same run, median index and query times were 1.686 s / 59.8 ms for the previous binary, 1.682 s / 54.4 ms for `0f8bdad` (1.00× / 0.91×) and 12.813 s / 354.4 ms for semble. Index time included model loading. Repomap queries used warm MCP round trips, while semble queries used in-process Python calls.
-- With keywords alone, repomap reached 71.0 / 77.6 at Acc@5/10. Embeddings added another 3.8 / 5.4 points. Chunk@10 improved to 51.6, versus 35.4 before and 25.6 for semble.
-- Repomap matched or exceeded semble's Acc@10 on every repository in this run. Semble scored higher on the public NDCG@10 set and on VS Code's large-repository questions above. Hybrid search also trailed repomap's keywords-only result on pytest (68.4 versus 73.7 Acc@10).
-- We measured Verified once after freezing defaults at `0f8bdad` and left the weights unchanged for these results. The baseline binary came from `ae40b64dbc1405564e21676871a53812e2cf4ad5`. See [`results.json`](https://github.com/SylphxAI/repomap/blob/main/bench/localization/results.json) for full ranks and timings.
-- Each instance used one query with the raw issue text. The agent results below used a different protocol, so the scores cannot be compared directly.
-
-Published file-level numbers on SWE-bench **Lite** (300 instances, a different subset with a different setup, the agents use a language model in a loop). Self-reported, different setup; we did not re-run them. From Table 4 of [LocAgent](https://arxiv.org/abs/2503.09089) (ACL 2025):
-
-| System | Acc@1 | Acc@5 |
-|---|---:|---:|
-| BM25 | 38.7 | 61.7 |
-| CodeRankEmbed ([CoRNStack](https://arxiv.org/abs/2412.01007)) | 52.6 | 84.7 |
-| Agentless, Claude-3.5 ([paper](https://arxiv.org/abs/2407.01489)) | 72.6 | 79.6 |
-| LocAgent, Claude-3.5 | 77.7 | 94.2 |
-
-Even plain BM25 scores higher there than on our run, which shows that the two subsets and setups differ: read these numbers next to each other only as context.
-
-Method: [`bench/localization`](https://github.com/SylphxAI/repomap/tree/main/bench/localization), run by the [`bench-localization` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench-localization.yml) on `ubuntu-latest` runners in 10 shards. BM25 is `rank_bm25` over the tracked text files, with identifiers split at camelCase and underscores. semble is at commit `2449784`. repomap ran with frozen defaults selected only on the disjoint tuning split above, never on Verified.
-
-## Indexing speed
-
-Measured by [`scripts/bench.py`](https://github.com/SylphxAI/repomap/blob/main/scripts/bench.py) in the [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) on a standard GitHub-hosted `ubuntu-latest` runner. Anyone can re-run it.
-
-<!-- BENCH:START -->
-Run [36781120651](https://github.com/SylphxAI/repomap/actions/runs/36781120651) (frozen search defaults, `0f8bdad`, 4 vCPU `ubuntu-latest`), with embeddings and with `REPOMAP_EMBED=0`:
-
-| Repository | Code files | Symbols | Resolved calls | Cold index | Cold, keywords only | Warm index | Peak RSS |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| kubernetes (Go) | 11,710 | 101,176 | 200,256 | 13.1 s | 11.0 s | 1.96 s | 574 MB |
-| vscode (TypeScript) | 6,126 | 95,786 | 182,506 | 9.3 s | 8.0 s | 1.45 s | 408 MB |
-| django (Python) | 2,271 | 41,019 | 59,643 | 2.6 s | 2.2 s | 0.47 s | 170 MB |
-| rust-analyzer (Rust) | 1,512 | 29,024 | 59,438 | 2.1 s | 1.8 s | 0.37 s | 152 MB |
-
-Query latency over MCP stdio, p50 / p95:
-
-| Repository | search | context | impact | trace |
-|---|---:|---:|---:|---:|
-| kubernetes | 73.7 / 85.7 ms | 0.8 / 4.4 ms | 5.7 / 10.6 ms | 0.6 / 8.1 ms |
-| vscode | 16.8 / 54.8 ms | 2.0 / 2.8 ms | 7.2 / 10.5 ms | 0.5 / 0.6 ms |
-| django | 23.9 / 28.8 ms | 0.4 / 2.1 ms | 0.9 / 3.6 ms | 0.3 / 0.4 ms |
-| rust-analyzer | 7.7 / 22.1 ms | 0.6 / 1.2 ms | 2.0 / 3.4 ms | 0.4 / 0.5 ms |
-
-Relative to [run 36202944872](https://github.com/SylphxAI/repomap/actions/runs/36202944872), search p50 was 0.98–1.05× and cold indexing time was 1.01–1.03× across these four repositories. These were separate runs on the same runner type. The localization table compared both binaries within a single run.
-<!-- BENCH:END -->
-
-## Method
-
-- **Corpora:** shallow clones at fixed tags: microsoft/vscode `1.104.0` (TypeScript), rust-lang/rust-analyzer `2026-09-21` (Rust), django/django `5.2.6` (Python) and kubernetes/kubernetes `v1.34.1` (Go).
-- **Cold index:** `repomap index <repo> --no-cache`, the median of 3 runs. This covers the walk, tree-sitter parse, embeddings, import and call resolution, PageRank, Louvain and BM25.
-- **Warm index:** the same command with the per-file cache populated. This is what a restart of the MCP server costs.
-- **Peak RSS:** the highest resident memory of the index runs.
-- **Query latency:** one long-lived `repomap mcp` process, with the round trip measured over stdio JSON-RPC. `search` runs 5 phrases plus the 10 most used symbol names. `context`, `impact` and `trace` (callers) each run on those 10 symbols. The table shows p50; p95 is in the JSON artifact.
-
-## Versus GitNexus
-
-We have not run GitNexus in this benchmark. Its PolyForm Noncommercial licence does not allow use for a company's commercial purposes, and a vendor benchmark could count as one. Its README documents its own performance. You are welcome to run both tools on the same corpora on your own machine.
+This recalculates recorded observations. To collect new measurements, use the [benchmark workflows](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) and document hardware, source revision and cache state. A new blind comparison requires new repositories.

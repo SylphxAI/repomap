@@ -1,5 +1,7 @@
 # File localization on SWE-bench
 
+For the 2.0.0 release chart, see the [release receipts and replay](../release-2.0/). The historical results in this directory remain pinned to their original run.
+
 For each instance, the repository is checked out at `base_commit`, and each
 method gets only the issue text (at most 20,000 characters) in one search call.
 We score whether the files the gold patch modifies are among the top ranked files.
