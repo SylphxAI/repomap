@@ -65,19 +65,13 @@ impl Default for Tune {
 
 // Keep the public Tune struct exhaustively constructible by existing callers.
 // These additional knobs are internal to the query planner.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Profile {
     pub weights: Tune,
     pub lines: u8,
     pub intent: u8,
     pub depth: f32,
     pub flatten: bool,
-}
-
-impl Default for Profile {
-    fn default() -> Self {
-        Self { weights: Tune::default(), lines: 3, intent: 0, depth: 0.0, flatten: false }
-    }
 }
 
 pub fn get() -> &'static Tune {
@@ -90,14 +84,6 @@ fn settings() -> &'static Profile {
         let mut p = Profile::default();
         let t = &mut p.weights;
         if let Ok(s) = std::env::var("REPOMAP_TUNE") {
-            // Legacy manual weight configurations use their own within-file
-            // decay. Explicit report and request options can still opt in.
-            if overrides_search(&s) {
-                p.intent = 0;
-                p.lines = 0;
-                p.depth = 0.0;
-                p.flatten = false;
-            }
             for kv in s.split(',') {
                 let Some((k, v)) = kv.split_once('=') else { continue };
                 let Ok(v) = v.trim().parse::<f32>() else { continue };
@@ -197,7 +183,7 @@ mod tests {
         let long = profile(t, "failure\nsteps", true, 5, false);
         assert_eq!(long.weights.dec, Tune::default().dec);
         assert!(!long.flatten);
-        assert!(long.lines > 0);
+        assert_eq!(long.lines, 0);
     }
 
     #[test]

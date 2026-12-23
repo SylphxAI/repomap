@@ -28,7 +28,7 @@ Commands:
                         (--host 0.0.0.0 requires a token: --token/REPOMAP_TOKEN, or one is generated)
   export [dir]          Write a self-contained HTML map (--out repomap.html) or --json
   map [dir]             Modules, central files, key symbols (--focus <dir> to zoom in, --tokens N to cap the size)
-  search <query>        Hybrid search: symbol names, BM25 and a local code embedding model
+  search <query>        Hybrid code search (--focus-lines for long issue reports)
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for the current git diff)
@@ -310,6 +310,9 @@ fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
                 bail!("usage: repomap search <query>");
             }
             a.insert("query".into(), json!(p.join(" ")));
+            if args.on("focus-lines") {
+                a.insert("focus_lines".into(), json!(true));
+            }
             if let Some(v) = args.flag("path") {
                 a.insert("path".into(), json!(v));
             }

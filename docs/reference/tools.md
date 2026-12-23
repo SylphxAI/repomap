@@ -23,6 +23,7 @@ Hybrid search that fuses symbol-name matches with BM25 over AST chunks, using re
 | `path` | string | Only files whose path starts with or contains this |
 | `kind` | enum | `function`, `method`, `class`, `struct`, `interface`, `trait`, `enum`, `type`, `module`, `macro` |
 | `include_tests` | boolean | Default true (tests rank lower) |
+| `focus_lines` | boolean | Prioritize spans that match reported locations, calls and title terms within each file. Applies to multiline queries and queries over 128 bytes. Default false. Only affects this call, including on a shared index. |
 
 ## `context`
 
