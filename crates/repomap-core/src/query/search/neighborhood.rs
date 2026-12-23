@@ -179,7 +179,10 @@ mod tests {
     fn preserve_leaders_and_promote_siblings_without_reordering_their_spans() {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir(root.path().join("mod")).unwrap();
-        let paths = ["mod/core.py", "b.py", "c.py", "d.py", "e.py", "f.py", "mod/helper.py"];
+        // Root-level seeds also vote for root-level siblings. Give the
+        // control a separate directory so only the helper has support.
+        std::fs::create_dir(root.path().join("other")).unwrap();
+        let paths = ["mod/core.py", "b.py", "c.py", "d.py", "e.py", "other/f.py", "mod/helper.py"];
         for path in paths {
             std::fs::write(root.path().join(path), "def task(): pass").unwrap();
         }
