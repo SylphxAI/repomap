@@ -2,6 +2,7 @@ use super::*;
 mod exact;
 mod first;
 mod issues;
+mod lines;
 mod parallel;
 mod snippets;
 mod symbols;
@@ -51,6 +52,14 @@ fn top<T>(rows: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Orderin
         rows.truncate(n);
     }
     rows.sort_unstable_by(cmp);
+}
+
+struct Cand {
+    start: u32,
+    end: u32,
+    sym: Option<u32>,
+    score: f32,
+    matched: Vec<String>,
 }
 
 impl Index {
@@ -113,10 +122,7 @@ impl Index {
                 }
                 for (text, w) in lists {
                     let Some(qv) = m.embed(text) else { continue };
-                    let hits = self.dense.search_with_parallelism(&qv, t.cand, parallel.enabled(), |c| {
-                        if unfiltered {
-                            return true;
-                        }
+                    let hits = self.dense.search_with_parallelism(&qv, t.cand, parallel.enabled(), unfiltered, |c| {
                         let c = &self.bm25.chunks[c as usize];
                         path_ok(c.file) && kind_ok(c.symbol)
                     });
@@ -169,13 +175,7 @@ impl Index {
             // Count across the whole index before applying filters. Retain
             // only enough indices to detect names above the frequency cap.
             let mut wanted: HashMap<String, Vec<u32>> = qt.idents.iter().map(|i| (i.to_ascii_lowercase(), Vec::new())).collect();
-            for (i, nl) in self.names_lower.iter().enumerate() {
-                if let Some(ids) = wanted.get_mut(nl.as_str()) {
-                    if ids.len() <= t.symcap {
-                        ids.push(i as u32);
-                    }
-                }
-            }
+            self.bm25.collect_identifiers(self, &mut wanted, t.symcap);
             for ids in wanted.values().filter(|ids| ids.len() <= t.symcap) {
                 for &id in ids {
                     let i = id as usize;
@@ -225,13 +225,6 @@ impl Index {
         }
 
         // Group chunks by file, best first.
-        struct Cand {
-            start: u32,
-            end: u32,
-            sym: Option<u32>,
-            score: f32,
-            matched: Vec<String>,
-        }
         let max = fused.values().map(|m| m.0).fold(0f32, f32::max);
         let mut by_file: HashMap<u32, Vec<Cand>> = HashMap::new();
         for ((file, start), (score, end, sym, matched)) in fused {
@@ -303,7 +296,7 @@ impl Index {
             // Spread results over files: each further chunk of a file counts less.
             for (i, c) in cs.into_iter().take(6).enumerate() {
                 let share = if i == 0 || s0 <= 0.0 { 1.0 } else { c.score / s0 };
-                ranked.push((file, c, fs * share * t.dec.powi(i as i32)));
+                ranked.push((file, c, fs * if t.flatten { share.sqrt() } else { share } * t.dec.powi(i as i32)));
             }
         }
         if model.is_some() && !symbolish {
@@ -324,6 +317,7 @@ impl Index {
             }
         }
         issues::rerank(self, q, &qt, &mut ranked);
+        lines::rerank(self, q, &qt, &mut ranked, t.lines);
         top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()

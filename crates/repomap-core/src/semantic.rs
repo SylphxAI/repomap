@@ -90,7 +90,17 @@ type Column = [i8; LANES];
 
 fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     let mut dots = [0.0; LANES];
-    for (&x, column) in query.iter().zip(columns) {
+    // Expose two independent column loads per iteration so ARM64 can
+    // vectorize across rows without reassociating either addition.
+    let (pairs, tail) = query.as_chunks::<2>();
+    let (groups, last) = columns.as_chunks::<2>();
+    for (xs, cs) in pairs.iter().zip(groups) {
+        for (i, dot) in dots.iter_mut().enumerate() {
+            *dot += xs[0] * cs[0][i] as f32;
+            *dot += xs[1] * cs[1][i] as f32;
+        }
+    }
+    for (&x, column) in tail.iter().zip(last) {
         for (dot, &value) in dots.iter_mut().zip(column) {
             *dot += x * value as f32;
         }
@@ -106,6 +116,7 @@ pub struct Dense {
     pub dims: usize,
     q: Vec<Column>,
     s: Vec<f32>,
+    present: usize,
 }
 
 impl Dense {
@@ -114,7 +125,7 @@ impl Dense {
     }
 
     pub fn with_capacity(dims: usize, rows: usize) -> Dense {
-        Dense { dims, q: Vec::with_capacity(rows.div_ceil(LANES) * dims), s: Vec::with_capacity(rows) }
+        Dense { dims, q: Vec::with_capacity(rows.div_ceil(LANES) * dims), s: Vec::with_capacity(rows), present: 0 }
     }
 
     pub fn push(&mut self, v: Option<&Vec8>) {
@@ -127,6 +138,7 @@ impl Dense {
             for (column, &value) in self.q[start..].iter_mut().zip(&v.q) {
                 column[lane] = value;
             }
+            self.present += usize::from(v.s != 0.0);
             self.s.push(v.s);
         } else {
             self.s.push(0.0);
@@ -134,13 +146,13 @@ impl Dense {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.dims == 0 || self.s.iter().all(|s| *s == 0.0)
+        self.dims == 0 || self.present == 0
     }
 
     /// The `limit` chunks most similar to the unit vector `query` among those
     /// `keep` accepts, best first.
     pub fn search(&self, query: &[f32], limit: usize, keep: impl Fn(u32) -> bool + Sync) -> Vec<(u32, f32)> {
-        self.search_with_parallelism(query, limit, self.s.len() > 20_000 && rayon::current_num_threads() > 1, keep)
+        self.search_with_parallelism(query, limit, self.s.len() > 20_000 && rayon::current_num_threads() > 1, false, keep)
     }
 
     /// The hybrid query planner decides whether there are idle workers.
@@ -150,6 +162,7 @@ impl Dense {
         query: &[f32],
         limit: usize,
         parallel: bool,
+        unfiltered: bool,
         keep: impl Fn(u32) -> bool + Sync,
     ) -> Vec<(u32, f32)> {
         if query.len() != self.dims || self.dims == 0 || limit == 0 {
@@ -179,26 +192,55 @@ impl Dense {
             })
         };
         let tiles = 0..self.s.len().div_ceil(LANES);
-        let mut scored: Vec<(u32, f32)> = if parallel {
-            tiles.into_par_iter().with_min_len(64).flat_map_iter(score).collect()
-        } else {
-            // A query without filters usually scores every row. Reserve once
-            // after seeing a full tile while keeping sparse filters cheap.
-            let mut scores = Vec::new();
-            for tile in tiles {
-                scores.extend(score(tile));
-                if tile == 0 && scores.len() == LANES {
-                    scores.reserve_exact(self.s.len() - LANES);
+        // Fixed-size blocks let Rayon write directly to the final buffer.
+        // For sparse or filtered queries keep the compact, mask-based path.
+        let mut scored: Vec<(u32, f32)> =
+            if unfiltered && self.s.len() <= u32::MAX as usize && self.present >= self.s.len() - self.s.len() / LANES {
+                let block = |tile: usize| {
+                    let first = tile * LANES;
+                    let scales = &self.s[first..self.s.len().min(first + LANES)];
+                    let dots = dot_tile(query, &self.q[tile * self.dims..(tile + 1) * self.dims]);
+                    let mut rows = [(u32::MAX, 0.0); LANES];
+                    for (lane, &scale) in scales.iter().enumerate() {
+                        if scale != 0.0 {
+                            rows[lane] = ((first + lane) as u32, dots[lane] * scale);
+                        }
+                    }
+                    rows
+                };
+                let blocks: Vec<_> =
+                    if parallel { tiles.into_par_iter().with_min_len(64).map(block).collect() } else { tiles.map(block).collect() };
+                let mut rows = blocks.into_flattened();
+                rows.truncate(self.s.len());
+                if self.present < self.s.len() {
+                    rows.retain(|pair| pair.0 != u32::MAX);
                 }
-            }
-            scores
-        };
+                rows
+            } else if parallel {
+                tiles.into_par_iter().with_min_len(64).flat_map_iter(score).collect()
+            } else {
+                // A query without filters usually scores every row. Reserve once
+                // after seeing a full tile while keeping sparse filters cheap.
+                let mut scores = Vec::new();
+                for tile in tiles {
+                    scores.extend(score(tile));
+                    if tile == 0 && scores.len() == LANES {
+                        scores.reserve_exact(self.s.len() - LANES);
+                    }
+                }
+                scores
+            };
         let limit = limit.min(scored.len());
         if limit == 0 {
             return Vec::new();
         }
         scored.select_nth_unstable_by(limit - 1, |a, b| b.1.total_cmp(&a.1));
         scored.truncate(limit);
+        // Multiple query embeddings can coexist until fusion. Return only
+        // their winners instead of retaining full scan buffers for each.
+        if scored.capacity() / 4 > limit {
+            scored.shrink_to_fit();
+        }
         // Unique row IDs break every tie, so an in-place sort is sufficient.
         scored.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         scored
@@ -227,6 +269,28 @@ mod tests {
 
     // Compare against the previous row-major kernel, including its exact
     // partition at tied scores. Multiplication by the scale is the last step.
+    #[test]
+    fn unfiltered_blocks_match_masked_order_with_ties_holes_and_padding() {
+        for rows in [1, 16, 37, 20_017] {
+            for missing in [0, 7, 503] {
+                let mut d = Dense::with_capacity(17, rows);
+                let query: Vec<_> = (0..17).map(|j| (j as f32 - 7.1) / 8.7).collect();
+                for i in 0..rows {
+                    let row = Vec8 { q: (0..17).map(|k| ((i % 31) * 17 + k * 41) as i8).collect(), s: 0.001 };
+                    d.push((missing == 0 || i % missing != 3).then_some(&row));
+                }
+                let bits = |(id, score): (u32, f32)| (id, score.to_bits());
+                for limit in [1, 150, rows + 1] {
+                    let expected = d.search_with_parallelism(&query, limit, false, false, |_| true);
+                    for parallel in [false, true] {
+                        let got = d.search_with_parallelism(&query, limit, parallel, true, |_| true);
+                        assert!(got.into_iter().map(bits).eq(expected.iter().copied().map(bits)));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn tiled_scores_match_scalar_bits_and_cutoff() {
         for (rows, dims) in [(1, 1), (16, 10), (35, 256), (20_017, 17)] {
@@ -257,7 +321,7 @@ mod tests {
                 reference.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
                 let bits = |(id, score): (u32, f32)| (id, score.to_bits());
                 for parallel in [false, true] {
-                    let hits = d.search_with_parallelism(&query, bound, parallel, keep);
+                    let hits = d.search_with_parallelism(&query, bound, parallel, false, keep);
                     assert!(
                         hits.into_iter().map(bits).eq(reference.iter().copied().map(bits)),
                         "rows={rows}, limit={bound}, parallel={parallel}"
