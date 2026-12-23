@@ -186,6 +186,7 @@ class Mcp:
         res = r["result"]
         if res.get("isError"):
             raise RuntimeError(res["content"][0]["text"][:200])
+        self.probes = [h["matched"] for h in json.loads(res["content"][0]["text"])["hits"]]
         return ms, [(h["file"], h["start"], h["end"]) for h in json.loads(res["content"][0]["text"])["hits"]]
 
     def close(self):
@@ -224,7 +225,7 @@ def repomap_query(binary, root, env, query, tune=None):
         query_ms, chunks = mcp.search(query)
     finally:
         mcp.close()
-    return {"ready_ms": mcp.ready_ms, "query_ms": query_ms}, chunks
+    return {"ready_ms": mcp.ready_ms, "query_ms": query_ms, "probes": mcp.probes}, chunks
 
 
 def run_repomap(binary, root, query, embed, session=None, tune=None):
@@ -309,7 +310,7 @@ def score(gold, chunks, chunk_capable=True):
     def pos(g):
         return next((i + 1 for i, f in enumerate(files) if path_matches(f, g)), None)
     ranks = {g: pos(g) for g in gold}
-    out = {"files": files[:10], "gold_ranks": ranks}
+    out = {"files": files[:10], "gold_ranks": ranks, "spans": chunks[:100]}
     def covers(c, g):
         f, s, e = c
         return s is not None and any(path_matches(f, g) and not (e < a or s > b) for a, b in gold[g])
@@ -388,7 +389,7 @@ def run(binary, manifest_path, work, out, shard, smoke, only, skip, baseline, va
             for name, fn in runs.items():
                 try:
                     timing, chunks = fn()
-                    row["methods"][name] = {**score(it["gold"], chunks, name != "bm25"), **{a: round(b, 1) for a, b in timing.items()}}
+                    row["methods"][name] = {**score(it["gold"], chunks, name != "bm25"), **{a: (b if a=="probes" else round(b, 1)) for a, b in timing.items()}}
                 except Exception as e:
                     row["methods"][name] = {"error": str(e)[:300]}
         results.append(row)

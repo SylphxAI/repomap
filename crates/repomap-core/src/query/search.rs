@@ -6,6 +6,7 @@ mod intent;
 mod issues;
 mod lines;
 mod parallel;
+mod probe;
 mod reports;
 mod sites;
 mod snippets;
@@ -394,6 +395,7 @@ impl Index {
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }
+        probe::measure(self, q, &qt, &mut hits);
         SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }
 }
