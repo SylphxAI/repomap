@@ -38,6 +38,22 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
             break;
         }
     }
+    let mut paired = HashMap::<u32, f32>::new();
+    if report && std::env::var("REPOMAP_TUNE").as_deref() == Ok("lines=8") {
+        let history = idx.history.get_or_init(|| crate::index::history(idx));
+        let mut voters = HashSet::new();
+        for &(file, _, score) in ranked.iter() {
+            if !voters.insert(file) {
+                continue;
+            }
+            for &(to, count) in history.get(&file).into_iter().flatten().filter(|(_, n)| *n >= 2).take(8) {
+                *paired.entry(to).or_default() += score * (count as f32).sqrt().min(3.0) / 3.0;
+            }
+            if voters.len() == 3 {
+                break;
+            }
+        }
+    }
     let mut used = HashSet::new();
     used.insert(ranked[0].0);
     for (file, _, score) in &mut ranked[1..] {
@@ -45,8 +61,13 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
             if edit {
                 *score *= if report { 0.58 } else { 0.82 };
             }
-        } else if let Some(s) = support.get(file) {
-            *score = (*score + 0.13 * s.min(peak)).min(peak);
+        } else {
+            if let Some(s) = support.get(file) {
+                *score = (*score + 0.13 * s.min(peak)).min(peak);
+            }
+            if let Some(s) = paired.get(file) {
+                *score = (*score + 0.25 * s.min(peak)).min(peak);
+            }
         }
     }
     ranked[1..].sort_unstable_by(cmp);

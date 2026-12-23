@@ -51,7 +51,61 @@ fn enclosing(mut node: Node, range: std::ops::Range<usize>) -> Option<(u32, u32)
     }
 }
 
+// Only an actual expression or signature node can supply a smaller range.
+// Ignore bare identifiers and comments even if they mention the entire query.
+fn focus(tree: &tree_sitter::Tree, src: &str, from: usize, to: usize) -> Option<(u32, u32)> {
+    let line = src.get(from..to)?;
+    let lead = line.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '@' | '('));
+    let start = to - lead.len();
+    let mut probe = tree.root_node().named_descendant_for_byte_range(start, start + 1)?;
+    let mut result = None;
+    while probe.start_byte() >= from && probe.end_byte() <= to && !probe.has_error() {
+        if matches!(
+            probe.kind(),
+            "call"
+                | "comparison_operator"
+                | "boolean_operator"
+                | "binary_operator"
+                | "conditional_expression"
+                | "attribute"
+                | "keyword_argument"
+                | "pair"
+                | "assignment"
+                | "subscript"
+                | "default_parameter"
+                | "not_operator"
+                | "call_expression"
+                | "binary_expression"
+        ) {
+            let point = probe.start_position().row as u32 + 1;
+            result = Some((point, point));
+        }
+        probe = match probe.parent() {
+            Some(v) => v,
+            None => break,
+        };
+    }
+    if result.is_some() {
+        return result;
+    }
+    let n = tree.root_node().named_descendant_for_byte_range(from, to)?;
+    for field in ["condition", "parameters", "right", "value", "consequence"] {
+        if let Some(child) = n.child_by_field_name(field) {
+            if !child.has_error() && child.start_byte() >= from && child.end_byte() <= to && child.end_byte() - child.start_byte() > 3 {
+                let point = child.start_position().row as u32 + 1;
+                return Some((point, point));
+            }
+        }
+    }
+    None
+}
 pub(super) fn refine(index: &Index, q: &str, hits: &mut [SearchHit]) {
+    let probe = match std::env::var("REPOMAP_TUNE").as_deref() {
+        Ok("lines=5") => 1,
+        Ok("lines=6") => 2,
+        Ok("lines=7") => 3,
+        _ => 0,
+    };
     let request = intent::request(q);
     if request.is_none() && q.len() <= 128 && !q.contains(['\n', '\r']) {
         return;
@@ -80,7 +134,8 @@ pub(super) fn refine(index: &Index, q: &str, hits: &mut [SearchHit]) {
         for (i, line) in body.split_inclusive('\n').enumerate() {
             let offset = pos;
             pos += line.len();
-            if i == 0 || line.trim().is_empty() || line.trim_start().starts_with('#') || line.trim_start().starts_with("//") {
+            if (i == 0 && probe < 2) || line.trim().is_empty() || line.trim_start().starts_with('#') || line.trim_start().starts_with("//")
+            {
                 continue;
             }
             let line_no = sym.start + i as u32;
@@ -88,7 +143,9 @@ pub(super) fn refine(index: &Index, q: &str, hits: &mut [SearchHit]) {
             let low = line.to_ascii_lowercase();
             let matched = terms.iter().filter(|w| low.contains(w.as_str())).collect::<Vec<_>>();
             let strong = matched.iter().any(|w| w.contains('_') || w.len() >= 10);
-            if !named && matched.len() < 2 && !strong {
+            let code = probe == 3
+                && matched.iter().any(|w| w.len() >= 5 && low.split(|c: char| !c.is_alphanumeric() && c != '_').any(|t| t == w.as_str()));
+            if !code && !named && matched.len() < 2 && !strong {
                 continue;
             }
             let weight = if named { usize::MAX } else { matched.iter().map(|w| w.len().min(16)).sum() };
@@ -110,11 +167,22 @@ pub(super) fn refine(index: &Index, q: &str, hits: &mut [SearchHit]) {
             }
             *parsed = parser.parse(src.as_bytes(), None);
         }
-        if let Some(span) = parsed
+        let parent = parsed
             .as_ref()
             .and_then(|t| t.root_node().named_descendant_for_byte_range(best.1, best.2))
-            .and_then(|n| enclosing(n, sym.bytes.clone()))
-        {
+            .and_then(|n| enclosing(n, sym.bytes.clone()));
+        let span = if probe == 0 {
+            parent
+        } else {
+            parent.filter(|(s, e)| s == e).or_else(|| {
+                if probe >= 2 {
+                    parsed.as_ref().and_then(|t| focus(t, src, best.1, best.2))
+                } else {
+                    None
+                }
+            })
+        };
+        if let Some(span) = span {
             (h.start, h.end) = span;
         }
     }
