@@ -4,6 +4,7 @@
 
 use super::{tokenize, Bm25};
 use crate::index::Index;
+use std::collections::HashMap;
 
 const BUCKETS: usize = 4096;
 fn bucket(term: &str) -> usize {
@@ -94,7 +95,44 @@ fn visit_word(masks: &[u64], query: &str, overlap: Vec<usize>, mut visit: impl F
     }
 }
 
+// The tokenizer always emits an ASCII identifier of 2..=64 bytes as a
+// whole token, in addition to any subwords. A matching name must therefore
+// have an entry in that bucket. Verify equality to exclude collisions.
+fn identifiers(lists: Option<&Postings>, names: &[String], wanted: &mut HashMap<String, Vec<u32>>, cap: usize) {
+    let indexed = |s: &String| (2..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if let Some(lists) = lists.filter(|_| wanted.keys().all(indexed)) {
+        for (key, ids) in wanted {
+            for &id in &lists.ids[bucket(key)] {
+                if names[id as usize] == *key {
+                    ids.push(id);
+                    if ids.len() > cap {
+                        break;
+                    }
+                }
+            }
+            // Over-cap names are discarded. Retain declaration order for
+            // the rest even though buckets are built in hash map order.
+            if ids.len() <= cap {
+                ids.sort_unstable();
+            }
+        }
+    } else {
+        for (i, nl) in names.iter().enumerate() {
+            if let Some(ids) = wanted.get_mut(nl.as_str()) {
+                if ids.len() <= cap {
+                    ids.push(i as u32);
+                }
+            }
+        }
+    }
+}
+
 impl Bm25 {
+    pub(crate) fn collect_identifiers(&self, index: &Index, wanted: &mut HashMap<String, Vec<u32>>, cap: usize) {
+        // Reuse an existing prose index. A first short query need not build one.
+        identifiers(self.symbol_postings.get(), &index.names_lower, wanted, cap);
+    }
+
     pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], visit: impl FnMut(usize)) {
         let masks = self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
         let overlap = if terms.len() > 1 { self.prose_symbols(index, terms) } else { Vec::new() };
@@ -116,6 +154,28 @@ impl Bm25 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_identifiers_match_full_scan_across_collisions_and_caps() {
+        let long = "x".repeat(65);
+        let names = ["read", "readFile", "READ", "read_file", "read", "File", "file", "a.$", "a", &long];
+        let mut postings = Postings::new();
+        for (i, name) in names.iter().enumerate().rev() {
+            postings.add(name, &[i as u32], |_| false);
+        }
+        let lower: Vec<_> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+        for keys in [vec!["read", "file", "read_file", "readfile", "missing"], vec!["a", "a.$", &long]] {
+            for cap in [0, 1, 2, 5] {
+                let run = |lists| {
+                    let mut wanted: HashMap<_, _> = keys.iter().map(|k| (k.to_string(), Vec::new())).collect();
+                    identifiers(lists, &lower, &mut wanted, cap);
+                    wanted.retain(|_, ids| ids.len() <= cap);
+                    wanted
+                };
+                assert_eq!(run(Some(&postings)), run(None));
+            }
+        }
+    }
 
     #[test]
     fn every_potential_match_is_returned_once() {

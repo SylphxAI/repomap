@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- **Locate changes inside files.** Use `repomap search --focus-lines`, MCP `search` with `focus_lines: true`, or Rust `Index::search_focused` to prioritize existing code spans matching a stack frame, a call or a symbol named in a long report. Default search retains the previous span order. The search keeps the original line boundaries and the distribution of results across files. To explore more spans per high-ranking file at the expense of file coverage, set `REPOMAP_TUNE=depth=0.85,flatten=1`.
+- **Find related implementations.** Keep the existing import and call ranking for reports. To experiment with additional declaration evidence, set `REPOMAP_TUNE=issue=4`. With the optional `REPOMAP_TUNE=intent=1` profile, short change requests such as `fix stale toolbar state` preserve the first five files and raw hits. Lower-ranked matches can favor implementation paths while accounting for requests for documentation, examples, tests and configuration.
+- **Reduce search work.** Keyword searches reuse token coverage and existing symbol postings. Dense searches can score full blocks directly into the output buffer. Snippet selection reuses a read buffer and checks the complete file for valid UTF-8.
+- **Share an index on macOS.** The shared service handles socket activity on one foreground thread. Agent requests still run concurrently on a bounded pool. The CLI and six MCP tools are unchanged.
+
 ## 1.10.0
 
 - **Share one index across agents on Unix.** Start `repomap share --root DIR --socket FILE` and connect each agent with `repomap mcp --socket FILE`. Up to 64 sessions can share one checkout. Use a private socket directory and trusted clients under the same OS account. Shared sessions can read uncommitted changes and cannot connect to live databases. [Setup instructions](https://github.com/SylphxAI/repomap/blob/v1.10.0/docs/reference/cli.md#share-one-index-on-unix)

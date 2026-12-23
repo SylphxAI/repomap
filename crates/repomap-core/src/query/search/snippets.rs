@@ -4,13 +4,20 @@ use super::*;
 /// restore hits in rank order by writing through the original positions.
 pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String>, n: usize) {
     let scorer = Scorer::new(terms);
+    // Keep the allocation only until this query returns. Every hit file is
+    // reopened and validated in full, including bytes after its last hit.
+    // Reserve one extra byte so unchanged files fit together with the EOF
+    // probe. Stale sizes can never truncate output, even mid-codepoint.
+    let hint = hits.iter().filter_map(|h| index.path_ix.get(&h.file)).map(|&id| index.files[id as usize].bytes).max().unwrap_or(0);
+    let mut buf = vec![0; hint.min(64 * 1024) as usize + 1];
     let mut order: Vec<_> = hits.iter_mut().collect();
     order.sort_unstable_by(|a, b| a.file.cmp(&b.file));
     for group in order.chunk_by_mut(|a, b| a.file == b.file) {
         let file = &group[0].file;
         let skip = group.iter().map(|h| h.start.saturating_sub(1)).min().unwrap();
         let end = group.iter().map(|h| h.end).max().unwrap();
-        let Ok(src) = std::fs::read_to_string(index.root.join(file)) else { continue };
+        let Ok(file) = std::fs::File::open(index.root.join(file)) else { continue };
+        let Ok(src) = source(file, &mut buf) else { continue };
         // Only materialize the span containing the hits, even near EOF.
         let lines: Vec<_> = src.lines().take(end as usize).skip(skip as usize).collect();
         for h in group {
@@ -28,27 +35,52 @@ pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String
     }
 }
 
+/// Reuse the query's largest input buffer. Only its filled prefix is used.
+/// Always read to EOF and validate the entire file, including bytes after the
+/// requested range, so short reads and edits cannot expose stale snippets.
+fn source(mut file: std::fs::File, buf: &mut Vec<u8>) -> std::io::Result<&str> {
+    use std::io::{ErrorKind, Read};
+    let mut used = 0;
+    while used < buf.len() {
+        match file.read(&mut buf[used..]) {
+            Ok(0) => break,
+            Ok(n) => used += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    if used == buf.len() {
+        used += file.read_to_end(buf)?;
+    }
+    std::str::from_utf8(&buf[..used]).map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))
+}
+
 /// Score the tokens emitted by mcp_kit::search::tokenize without allocating
 /// an owned string for every token on every candidate line.
 struct Scorer<'a> {
     terms: &'a HashSet<String>,
-    // Bit i indicates that a term of length i+1 has this first ASCII byte.
-    lengths: [u64; 128],
+    // Compact filters may have collisions. The full token lookup resolves them.
+    // Bit i indicates a term of length i+1 with this first-byte bucket.
+    lengths: [u64; 64],
+    // Low five bits make ASCII case variants share a bucket.
+    pairs: [u32; 32],
 }
 
 impl<'a> Scorer<'a> {
     fn new(terms: &'a HashSet<String>) -> Self {
-        let mut lengths = [0u64; 128];
+        let mut pairs = [0u32; 32];
+        let mut lengths = [0u64; 64];
         for term in terms {
             if (2..=64).contains(&term.len()) && term.is_ascii() {
-                lengths[term.as_bytes()[0] as usize] |= 1 << (term.len() - 1);
+                pairs[(term.as_bytes()[0] & 31) as usize] |= 1 << (term.as_bytes()[1] & 31);
+                lengths[(term.as_bytes()[0] & 63) as usize] |= 1 << (term.len() - 1);
             }
         }
-        Self { terms, lengths }
+        Self { terms, lengths, pairs }
     }
 
     fn hit(&self, word: &[u8]) -> usize {
-        if word.len() < 2 || self.lengths[word[0].to_ascii_lowercase() as usize] & (1 << (word.len() - 1)) == 0 {
+        if word.len() < 2 || self.lengths[(word[0].to_ascii_lowercase() & 63) as usize] & (1 << (word.len() - 1)) == 0 {
             return 0;
         }
         let mut lower = [0u8; 64];
@@ -96,6 +128,12 @@ impl<'a> Scorer<'a> {
     fn score(&self, line: &str) -> usize {
         // Every byte of a non-ASCII character is a delimiter, just as
         // tokenize treats the entire character as a delimiter.
+        // For short queries most lines contain no possible token prefix.
+        // Long queries saturate the filter, so skip the extra scan.
+        if self.terms.len() <= 8 && !line.as_bytes().windows(2).any(|pair| self.pairs[(pair[0] & 31) as usize] & (1 << (pair[1] & 31)) != 0)
+        {
+            return 0;
+        }
         line.as_bytes().split(|&b| b != b'_' && !b.is_ascii_alphanumeric()).map(|word| self.ident(word)).sum()
     }
 }
@@ -118,6 +156,33 @@ fn snippet(lines: &[&str], start: u32, scorer: &Scorer<'_>, n: usize) -> Vec<(u3
             .take(n)
             .map(|(i, l)| (start + i as u32, truncate(l.trim_end(), 160)))
             .collect();
+    }
+    if n <= 8 {
+        // Keep the best n-1 nonempty lines in a small stack buffer.
+        // Equal scores retain source order. Zeroes fill unused slots.
+        let mut best = [(0usize, 0usize); 7];
+        let mut len = 0;
+        for (i, line) in lines.iter().enumerate().skip(first + 1) {
+            let score = scorer.score(line);
+            if len == n - 1 && score <= best[len - 1].1 {
+                continue;
+            }
+            if score == 0 && line.trim().is_empty() {
+                continue;
+            }
+            len = (len + 1).min(n - 1);
+            let mut j = len - 1;
+            while j > 0 && score > best[j - 1].1 {
+                best[j] = best[j - 1];
+                j -= 1;
+            }
+            best[j] = (i, score);
+        }
+        best[..len].sort_unstable();
+        let mut selected = Vec::with_capacity(len + 1);
+        selected.push((start + first as u32, truncate(lines[first].trim_end(), 160)));
+        selected.extend(best[..len].iter().map(|&(i, _)| (start + i as u32, truncate(lines[i].trim_end(), 160))));
+        return selected;
     }
     let mut scored: Vec<(usize, usize)> =
         lines.iter().enumerate().skip(first + 1).map(|(i, l)| (i, scorer.score(l))).filter(|(_, s)| *s > 0).collect();
@@ -232,6 +297,19 @@ mod tests {
             fill(&index, &mut hits, &terms, n);
             assert_eq!(hits.iter().map(|h| &h.snippet).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn full_file_read_handles_growth_truncation_and_invalid_suffixes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("edited.rs");
+        let mut buf = vec![0u8; 3];
+        for text in ["a読取", "a", "", "still\nvalid", "😀"] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(source(std::fs::File::open(&path).unwrap(), &mut buf).unwrap(), text);
+        }
+        std::fs::write(&path, b"read\n\xff").unwrap();
+        assert_eq!(source(std::fs::File::open(&path).unwrap(), &mut buf).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]

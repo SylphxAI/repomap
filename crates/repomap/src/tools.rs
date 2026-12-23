@@ -40,6 +40,7 @@ pub fn definitions(include_legacy: bool) -> Vec<Value> {
             "description": "Hybrid code search over AST chunks (whole functions, methods, classes): symbol names, BM25 keywords and a local code embedding model, so identifiers and plain questions both work, e.g. \"parseConfig\", \"refresh token expiry\" or \"where are failed requests retried\". Returns ranked file:line ranges with the matching lines.",
             "inputSchema": {"type": "object", "required": ["query"], "properties": {
                 "query": {"type": "string"},
+                "focus_lines": {"type": "boolean", "description": "Prioritize source locations within each file for long or multiline reports."},
                 "limit": {"type": "integer", "description": "Max results (default 10)."},
                 "path": {"type": "string", "description": "Only files whose path starts with or contains this."},
                 "kind": {"type": "string", "enum": ["function", "method", "class", "struct", "interface", "trait", "enum", "type", "module", "macro"]},
@@ -348,7 +349,11 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
             };
             // Keep the existing Value conversion for JSON, including the
             // numeric representation of f32 scores and object key order.
-            let result = index.search(query, &opts);
+            let result = if args.get("focus_lines").and_then(Value::as_bool) == Some(true) {
+                index.search_focused(query, &opts)
+            } else {
+                index.search(query, &opts)
+            };
             let text = if render == SearchRender::Json { String::new() } else { result.text() };
             let json = if render == SearchRender::Text { Value::Null } else { serde_json::to_value(result).unwrap_or(Value::Null) };
             Ok(Output { text, json })
