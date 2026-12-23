@@ -448,62 +448,7 @@ fn words_from_tokens(tokens: &[String]) -> Vec<String> {
 }
 
 mod paths;
-use paths::PathWords;
-
-/// Share of query words found in a file's name or parent folder; a word and a
-/// name part match when one starts with the other and the shorter has 3+
-/// letters ("route" ~ "routing", "dependency" ~ "dependencies").
-fn path_match(path: &str, words: &[String]) -> f32 {
-    let mut segs = path.rsplit('/');
-    let name = segs.next().unwrap_or(path);
-    let stem = name.split('.').next().unwrap_or(name);
-    let mut parts = tokenize(stem);
-    if let Some(dir) = segs.next() {
-        parts.extend(tokenize(dir));
-    }
-    let hit = words
-        .iter()
-        .filter(|w| {
-            parts.iter().any(|p| {
-                let (short, long) = if w.len() <= p.len() { (w.as_str(), p.as_str()) } else { (p.as_str(), w.as_str()) };
-                // Tokenizer output is ASCII, so trimming the last two letters
-                // is a slice, not an allocation for every path-word pair.
-                short.len() >= 3 && (long.starts_with(short) || short.len() > 5 && long.starts_with(&short[..short.len() - 2]))
-            })
-        })
-        .count();
-    let r = hit as f32 / words.len() as f32;
-    if r >= 0.1 {
-        r
-    } else {
-        0.0
-    }
-}
-
-/// Tests, examples, docs, compatibility shims and re-export files rank lower.
-fn path_penalty(f: &crate::index::FileEntry) -> f32 {
-    use crate::index::Role;
-    let p = f.path.as_str();
-    let name = p.rsplit('/').next().unwrap_or(p);
-    let mut w = match f.role {
-        Role::Core => 1.0,
-        Role::Test => 0.3,
-        Role::Example | Role::Doc | Role::Bench => 0.3,
-    };
-    if p.split('/').any(|s| s.eq_ignore_ascii_case("compat") || s.eq_ignore_ascii_case("_compat") || s.eq_ignore_ascii_case("legacy")) {
-        w *= 0.3;
-    }
-    if name.eq_ignore_ascii_case("__init__.py") || name.eq_ignore_ascii_case("package-info.java") {
-        w *= 0.5;
-    }
-    if name.as_bytes().last_chunk::<5>().is_some_and(|ext| ext.eq_ignore_ascii_case(b".d.ts")) {
-        w *= 0.7;
-    }
-    if f.lang.is_none() {
-        w *= 0.85;
-    }
-    w
-}
+use paths::{path_match, path_penalty, PathWords};
 
 mod joint;
 #[cfg(test)]
