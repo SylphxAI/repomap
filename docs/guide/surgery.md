@@ -32,7 +32,9 @@ A brief estimates one token per four UTF-8 bytes. It can omit bodies to fit. The
 
 ## Interpret search ranges
 
-For an edit request or issue report, a uniquely matching line can narrow a hit to its enclosing syntax node. The hit's `start` and `end` are inclusive. The nested `symbol.line` and `symbol.end` still describe the complete declaration. Only a verified declaration anchor from a brief can authorize a replacement. An exact statement is an inspection target. It can differ from the lines ultimately changed.
+For a long or multiline issue, search combines the original ranking with title and body matches, declaration specificity and connections to leading files. The weights come from a regularized fit on the separate 300-report development split. No training happens during indexing or querying.
+
+For an edit request or issue report, a uniquely matching line can narrow a hit to its enclosing syntax node. The hit's `start` and `end` are inclusive. The nested `symbol.line` and `symbol.end` still describe the complete declaration. Only a verified declaration anchor from a brief can authorize a replacement. One additional hit can show a statement inside a returned declaration. It consumes one slot in the requested limit. Check the symbol identity when counting distinct targets. An exact statement is an inspection target. It can differ from the lines ultimately changed.
 
 For short change requests, a uniquely named API among the strongest candidates can bring a small set of direct production callers into the results. Explicit path and kind filters disable this expansion.
 
