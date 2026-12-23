@@ -1,4 +1,5 @@
 use super::*;
+mod symbols;
 
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
@@ -75,25 +76,19 @@ impl Index {
 
         // Symbol-name matches.
         let mut sym_scores: Vec<(u32, f32)> = Vec::new();
+        let dotted = ql.contains('.');
+        let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
         if !ql.is_empty() {
             for (i, s) in self.symbols.iter().enumerate() {
                 let nl = self.names_lower[i].as_str();
-                let score = if nl == ql || (s.owner.is_some() && ql.contains('.') && s.qualified().to_ascii_lowercase() == ql) {
+                let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
                     3.0
                 } else if single_word && nl.starts_with(&ql) && ql.len() >= 3 {
                     2.0
                 } else if single_word && ql.len() >= 4 && nl.contains(&ql) {
                     1.5
-                } else if qtoks.len() > 1 {
-                    let ntoks = tokenize(&s.name);
-                    let hit = qtoks.iter().filter(|t| ntoks.contains(t)).count();
-                    if hit >= 2 {
-                        hit as f32 / qtoks.len() as f32
-                    } else {
-                        0.0
-                    }
                 } else {
-                    0.0
+                    overlap.as_ref().map_or(0.0, |terms| terms.score(&s.name, nl))
                 };
                 if score > 0.0 && path_ok(s.file) && kind_ok(Some(i as u32)) {
                     sym_scores.push((i as u32, score + self.sym_rank[i] * 0.5));
@@ -107,18 +102,22 @@ impl Index {
         // many symbols says little and is skipped.
         let mut id_syms: Vec<(u32, f32)> = Vec::new();
         if t.wi > 0.0 && !qt.idents.is_empty() {
-            let wanted: HashSet<String> = qt.idents.iter().map(|i| i.to_ascii_lowercase()).collect();
-            let mut count: HashMap<&str, u32> = HashMap::new();
-            for nl in &self.names_lower {
-                if wanted.contains(nl.as_str()) {
-                    *count.entry(nl.as_str()).or_default() += 1;
+            // Count across the whole index before applying filters. Retain
+            // only enough indices to detect names above the frequency cap.
+            let mut wanted: HashMap<String, Vec<u32>> = qt.idents.iter().map(|i| (i.to_ascii_lowercase(), Vec::new())).collect();
+            for (i, nl) in self.names_lower.iter().enumerate() {
+                if let Some(ids) = wanted.get_mut(nl.as_str()) {
+                    if ids.len() <= t.symcap {
+                        ids.push(i as u32);
+                    }
                 }
             }
-            for (i, s) in self.symbols.iter().enumerate() {
-                let nl = self.names_lower[i].as_str();
-                let Some(&c) = count.get(nl) else { continue };
-                if c as usize <= t.symcap && path_ok(s.file) && kind_ok(Some(i as u32)) {
-                    id_syms.push((i as u32, 1.0 / c as f32 + self.sym_rank[i] * 0.5));
+            for ids in wanted.values().filter(|ids| ids.len() <= t.symcap) {
+                for &id in ids {
+                    let i = id as usize;
+                    if path_ok(self.symbols[i].file) && kind_ok(Some(id)) {
+                        id_syms.push((id, 1.0 / ids.len() as f32 + self.sym_rank[i] * 0.5));
+                    }
                 }
             }
             id_syms.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -376,13 +375,14 @@ fn path_match(path: &str, words: &[String]) -> f32 {
     if let Some(dir) = segs.next() {
         parts.extend(tokenize(dir));
     }
-    let stem_of = |w: &str| -> String { w.chars().take(w.chars().count().saturating_sub(if w.len() > 5 { 2 } else { 0 })).collect() };
     let hit = words
         .iter()
         .filter(|w| {
             parts.iter().any(|p| {
                 let (short, long) = if w.len() <= p.len() { (w.as_str(), p.as_str()) } else { (p.as_str(), w.as_str()) };
-                short.len() >= 3 && (long.starts_with(short) || long.starts_with(&stem_of(short)) && stem_of(short).len() >= 4)
+                // Tokenizer output is ASCII, so trimming the last two letters
+                // is a slice, not an allocation for every path-word pair.
+                short.len() >= 3 && (long.starts_with(short) || short.len() > 5 && long.starts_with(&short[..short.len() - 2]))
             })
         })
         .count();

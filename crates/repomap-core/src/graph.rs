@@ -26,37 +26,35 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     let mut imports: Vec<Vec<u32>> = vec![Vec::new(); n];
     for (i, f) in facts.iter().enumerate() {
         let Some(lang) = index.files[i].lang else { continue };
-        let mut set: Vec<u32> = Vec::new();
         for spec in &f.imports {
-            for t in resolver.resolve(i as u32, lang, spec) {
-                if t != i as u32 && !set.contains(&t) {
-                    set.push(t);
-                }
-            }
+            imports[i].extend(resolver.resolve(i as u32, lang, spec).into_iter().filter(|&t| t != i as u32));
         }
-        imports[i] = set;
     }
+    drop(resolver);
 
     lap("imports");
-    // 2. Calls -> symbol edges.
-    let mut sym_edges: Vec<SymEdge> = Vec::new();
-    let mut file_calls: HashMap<(u32, u32), u32> = HashMap::new();
-    for (i, f) in facts.iter().enumerate() {
-        if f.calls.is_empty() {
-            continue;
-        }
+    // 2. Resolve calls and aggregate one row of file edges at a time. File ids
+    // are dense, so a reusable row replaces two graph-wide hash tables. Only
+    // the touched destinations are sorted and reset for each source.
+    let mut sym_edges = Vec::new();
+    let mut file_edges = Vec::new();
+    let mut imported = vec![false; n];
+    let mut calls = vec![0u32; n];
+    let mut seen = HashSet::new();
+    let mut cands = Vec::new();
+    for (i, (f, mut targets)) in facts.iter().zip(imports).enumerate() {
         let entry = &index.files[i];
         let base = entry.sym_start;
-        let imported: HashSet<u32> = imports[i].iter().copied().collect();
+        targets.retain(|&to| !std::mem::replace(&mut imported[to as usize], true));
         let dir = parent_dir(&entry.path);
         let same_package = matches!(
             entry.lang,
             Some(Lang::Go) | Some(Lang::Java) | Some(Lang::CSharp) | Some(Lang::Rust) | Some(Lang::Kotlin) | Some(Lang::Swift)
         );
-        let mut seen: HashSet<(Option<u32>, u32)> = HashSet::new();
+        seen.clear();
         for c in &f.calls {
-            let Some(cands) = index.by_name.get(&c.name) else { continue };
-            if cands.len() > 400 {
+            let Some(ids) = index.by_name.get(&c.name) else { continue };
+            if ids.len() > 400 {
                 continue;
             }
             let caller = c.from.map(|s| s + base);
@@ -71,18 +69,22 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
                     sym.kind.is_callable() || matches!(sym.kind, crate::parse::Kind::Class | crate::parse::Kind::Struct)
                 }
             };
-            let cands: Vec<u32> = cands.iter().copied().filter(ok).collect();
+            cands.clear();
+            cands.extend(ids.iter().copied().filter(ok));
             if cands.is_empty() {
                 continue;
             }
-            let chosen = choose_target(index, i as u32, caller, c, cands, &imported, dir, same_package);
-            for to in chosen.into_iter().take(3) {
-                let to_file = index.symbols[to as usize].file;
-                if to_file != i as u32 {
-                    *file_calls.entry((i as u32, to_file)).or_insert(0) += 1;
+            choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);
+            for &to in cands.iter().take(3) {
+                let to_file = index.symbols[to as usize].file as usize;
+                if to_file != i {
+                    if calls[to_file] == 0 && !imported[to_file] {
+                        targets.push(to_file as u32);
+                    }
+                    calls[to_file] += 1;
                 }
                 if let Some(from) = caller {
-                    if seen.insert((Some(from), to)) {
+                    if seen.insert((from, to)) {
                         sym_edges.push(SymEdge {
                             from,
                             to,
@@ -93,22 +95,18 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
                 }
             }
         }
+        targets.sort_unstable();
+        file_edges.extend(targets.into_iter().map(|to| FileEdge {
+            from: i as u32,
+            to,
+            imports: u32::from(std::mem::take(&mut imported[to as usize])),
+            calls: std::mem::take(&mut calls[to as usize]),
+        }));
     }
+    drop((seen, cands, imported, calls));
 
     lap("calls");
-    // 3. Aggregate file edges.
-    let mut agg: HashMap<(u32, u32), FileEdge> = HashMap::new();
-    for (i, list) in imports.iter().enumerate() {
-        for &t in list {
-            agg.entry((i as u32, t)).or_insert(FileEdge { from: i as u32, to: t, imports: 0, calls: 0 }).imports += 1;
-        }
-    }
-    for ((a, b), cnt) in file_calls {
-        agg.entry((a, b)).or_insert(FileEdge { from: a, to: b, imports: 0, calls: 0 }).calls += cnt;
-    }
-    let mut file_edges: Vec<FileEdge> = agg.into_values().collect();
-    file_edges.sort_by_key(|e| (e.from, e.to));
-
+    // 3. Build adjacency lists.
     let ns = index.symbols.len();
     let mut sym_out = vec![Vec::new(); ns];
     let mut sym_in = vec![Vec::new(); ns];
@@ -162,6 +160,16 @@ const GENERIC_METHODS: &[&str] = &[
     "trim", "lower", "upper",
 ];
 
+/// Keep the preferred subset in the caller's scratch buffer when nonempty.
+/// Stable order matters because only the first three matches become edges.
+fn prefer(cands: &mut Vec<u32>, matches: impl Fn(&u32) -> bool) -> bool {
+    if !cands.iter().any(&matches) {
+        return false;
+    }
+    cands.retain(matches);
+    true
+}
+
 // allow-reason: private call-resolution helper; every argument is a distinct input of the choice.
 #[allow(clippy::too_many_arguments)]
 fn choose_target(
@@ -169,54 +177,46 @@ fn choose_target(
     file: u32,
     caller: Option<u32>,
     c: &crate::parse::CallFact,
-    cands: Vec<u32>,
-    imported: &HashSet<u32>,
+    cands: &mut Vec<u32>,
+    imported: &[bool],
     dir: &str,
     same_package: bool,
-) -> Vec<u32> {
+) {
     let sym = |s: &u32| &index.symbols[*s as usize];
-    let local: Vec<u32> = cands.iter().copied().filter(|s| sym(s).file == file).collect();
+    let local = |s: &u32| sym(s).file == file;
+    let via_import = |s: &u32| imported[sym(s).file as usize];
     if c.member {
         let qual = c.qual.as_deref().unwrap_or("");
         if matches!(qual, "this" | "self" | "Self" | "cls" | "super" | "me") {
-            let owner = caller.and_then(|s| index.symbols[s as usize].owner.clone());
-            let owned: Vec<u32> = local.iter().copied().filter(|s| sym(s).owner == owner).collect();
-            return if owned.is_empty() { local } else { owned };
+            let owner = caller.and_then(|s| index.symbols[s as usize].owner.as_deref());
+            cands.retain(local);
+            prefer(cands, |s| sym(s).owner.as_deref() == owner);
+            return;
         }
-        if !qual.is_empty() {
-            let by_owner: Vec<u32> = cands.iter().copied().filter(|s| sym(s).owner.as_deref() == Some(qual)).collect();
-            if !by_owner.is_empty() {
-                let near: Vec<u32> = by_owner.iter().copied().filter(|s| sym(s).file == file || imported.contains(&sym(s).file)).collect();
-                return if near.is_empty() { by_owner } else { near };
-            }
+        if !qual.is_empty() && prefer(cands, |s| sym(s).owner.as_deref() == Some(qual)) {
+            prefer(cands, |s| local(s) || via_import(s));
+            return;
         }
-        if !local.is_empty() {
-            return local;
-        }
-        let via_import: Vec<u32> = cands.iter().copied().filter(|s| imported.contains(&sym(s).file)).collect();
-        if !via_import.is_empty() && via_import.len() <= 3 {
-            return via_import;
-        }
-        if cands.len() == 1 && c.name.len() >= 4 && !GENERIC_METHODS.contains(&c.name.as_str()) {
-            return cands;
-        }
-        return Vec::new();
     }
-    if !local.is_empty() {
-        return local;
+    if prefer(cands, local) {
+        return;
     }
-    let via_import: Vec<u32> = cands.iter().copied().filter(|s| imported.contains(&sym(s).file)).collect();
-    if !via_import.is_empty() {
-        return via_import;
+    if prefer(cands, via_import) {
+        if c.member && cands.len() > 3 {
+            cands.clear();
+        }
+        return;
     }
-    if cands.len() == 1 {
-        return cands;
-    }
-    let same_dir: Vec<u32> = cands.iter().copied().filter(|s| parent_dir(&index.files[sym(s).file as usize].path) == dir).collect();
-    if same_dir.len() == 1 || (same_package && !same_dir.is_empty() && same_dir.len() <= 3) {
-        same_dir
-    } else {
-        Vec::new()
+    if c.member {
+        if cands.len() != 1 || c.name.len() < 4 || GENERIC_METHODS.contains(&c.name.as_str()) {
+            cands.clear();
+        }
+    } else if cands.len() > 1 {
+        cands.retain(|s| parent_dir(&index.files[sym(s).file as usize].path) == dir);
+        let limit = if same_package { 3 } else { 1 };
+        if cands.len() > limit {
+            cands.clear();
+        }
     }
 }
 
@@ -271,8 +271,9 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
         out_w[e.from as usize] += e.weight();
     }
     let mut rank = vec![1.0 / n as f32; n];
+    let mut next = vec![0f32; n];
     for _ in 0..40 {
-        let mut next = vec![0f32; n];
+        next.fill(0.0);
         let mut dangling = 0f32;
         for i in 0..n {
             if out_w[i] == 0.0 {
@@ -296,12 +297,54 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
     }
     // Normalise so the top file is 1.0.
     let max = rank.iter().cloned().fold(0f32, f32::max).max(1e-12);
-    rank.iter().map(|r| r / max).collect()
+    for r in &mut rank {
+        *r /= max;
+    }
+    rank
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edge_rows_count_each_call_but_only_one_import_and_one_symbol_link() {
+        let root = tempfile::tempdir().unwrap();
+        for (name, text) in [
+            ("a.ts", "import { task } from './z';\nimport './z.ts';\nfunction first() {\n task();\n task();\n other();\n}"),
+            ("b.ts", "function second() { task(); }"),
+            ("c.ts", "import './z';"),
+            ("y.ts", "export function other() {}"),
+            ("z.ts", "export function task() {}"),
+        ] {
+            std::fs::write(root.path().join(name), text).unwrap();
+        }
+        let idx = Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let rows: Vec<_> = idx.file_edges.iter().map(|e| (e.from, e.to, e.imports, e.calls)).collect();
+        assert_eq!(rows, [(0, 3, 0, 1), (0, 4, 1, 2), (1, 4, 0, 1), (2, 4, 1, 0)]);
+        let lines: Vec<_> = idx.sym_edges.iter().map(|e| e.line).collect();
+        assert_eq!(lines, [4, 6, 1]);
+    }
+
+    #[test]
+    fn member_ambiguity_and_owner_preference_survive_buffer_reuse() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["A", "B", "C", "D"] {
+            std::fs::write(root.path().join(format!("{name}.ts")), format!("export class {name} {{ action() {{}} }}")).unwrap();
+        }
+        let src = "import './A'; import './B'; import './C'; import './D';\nfunction run() { obj.action(); }\nfunction explicit() { D.action(); }";
+        std::fs::write(root.path().join("start.ts"), src).unwrap();
+        let idx = Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let edges: Vec<_> = idx.sym_edges.iter().map(|e| (e.line, idx.symbols[e.to as usize].qualified())).collect();
+        assert_eq!(edges, [(3, "D.action".to_owned())]);
+    }
+
+    #[test]
+    fn louvain_breaks_ties_by_id_and_resets_sparse_rows() {
+        // The first node sees 3 before 1, with the same total weight.
+        let edges = [(0, 3, 1.0), (0, 1, 0.5), (0, 1, 0.5), (1, 2, 1.0), (2, 3, 1.0), (4, 4, 0.0)];
+        assert_eq!(louvain(5, &edges), [0, 0, 1, 1, 2]);
+    }
 
     #[test]
     fn louvain_splits_two_cliques() {

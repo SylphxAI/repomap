@@ -2,12 +2,12 @@ name: bench
 
 # Indexing and query benchmarks on large public repositories, and search
 # quality on public question sets, on GitHub-hosted runners. Results land in
-# the job summaries; artifacts retain diagnostics only on failure.
+# the job summaries; retain raw results on both success and failure.
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['scripts/bench.py', 'scripts/bench_search.py', 'bench/**', '.github/workflows/bench.yml']
+    paths: ['scripts/bench*.py', 'crates/repomap-core/src/**', 'bench/**', '.github/workflows/bench.yml']
   release:
     types: [published]
 
@@ -27,11 +27,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked -p sylphx-repomap
+      - name: Validate benchmark tools and record directed calls
+        run: |
+          python3 -m unittest discover -s bench/graph
+          python3 -m unittest discover -s bench/localization -p test_paired_audit.py
+          python3 -m unittest discover -s scripts -p 'test_bench*.py'
+          python3 bench/graph/callers.py target/release/repomap > bench-graph.json
       - name: Clone corpora
         run: |
           set -euo pipefail
           mkdir -p /tmp/corpus && cd /tmp/corpus
-          clone() { git clone -q --depth 1 --branch "$2" "https://github.com/$1" "$(basename $1)"; }
+          clone() { git clone -q --depth 1 --branch "$2" "https://github.com/$1" "$(basename "$1")"; }
           pids=()
           clone microsoft/vscode 1.104.0 & pids+=($!)
           clone rust-lang/rust-analyzer 2026-09-21 & pids+=($!)
@@ -57,11 +63,11 @@ jobs:
           set -euo pipefail
           python3 scripts/bench.py target/release/repomap /tmp/corpus bench-keywords.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        if: always()
         continue-on-error: true
         with:
           name: bench
-          retention-days: 3
+          retention-days: 7
           path: bench*.json
 
   # Search quality: semble's public benchmark (63 repositories, 19 languages,
@@ -72,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      SEMBLE_SHA: 24497845460960db1839c8485319df189a889225
+      SEMBLE_SHA: b470e8324fa2c6b942d3b5abf318913f05845fa8
       BEFORE: 1.2.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -106,13 +112,12 @@ jobs:
           python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-hybrid.json
           REPOMAP_EMBED=0 python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-keywords.json
           python3 scripts/bench_search.py /tmp/before/repomap bench/search $C out/large-before.json
-      - name: semble on the same runner
-        continue-on-error: true
+      - name: Semble 0.9.2 on the same runner
         run: |
           set -euo pipefail
           pip install -q uv
           cd /tmp/semble
-          uv sync -q
+          uv sync -q --frozen
           # Our large-repository questions, in semble's layout.
           cp "$GITHUB_WORKSPACE"/bench/search/annotations/*.json benchmarks/annotations/
           jq -s '.[0] + .[1]' benchmarks/repos.json "$GITHUB_WORKSPACE/bench/search/repos.json" > /tmp/repos.json && cp /tmp/repos.json benchmarks/repos.json
@@ -124,9 +129,9 @@ jobs:
         if: always()
         run: python3 scripts/bench_search.py --summary out >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        if: always()
         continue-on-error: true
         with:
           name: search
-          retention-days: 3
+          retention-days: 7
           path: out/

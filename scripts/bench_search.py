@@ -29,7 +29,7 @@ import time
 from collections import defaultdict
 
 K = 10
-if sys.argv[1] != "--summary":
+if __name__ == "__main__" and sys.argv[1] != "--summary":
     BIN, SUITE, CORPUS, OUT = sys.argv[1:5]
     ONLY = [a for i, a in enumerate(sys.argv) if i > 0 and sys.argv[i - 1] == "--repo"]
 
@@ -37,6 +37,10 @@ if sys.argv[1] != "--summary":
 def clone(spec):
     dest = os.path.join(CORPUS, spec["name"])
     if os.path.isdir(os.path.join(dest, ".git")):
+        cmd = ["git", "-C", dest]
+        if (subprocess.check_output(cmd + ["rev-parse", "HEAD"], text=True).strip() != spec["revision"]
+                or subprocess.check_output(cmd + ["status", "--porcelain", "--ignored"])):
+            raise RuntimeError(f"dirty or wrong revision for {spec['name']}")
         return dest
     os.makedirs(dest, exist_ok=True)
     run = lambda *a: subprocess.run(["git", "-C", dest, *a], check=True, capture_output=True)
@@ -48,8 +52,8 @@ def clone(spec):
 
 
 class Mcp:
-    def __init__(self, root, env):
-        self.p = subprocess.Popen([BIN, "mcp", "--root", root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+    def __init__(self, root, env, binary=None):
+        self.p = subprocess.Popen([binary or BIN, "mcp", "--root", root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.id = 0
         self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "bench", "version": "1"}})
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -85,6 +89,7 @@ class Mcp:
 
 
 def path_matches(a, b):
+    a, b = a.replace(chr(92), "/"), b.replace(chr(92), "/")
     return a == b or a.endswith("/" + b) or b.endswith("/" + a)
 
 
@@ -100,7 +105,7 @@ def rank_of(hits, target):
 def ndcg(ranks, n_relevant):
     if n_relevant == 0:
         return 0.0
-    dcg = sum(1 / math.log2(r + 1) for r in ranks if 1 <= r <= K)
+    dcg = sum(1 / math.log2(r + 1) for r in sorted(set(ranks)) if 1 <= r <= K)
     ideal = sum(1 / math.log2(i + 2) for i in range(min(K, n_relevant)))
     return dcg / ideal
 
@@ -124,8 +129,12 @@ def main():
         root = clone(spec)
         if spec.get("benchmark_root"):
             root = os.path.join(root, spec["benchmark_root"])
-        cache = tempfile.mkdtemp(prefix="repomap-bench-")
+        cache_tmp = tempfile.TemporaryDirectory(prefix="repomap-bench-")
+        cache = cache_tmp.name
         ms_index, stats = index_ms(root, cache)
+        expected = os.environ.get("REPOMAP_EMBED", "1") not in ("0", "false", "off")
+        if "model" in stats and bool(stats["model"]) != expected:
+            raise RuntimeError("embedding mode differs from requested mode")
         mcp = Mcp(root, dict(os.environ, REPOMAP_CACHE_DIR=cache))
         per_cat = defaultdict(list)
         scores, lat = [], []
@@ -138,8 +147,11 @@ def main():
             scores.append(s)
             per_cat[task.get("category", "unknown")].append(s)
         mcp.close()
+        cache_tmp.cleanup()
         row = {
             "repo": spec["name"],
+            "revision": spec["revision"],
+            "model": stats.get("model", "unreported"),
             "language": spec["language"],
             "queries": len(scores),
             "ndcg10": round(statistics.mean(scores), 4),
@@ -191,6 +203,7 @@ def summarize(d):
         return statistics.mean(statistics.mean(v) for v in by.values()) if by else float("nan")
 
     rows = [("repomap (this build)", "hybrid"), ("repomap, keywords only", "keywords"), ("repomap 1.2.2", "before")]
+    print("RepoMap query times include MCP. Semble timings use the Python API. Compare quality across tools.\n")
     print("### semble benchmark: 63 repositories, 19 languages, 1,251 questions (NDCG@10)\n")
     print("| Method | NDCG@10 | architecture | semantic | symbol | index (mean) | query p50 |")
     print("|---|---|---|---|---|---|---|")
@@ -224,7 +237,8 @@ def summarize(d):
             print(f"| {l} | {v['ndcg10']:.3f} |")
 
 
-if sys.argv[1] == "--summary":
-    summarize(sys.argv[2])
-else:
-    main()
+if __name__ == "__main__":
+    if sys.argv[1] == "--summary":
+        summarize(sys.argv[2])
+    else:
+        main()
