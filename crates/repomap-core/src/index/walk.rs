@@ -239,7 +239,20 @@ pub(super) fn scan(root: &Path, trace: Option<&inventory::Trace>) -> Result<Vec<
     }
     let overrides = ov.build()?;
     let out = Mutex::new(Vec::new());
-    WalkBuilder::new(root)
+    if let Some(t) = trace {
+        t.before.begin(root);
+    }
+    let mut builder = WalkBuilder::new(root);
+    if let Some(t) = trace {
+        let capture = t.before.clone();
+        builder.filter_entry(move |e| {
+            if e.file_type().is_some_and(|t| t.is_dir()) {
+                capture.observe(e.path());
+            }
+            true
+        });
+    }
+    builder
         .hidden(true)
         .git_ignore(true)
         .git_global(true)

@@ -159,7 +159,7 @@ pub(super) fn load(root: &Path, path: &Path, opts: &BuildOptions, start: Instant
         // Overlap the two independent validations on a transferred base.
         // Do not retain source bytes or accept the sender's filesystem stamps.
         let walking = scope.spawn(|| -> Result<_> {
-            let (rows, deferred) = defer_fixtures(inventory::load(root, fresh)?, opts);
+            let (rows, deferred) = defer_fixtures(inventory::candidates(root)?, opts);
             let hashes = if fresh { Some(source_digests(&rows)?) } else { None };
             Ok((rows, deferred, hashes))
         });
