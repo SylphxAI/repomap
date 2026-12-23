@@ -180,17 +180,28 @@ impl Mounted {
         }
         ensure!(offset == map.len(), "unexpected trailing data");
         let walk_ms = start.elapsed().as_millis();
+        // These optional stamps only describe files previously checked against
+        // this exact base in the local checkout. Always walk the current tree.
+        let ledger = receipt.with_file_name("verified-rows");
+        let binding = snapshot::digest(ledger.as_os_str().as_encoded_bytes());
+        let stamps = read_stamps(&ledger, base.files.len(), binding);
         // The working tree, including new and deleted files, owns membership.
         // Never trust stamps from another machine or Git's assumption of cleanliness.
         let checked = candidates
             .par_iter()
             .map(|c| -> Result<_> {
+                let record = records.get(c.path.as_str());
+                if let Some((i, span)) = record {
+                    if c.size == base.files[*i].bytes && c.mtime != 0 && stamps.get(*i) == Some(&c.mtime) {
+                        return Ok(Some(Ok(span.clone())));
+                    }
+                }
                 let bytes = std::fs::read(&c.abs)?;
                 let src = String::from_utf8_lossy(&bytes);
                 if looks_generated(&src) {
                     return Ok(None);
                 }
-                if let Some((i, span)) = records.get(c.path.as_str()) {
+                if let Some((i, span)) = record {
                     if base.files[*i].digest == crate::surgery::digest(&src) {
                         return Ok(Some(Ok(span.clone())));
                     }
@@ -198,6 +209,16 @@ impl Mounted {
                 Ok(Some(Err(Box::new(parse::extract(&c.path, c.lang, &src)))))
             })
             .collect::<Result<Vec<_>>>()?;
+        if cfg!(unix) && stamps.is_empty() && !base.files.is_empty() {
+            let mut verified = vec![0u64; base.files.len()];
+            for (c, row) in candidates.iter().zip(&checked) {
+                if matches!(row, Some(Ok(_))) {
+                    verified[records[c.path.as_str()].0] = c.mtime;
+                }
+            }
+            // Reuse the atomic, checksummed cache writer. Zero is always a miss.
+            let _ = snapshot::publish(&ledger, &(binding, verified), true, true);
+        }
         let mut stats = Stats { walk_ms, files_seen: candidates.len(), ..Default::default() };
         stats.files_cached = checked.iter().filter(|r| matches!(r, Some(Ok(_)))).count();
         stats.files_parsed = checked.iter().filter(|r| matches!(r, Some(Err(_)))).count();
@@ -220,7 +241,7 @@ impl Mounted {
                     Ok((c, CacheEntry { mtime: c.mtime, size: c.size, facts }))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            assemble_with_snapshot(root.to_owned(), kept, None, Some(&base))
+            assemble_with_snapshot(root.to_owned(), kept, None, Some(&base.prior_edges()?))
         };
         index.model_id = model;
         index.deferred = deferred;
@@ -249,4 +270,59 @@ fn tree_stamp(files: &[Candidate]) -> [u8; 32] {
         hash.update(f.mtime.to_le_bytes());
     }
     hash.finalize().into()
+}
+
+// Ordered by base row, never by traversal position. Removing an unrelated
+// file or inserting a path cannot transfer its stamp to a different source.
+fn read_stamps(path: &Path, count: usize, binding: [u8; 32]) -> Vec<u64> {
+    fn checked(path: &Path, count: usize, binding: [u8; 32]) -> Option<Vec<u64>> {
+        use std::io::Read;
+        let m = path.symlink_metadata().ok()?;
+        let max = 74 + 10 * count as u64;
+        if !m.is_file() || m.len() > max {
+            return None;
+        }
+        let mut buf = Vec::with_capacity(m.len() as usize);
+        std::fs::File::open(path).ok()?.take(max + 1).read_to_end(&mut buf).ok()?;
+        let (body, sum) = buf.split_at_checked(buf.len().checked_sub(32)?)?;
+        if snapshot::digest(body) != sum {
+            return None;
+        }
+        let (len, mut bytes) = postcard::take_from_bytes::<usize>(body.strip_prefix(&binding)?).ok()?;
+        if len != count || len > bytes.len() {
+            return None;
+        }
+        let mut entries = Vec::with_capacity(len);
+        for _ in 0..len {
+            let (stamp, tail) = postcard::take_from_bytes::<u64>(bytes).ok()?;
+            entries.push(stamp);
+            bytes = tail;
+        }
+        bytes.is_empty().then_some(entries)
+    }
+    if cfg!(unix) {
+        checked(path, count, binding).unwrap_or_default()
+    } else {
+        Vec::new()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn validated_rows_reject_corruption_and_other_bases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("receipt");
+        let rows = vec![123u64, 0, u64::MAX];
+        let binding = [7u8; 32];
+        snapshot::publish(&path, &(binding, &rows), true, true).unwrap();
+        assert_eq!(read_stamps(&path, 3, binding), rows);
+        assert!(read_stamps(&path, 3, [8; 32]).is_empty());
+        assert!(read_stamps(&path, 2, binding).is_empty());
+        let mut raw = std::fs::read(&path).unwrap();
+        raw[34] ^= 1;
+        std::fs::write(&path, raw).unwrap();
+        assert!(read_stamps(&path, 3, binding).is_empty());
+    }
 }

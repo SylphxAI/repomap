@@ -1,9 +1,11 @@
-//! Rebind changed source rows. A namespace change can affect arbitrarily
-//! distant unbound calls, so the fast path requires stable declaration slots.
+//! Rebind changed declarations and potential callers. An added overload
+//! can affect calls with no current edge, so include unbound names too.
 use super::*;
 pub(super) struct Reuse<'a> {
     pub(super) clean: Vec<bool>,
     old: &'a Index,
+    // Only allocated when a declaration insertion or removal shifts global ids.
+    renumber: Option<Vec<u32>>,
 }
 
 impl Reuse<'_> {
@@ -15,7 +17,12 @@ impl Reuse<'_> {
         };
         let file = &self.old.files[i];
         let start = se.partition_point(|e| e.from < file.sym_start);
-        syms.extend(se[start..].iter().take_while(|e| e.from < file.sym_end).cloned());
+        let row = se[start..].iter().take_while(|e| e.from < file.sym_end);
+        if let Some(ids) = &self.renumber {
+            syms.extend(row.map(|e| SymEdge { from: ids[e.from as usize], to: ids[e.to as usize], ..*e }));
+        } else {
+            syms.extend(row.cloned());
+        }
         let start = fe.partition_point(|e| e.from < i as u32);
         files.extend(fe[start..].iter().take_while(|e| e.from == i as u32).cloned());
     }
@@ -35,8 +42,11 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
         return false;
     }
     let mut clean = Vec::with_capacity(facts.len());
+    let mut affected = HashSet::new();
+    let mut modules = Vec::new();
+    let mut shifted = false;
     for (i, (file, prev)) in index.files.iter().zip(&old.files).enumerate() {
-        if file.path != prev.path || file.sym_start != prev.sym_start || file.sym_end != prev.sym_end {
+        if file.path != prev.path || file.lang != prev.lang {
             return false;
         }
         let unchanged = file.digest == prev.digest;
@@ -44,15 +54,60 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
         if unchanged {
             continue;
         }
-        if file.lang.is_none() || old.forwards.get(i) != Some(&forwarding(facts[i])) {
+        // Manifest and project changes can alter import resolution globally.
+        if file.lang.is_none() {
             return false;
         }
-        for id in index.file_symbols(i as u32) {
+        if old.forwards[i] != forwarding(facts[i]) {
+            modules.push(i);
+        }
+        let new = index.file_symbols(i as u32);
+        let prior = old.file_symbols(i as u32);
+        if new.len() != prior.len() {
+            shifted = true;
+            affected.extend(new.map(|id| index.symbols[id].name.as_str()));
+            affected.extend(prior.map(|id| old.symbols[id].name.as_str()));
+            continue;
+        }
+        for (id, before) in new.zip(prior) {
             let a = &index.symbols[id];
-            let b = &old.symbols[id];
-            if a.name != b.name || a.owner != b.owner || a.parent != b.parent || a.kind != b.kind || a.arity != b.arity {
-                return false;
+            let b = &old.symbols[before];
+            let parent = |s: &crate::index::Symbol, base| s.parent.map(|p| p - base);
+            if a.name != b.name
+                || a.owner != b.owner
+                || parent(a, file.sym_start) != parent(b, prev.sym_start)
+                || a.kind != b.kind
+                || a.arity != b.arity
+            {
+                affected.extend([a.name.as_str(), b.name.as_str()]);
             }
+        }
+    }
+    invalidate_names(facts, affected, &mut clean);
+    invalidate_imports(old, modules, &mut clean);
+    // Every declaration in a resized file and every possible caller of those
+    // declarations is dirty. No copied endpoint can land in that file.
+    let renumber = shifted.then(|| {
+        let mut ids = vec![u32::MAX; old.symbols.len()];
+        for (i, prev) in old.files.iter().enumerate() {
+            let next = &index.files[i];
+            if prev.sym_end - prev.sym_start == next.sym_end - next.sym_start {
+                for (src, dst) in (prev.sym_start..prev.sym_end).zip(next.sym_start..next.sym_end) {
+                    ids[src as usize] = dst;
+                }
+            }
+        }
+        ids
+    });
+    if let Some(ids) = &renumber {
+        let mut mark = |edge: &SymEdge| {
+            if ids[edge.to as usize] == u32::MAX {
+                clean[old.symbols[edge.from as usize].file as usize] = false;
+            }
+        };
+        old.sym_edges.iter().for_each(&mut mark);
+        if let Some((edges, _)) = &old.broad {
+            edges.iter().for_each(mark);
         }
     }
     let count = clean.iter().filter(|&&c| c).count();
@@ -60,14 +115,70 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
         return false;
     }
     index.stats.reused_graph_rows = count;
-    link_rows(index, facts, Some(Reuse { clean, old }));
+    link_rows(index, facts, Some(Reuse { clean, old, renumber }));
     true
+}
+
+// Follow aliases backwards, including multiple forwarding hops and cycles.
+// A name-only overapproximation is safe even for an ambiguous wildcard path.
+fn invalidate_names<'a>(facts: &[&'a FileFacts], mut names: HashSet<&'a str>, clean: &mut [bool]) {
+    if names.is_empty() {
+        return;
+    }
+    let mut aliases: HashMap<&str, Vec<&str>> = HashMap::new();
+    for f in facts {
+        for item in &f.reexports {
+            if let Some(source) = item.original.as_deref() {
+                aliases.entry(source).or_default().push(&item.name);
+            }
+        }
+    }
+    let mut pending: Vec<_> = names.iter().copied().collect();
+    while let Some(name) = pending.pop() {
+        for &alias in aliases.get(name).into_iter().flatten() {
+            if names.insert(alias) {
+                pending.push(alias);
+            }
+        }
+    }
+    for (keep, f) in clean.iter_mut().zip(facts) {
+        *keep = *keep
+            && !f.calls.iter().any(|c| names.contains(c.name.as_str()))
+            && !f.bindings.iter().any(|b| b.rename.as_deref().is_some_and(|s| names.contains(s)));
+    }
+}
+
+// If a module changes its forwarding rules, the old callers must be
+// reconsidered even when no declaration changed. Import edges are recorded
+// independently of successful symbol resolution.
+fn invalidate_imports(old: &Index, mut pending: Vec<usize>, clean: &mut [bool]) {
+    if pending.is_empty() {
+        return;
+    }
+    let mut visited = vec![false; clean.len()];
+    while let Some(module) = pending.pop() {
+        if std::mem::replace(&mut visited[module], true) {
+            continue;
+        }
+        for &id in &old.file_in[module] {
+            let edge = &old.file_edges[id as usize];
+            if edge.imports == 0 {
+                continue;
+            }
+            let source = edge.from as usize;
+            clean[source] = false;
+            if old.forwards[source].is_some() {
+                pending.push(source);
+            }
+        }
+    }
 }
 
 impl Reuse<'_> {
     pub(super) fn same_topology(&self, syms: &[SymEdge], files: &[FileEdge]) -> bool {
         let (se, fe) = self.old.broad.as_ref().map(|(a, b)| (a, b)).unwrap_or((&self.old.sym_edges, &self.old.file_edges));
-        files.len() == fe.len()
+        self.renumber.is_none()
+            && files.len() == fe.len()
             && syms.len() == se.len()
             && fe.iter().zip(files).all(|(a, b)| (a.from, a.to, a.imports, a.calls) == (b.from, b.to, b.imports, b.calls))
             && se.iter().zip(syms).all(|(a, b)| (a.from, a.to, a.kind) == (b.from, b.to, b.kind))
@@ -159,7 +270,87 @@ mod tests {
         }
         fs::write(src, "def stop(): pass").unwrap();
         let invalid = Index::refresh(root, &opts, Some(&prior)).unwrap();
-        assert_eq!(invalid.stats.relinked_graph_rows, 3);
-        assert_eq!(invalid.stats.reused_graph_rows, 0);
+        assert_eq!(invalid.stats.relinked_graph_rows, 2);
+        assert_eq!(invalid.stats.reused_graph_rows, 1);
+    }
+
+    fn serialized(i: &Index) -> Vec<u8> {
+        postcard::to_stdvec(&(
+            &i.broad,
+            &i.sym_edges,
+            &i.sym_in,
+            &i.sym_out,
+            &i.file_edges,
+            &i.file_in,
+            &i.file_out,
+            &i.file_rank,
+            &i.sym_rank,
+            &i.community,
+            &i.communities,
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn edits_rebind_missing_calls_and_remap_unrelated_edges() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let write = |name: &str, src: &str| fs::write(root.join(name), src).unwrap();
+        write("a.py", "def existing(x): return x");
+        write("b.py", "def waiting(): return fresh(1)");
+        write("c.py", "from a import existing as invoke\ndef user(): return invoke(1)");
+        write("d.py", "def stable(): return target()");
+        write("e.py", "def target(): return 42");
+        let opts = BuildOptions { use_cache: false, ..Default::default() };
+        let mut old = Index::build(root, &opts).unwrap();
+        for (source, count) in [
+            ("def existing(x,y): return x+y", 2),
+            ("def fresh(x): return x\ndef existing(x,y): return fresh(x)", 3),
+            ("def fresh(x): return x", 3),
+            ("def existing(x): return x", 3),
+        ] {
+            write("a.py", source);
+            let live = Index::refresh(root, &opts, Some(&old)).unwrap();
+            let reference = Index::build(root, &opts).unwrap();
+            assert_eq!(serialized(&live), serialized(&reference), "{source}");
+            assert_eq!(live.stats.relinked_graph_rows, count, "{source}");
+            assert_eq!(live.stats.reused_graph_rows, 5 - count);
+            old = live;
+        }
+    }
+
+    #[test]
+    fn transitive_aliases_and_barrel_retargets_match_full_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let write = |name: &str, src: &str| fs::write(root.join(name), src).unwrap();
+        write("client.ts", "import { api as submit } from './public'; function main(){submit(42)}");
+        write("public.ts", "export { schedule as api } from './bridge'");
+        write("bridge.ts", "export { build as schedule } from './lib'");
+        write("lib.ts", "export function build(x:number){}");
+        write("next.ts", "export function build(x:number){}");
+        write("island.ts", "export function idle(){}");
+        let opts = BuildOptions { use_cache: false, ..Default::default() };
+        let mut old = Index::build(root, &opts).unwrap();
+        for (path, src, target) in [
+            ("lib.ts", "export function rename(x:number){}", None),
+            ("lib.ts", "export function build(x:number){}", Some("lib.ts")),
+            ("bridge.ts", "export { build as schedule } from './next'", Some("next.ts")),
+            ("bridge.ts", "export { schedule } from './public'", None),
+            ("bridge.ts", "export { build as schedule } from './lib'", Some("lib.ts")),
+        ] {
+            write(path, src);
+            let live = Index::refresh(root, &opts, Some(&old)).unwrap();
+            let reference = Index::build(root, &opts).unwrap();
+            assert_eq!(serialized(&live), serialized(&reference), "{src}");
+            assert!(live.stats.reused_graph_rows > 0);
+            let called = live
+                .sym_edges
+                .iter()
+                .find(|e| live.symbols[e.from as usize].name == "main")
+                .map(|e| live.files[live.symbols[e.to as usize].file as usize].path.as_str());
+            assert_eq!(called, target, "{src}");
+            old = live;
+        }
     }
 }

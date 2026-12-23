@@ -105,6 +105,17 @@ impl std::ops::Index<usize> for Symbols {
     }
 }
 
+impl Index {
+    // The base is consumed only as the source of edges when rebinding.
+    // Query-only name tables and Git metadata belong to the new live index.
+    pub(super) fn prior_edges(self) -> Result<Self> {
+        let pages = self.symbols.pages.as_ref().context("missing immutable symbol pages")?;
+        let edges = postcard::from_bytes(&pages.data[pages.nav.clone()])?;
+        self.navigation.get_or_init(|| edges);
+        Ok(self)
+    }
+}
+
 impl Deref for Index {
     type Target = Navigation;
     fn deref(&self) -> &Navigation {
