@@ -145,3 +145,32 @@ fn changed_gate_checks_calls_and_contracts() {
     fs::write(dir.join("schema.sql"), "CREATE TABLE orders (id INTEGER);").unwrap();
     assert_eq!(read(cli(&dir).args(args))["verification"]["diagnostics"], json!([]));
 }
+
+#[test]
+#[cfg(unix)]
+fn published_receipts_revalidate_an_edit_before_the_first_query() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = root(&t);
+    let store = t.path().join("store");
+    let result = read(cli(&dir).args(["index", "--json", "--snapshot"]).arg(&store));
+    let base = Path::new(result["snapshot"].as_str().unwrap());
+    let cache = fs::read_dir(t.path().join("cache")).unwrap().next().unwrap().unwrap().path().join(base.file_name().unwrap());
+    for key in ["verified", "verified-rows", "tree"] {
+        assert!(cache.join(key).is_file(), "{cache:?} {key}");
+    }
+    let source = dir.join("a.ts");
+    let stat = source.metadata().unwrap();
+    let changed = fs::read_to_string(&source).unwrap().replace("charge", "refund");
+    let swap = dir.join("swap");
+    fs::write(&swap, changed).unwrap();
+    fs::File::options().write(true).open(&swap).unwrap().set_modified(stat.modified().unwrap()).unwrap();
+    fs::rename(swap, source).unwrap();
+    let query = ["search", "refund", "--json"];
+    let live = read(cli(&dir).args(query));
+    assert_eq!(live["hits"][0]["symbol"]["name"], "refund");
+    assert_eq!(read(cli(&dir).env("REPOMAP_BASE", base).args(query)), live);
+    let mut bytes = fs::read(base).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(base, bytes).unwrap();
+    assert!(!cli(&dir).env("REPOMAP_BASE", base).args(query).output().unwrap().status.success());
+}

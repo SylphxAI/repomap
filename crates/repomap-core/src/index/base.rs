@@ -65,15 +65,49 @@ impl Index {
             write(&b)?;
         }
         tmp.as_file().sync_all()?;
-        let dest = dir.join(format!("{:x}.rmb", hasher.finalize()));
+        let key = format!("{:x}.rmb", hasher.finalize());
+        let dest = dir.join(&key);
+        let cache = cache_dir(&self.root).join(key);
+        let verified = cache.join("verified");
         match tmp.persist_noclobber(&dest) {
-            Ok(_) => (),
+            Ok(file) => {
+                // The writer hashed every byte of this inode. A path lookup
+                // after publication could observe a replacement instead.
+                if cfg!(unix) {
+                    let meta = file.metadata()?;
+                    let _ = snapshot::publish(&verified, &(walk::file_stamp(&meta), meta.len()), false, false);
+                }
+            }
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
-                mapped(&dest, None)?;
+                mapped(&dest, Some(&verified))?;
             }
             Err(e) => return Err(e.error.into()),
         }
+        if cfg!(unix) {
+            // A concurrently edited tree remains a valid export. Only its
+            // optional, checkout-local acceleration receipts must be withheld.
+            let _ = self.verify_checkout(&cache.join("tree"));
+        }
         Ok(dest)
+    }
+
+    fn verify_checkout(&self, receipt: &Path) -> Result<()> {
+        let (rows, _) = defer_fixtures(inventory::candidates(&self.root)?, &BuildOptions::default());
+        let hashed = source_digests(&rows)?;
+        let mut stamps = vec![0; self.files.len()];
+        let mut count = 0;
+        for (c, digest) in rows.iter().zip(hashed) {
+            let Some(digest) = digest else { continue };
+            let &id = self.path_ix.get(&c.path).context("new file during export")?;
+            let f = &self.files[id as usize];
+            ensure!(c.mtime != 0 && c.size == f.bytes && f.digest == digest && stamps[id as usize] == 0, "tree changed during export");
+            stamps[id as usize] = c.mtime;
+            count += 1;
+        }
+        ensure!(count == self.files.len(), "missing file during export");
+        save_stamps(receipt, &stamps);
+        snapshot::publish(receipt, &tree_stamp(&rows), false, false)?;
+        Ok(())
     }
 }
 
@@ -100,13 +134,39 @@ fn mapped(path: &Path, receipt: Option<&Path>) -> Result<Arc<Mmap>> {
     Ok(Arc::new(map))
 }
 
+type SourceDigests = Vec<Option<[u8; 32]>>;
+
+fn source_digests(rows: &[Candidate]) -> Result<SourceDigests> {
+    rows.par_iter()
+        .map(|c| {
+            let bytes = std::fs::read(&c.abs)?;
+            let src = String::from_utf8_lossy(&bytes);
+            Ok((!looks_generated(&src)).then(|| crate::surgery::digest(&src)))
+        })
+        .collect()
+}
+
+fn save_stamps(receipt: &Path, stamps: &[u64]) {
+    let ledger = receipt.with_file_name("verified-rows");
+    let binding = snapshot::digest(ledger.as_os_str().as_encoded_bytes());
+    let _ = snapshot::publish(&ledger, &(binding, stamps), true, true);
+}
+
 pub(super) fn load(root: &Path, path: &Path, opts: &BuildOptions, start: Instant, loading: std::thread::JoinHandle<()>) -> Result<Index> {
+    let cache = mount_cache(root, path)?;
+    let fresh = !cache.join("verified").exists();
     std::thread::scope(|scope| {
-        let walking = scope.spawn(|| inventory::candidates(root).map(|v| defer_fixtures(v, opts)));
-        let mounted = open(root, path)?;
-        let (candidates, deferred) = walking.join().map_err(|_| anyhow::anyhow!("walk failed"))??;
+        // Overlap the two independent validations on a transferred base.
+        // Do not retain source bytes or accept the sender's filesystem stamps.
+        let walking = scope.spawn(|| -> Result<_> {
+            let (rows, deferred) = defer_fixtures(inventory::candidates(root)?, opts);
+            let hashes = if fresh { Some(source_digests(&rows)?) } else { None };
+            Ok((rows, deferred, hashes))
+        });
+        let mounted = open(root, path, &cache)?;
+        let (candidates, deferred, hashes) = walking.join().map_err(|_| anyhow::anyhow!("walk failed"))??;
         loading.join().map_err(|_| anyhow::anyhow!("model load failed"))?;
-        mounted.attach(root, &candidates, deferred, start)
+        mounted.attach(root, &candidates, deferred, start, hashes.as_deref())
     })
 }
 
@@ -118,12 +178,15 @@ struct Mounted {
     facts: usize,
 }
 
-fn open(root: &Path, path: &Path) -> Result<Mounted> {
+fn mount_cache(root: &Path, path: &Path) -> Result<PathBuf> {
     ensure!(cfg!(target_endian = "little") && std::env::var_os("REPOMAP_BINDINGS").is_none(), "unsupported snapshot configuration");
     ensure!(!path.canonicalize()?.starts_with(root), "base must reside outside the checkout");
     let key = path.file_name().and_then(|s| s.to_str()).context("missing snapshot address")?;
     ensure!(key.len() == 68 && key.ends_with(".rmb") && key.as_bytes()[..64].iter().all(u8::is_ascii_hexdigit), "invalid snapshot name");
-    let cache = cache_dir(root).join(key);
+    Ok(cache_dir(root).join(key))
+}
+
+fn open(root: &Path, path: &Path, cache: &Path) -> Result<Mounted> {
     let map = mapped(path, Some(&cache.join("verified")))?;
     let receipt = cache.join("tree");
     let (h, tail) = postcard::take_from_bytes::<Header>(&map[8..])?;
@@ -146,7 +209,14 @@ fn open(root: &Path, path: &Path) -> Result<Mounted> {
 }
 
 impl Mounted {
-    fn attach(self, root: &Path, candidates: &[Candidate], deferred: Vec<DeferredDir>, start: Instant) -> Result<Index> {
+    fn attach(
+        self,
+        root: &Path,
+        candidates: &[Candidate],
+        deferred: Vec<DeferredDir>,
+        start: Instant,
+        hashes: Option<&[Option<[u8; 32]>]>,
+    ) -> Result<Index> {
         let Self { base, map, receipt, model: required, facts: mut offset } = self;
         let mut base = base;
         let model = crate::semantic::model_id();
@@ -189,8 +259,17 @@ impl Mounted {
         // Never trust stamps from another machine or Git's assumption of cleanliness.
         let checked = candidates
             .par_iter()
-            .map(|c| -> Result<_> {
+            .enumerate()
+            .map(|(row, c)| -> Result<_> {
                 let record = records.get(c.path.as_str());
+                if let Some(digests) = hashes {
+                    let Some(digest) = digests[row] else { return Ok(None) };
+                    if let Some((i, span)) = record {
+                        if base.files[*i].digest == digest {
+                            return Ok(Some(Ok(span.clone())));
+                        }
+                    }
+                }
                 if let Some((i, span)) = record {
                     if c.size == base.files[*i].bytes && c.mtime != 0 && stamps.get(*i) == Some(&c.mtime) {
                         return Ok(Some(Ok(span.clone())));
@@ -217,7 +296,7 @@ impl Mounted {
                 }
             }
             // Reuse the atomic, checksummed cache writer. Zero is always a miss.
-            let _ = snapshot::publish(&ledger, &(binding, verified), true, true);
+            save_stamps(&receipt, &verified);
         }
         let mut stats = Stats { walk_ms, files_seen: candidates.len(), ..Default::default() };
         stats.files_cached = checked.iter().filter(|r| matches!(r, Some(Ok(_)))).count();

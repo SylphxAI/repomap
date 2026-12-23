@@ -65,6 +65,17 @@ def main():
                 payload = subprocess.check_output([binary, 'search', queries[i % len(queries)], '-C', src, '--json'], env=env)
                 data['runs'][k]['cold_ms'].append((time.perf_counter()-start)*1000)
                 assert json.loads(payload)['hits']
+        # The publisher can prepare a checkout-local receipt. An empty
+        # consumer cache pays both validation costs, even on the same host.
+        binary, env = arms['mounted']
+        transfers = data['runs']['mounted']['transfer_ms'] = []
+        for i in range(3):
+            consumer = dict(env, REPOMAP_CACHE_DIR=str(Path(d)/f'consumer-{i}'))
+            cmd = [binary, 'search', queries[i % len(queries)], '-C', src, '--json']
+            start = time.perf_counter()
+            payload = subprocess.check_output(cmd, env=consumer)
+            transfers.append((time.perf_counter()-start)*1000)
+            assert json.loads(payload)['hits'] == json.loads(subprocess.check_output(cmd, env=env))['hits']
         for k, (binary, env) in arms.items():
             row = data['runs'][k]
             client = Mcp(src, env, binary)
