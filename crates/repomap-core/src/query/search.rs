@@ -154,6 +154,8 @@ impl Index {
             // or substring. Prose always needs two hits or exact equality.
             if !single_word && self.symbols.len() >= 4096 {
                 self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
+            } else if single_word && !dotted && ql.len() >= 3 && self.symbols.len() >= 4096 {
+                self.bm25.word_symbols(self, &ql, &qtoks, score_symbol);
             } else {
                 (0..self.symbols.len()).for_each(score_symbol);
             }

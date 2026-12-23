@@ -191,19 +191,42 @@ pub struct Output {
     pub json: Value,
 }
 
+/// MCP returns one representation. Keep the full output for CLI, HTTP
+/// and workspace joins, where callers can inspect either field.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SearchRender {
+    Both,
+    Text,
+    Json,
+}
+
+impl SearchRender {
+    pub(crate) fn mcp(args: &Value) -> Self {
+        if args["format"] == "json" {
+            Self::Json
+        } else {
+            Self::Text
+        }
+    }
+}
+
 /// Run a tool. `root` must already be resolved. A request that names more than
 /// one workspace root is answered over the joined workspace.
 pub fn call(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -> Result<Output, String> {
+    call_for(ws, name, args, root, SearchRender::Both)
+}
+
+pub(crate) fn call_for(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path, render: SearchRender) -> Result<Output, String> {
     let roots = crate::roots::named_roots(args, root);
     if roots.len() < 2 {
-        return call_root(ws, name, args, root);
+        return call_root(ws, name, args, root, render);
     }
     let tool = canonical(name).unwrap_or(name);
     crate::roots::join(
         &roots,
         tool,
         args,
-        || call_root(ws, name, args, root),
+        || call_root(ws, name, args, root, SearchRender::Both),
         // The free workspace's indexes, so a join does not index a root twice.
         || roots.iter().filter_map(|r| Some((r.canonicalize().ok()?, ws.get(r).ok()?))).collect(),
         // A database is not one graph: `db` answers once per root.
@@ -254,7 +277,7 @@ fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Re
 }
 
 /// Run a tool against one root.
-pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) -> Result<Output, String> {
+pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path, render: SearchRender) -> Result<Output, String> {
     let tool = canonical(name).ok_or_else(|| format!("unknown tool `{name}`"))?;
     // A query that names a path inside a deferred fixture tree indexes it.
     let targets: Vec<String> = [
@@ -323,7 +346,12 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
                 snippet_lines: if args.get("include_content").and_then(|v| v.as_bool()) == Some(false) { 0 } else { 4 },
                 include_tests: args.get("include_tests").and_then(|v| v.as_bool()).unwrap_or(true),
             };
-            out!(index.search(query, &opts))
+            // Keep the existing Value conversion for JSON, including the
+            // numeric representation of f32 scores and object key order.
+            let result = index.search(query, &opts);
+            let text = if render == SearchRender::Json { String::new() } else { result.text() };
+            let json = if render == SearchRender::Text { Value::Null } else { serde_json::to_value(result).unwrap_or(Value::Null) };
+            Ok(Output { text, json })
         }
         "context" => {
             let target = match (s(args, &["target", "symbol", "node", "focus", "id", "file"]), s(args, &["path"]), n(args, &["line"])) {
@@ -399,6 +427,34 @@ pub fn db_schema(index: &repomap_core::Index, url: Option<&str>) -> anyhow::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_search_renders_only_the_requested_output() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join("a.py"), "def render_example(): pass\n").unwrap();
+        let ws = Workspace::default();
+        let args = json!({"query":"render_example", "format":"json", "workspace":[]});
+        let both = call(&ws, "search", &args, root).unwrap();
+        assert!(!both.text.is_empty() && !both.json["hits"].as_array().unwrap().is_empty());
+        for format in [None, Some("text"), Some("json")] {
+            let mut request = json!({"q":"render_example", "workspace":[]});
+            if let Some(f) = format {
+                request["format"] = json!(f);
+            }
+            let mode = SearchRender::mcp(&request);
+            for run in [call_for, call_root] {
+                let out = run(&ws, "codebase_search", &request, root, mode).unwrap();
+                if format == Some("json") {
+                    assert_eq!(out.json, both.json);
+                    assert!(out.text.is_empty());
+                } else {
+                    assert_eq!(out.text, both.text);
+                    assert!(out.json.is_null());
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_tool_has_readme_docs() {

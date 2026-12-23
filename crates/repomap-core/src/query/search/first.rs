@@ -86,7 +86,7 @@ impl<'a> Intent<'a> {
 }
 
 pub(super) fn rerank<C>(index: &Index, query: &str, words: &[String], rows: &mut [(u32, C, f32)], symbol: impl Fn(&C) -> Option<u32>) {
-    if rows.len() < 2 || query.len() > 128 || query.contains(['\n', '\r']) || std::env::var_os("REPOMAP_TUNE").is_some() {
+    if rows.len() < 2 || query.len() > 128 || query.contains(['\n', '\r']) || crate::tune::manual_search() {
         return;
     }
     let weight = match std::env::var("REPOMAP_FIRST").as_deref() {

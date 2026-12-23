@@ -20,12 +20,9 @@ struct Repomap {
 
 impl Repomap {
     fn answer(&self, name: &str, args: &Value, call: &Call) -> Result<String, String> {
-        let out = tools::call(&self.ws, name, args, &self.root(args, call)?)?;
-        Ok(if args.get("format").and_then(|v| v.as_str()) == Some("json") {
-            serde_json::to_string_pretty(&out.json).unwrap_or_default()
-        } else {
-            out.text
-        })
+        let render = tools::SearchRender::mcp(args);
+        let out = tools::call_for(&self.ws, name, args, &self.root(args, call)?, render)?;
+        Ok(if render == tools::SearchRender::Json { serde_json::to_string_pretty(&out.json).unwrap_or_default() } else { out.text })
     }
 
     fn root(&self, args: &Value, call: &Call) -> Result<PathBuf, String> {

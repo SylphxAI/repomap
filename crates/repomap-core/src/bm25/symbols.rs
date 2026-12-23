@@ -1,4 +1,4 @@
-//! Lazy posting lists for the symbol component of multi-word search.
+//! Lazy posting lists and trigram masks for symbol search.
 //! Hash collisions can cause extra work only. Every selected name goes
 //! through the original scoring function, including the exact token checks.
 
@@ -68,7 +68,39 @@ impl Postings {
     }
 }
 
+// Use the same ASCII-folded UTF-8 bytes as starts_with and contains. Any
+// matching substring contributes every query bit, even across non-ASCII
+// code points. Hash collisions only admit more candidates for exact checks.
+fn trigrams(lower: &str) -> u64 {
+    lower.as_bytes().windows(3).fold(0, |bits, w| {
+        let key = u32::from_le_bytes([w[0], w[1], w[2], 0]);
+        bits | (1u64 << (key.wrapping_mul(0x9e37_79b1) >> 26))
+    })
+}
+
+fn visit_word(masks: &[u64], query: &str, overlap: Vec<usize>, mut visit: impl FnMut(usize)) {
+    let required = trigrams(query);
+    // Token overlap (e.g. parse_config -> parseConfig) can match without
+    // any substring. Visit only the difference, so no id scores twice.
+    for i in overlap {
+        if masks[i] & required != required {
+            visit(i);
+        }
+    }
+    for (i, &mask) in masks.iter().enumerate() {
+        if mask & required == required {
+            visit(i);
+        }
+    }
+}
+
 impl Bm25 {
+    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], visit: impl FnMut(usize)) {
+        let masks = self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
+        let overlap = if terms.len() > 1 { self.prose_symbols(index, terms) } else { Vec::new() };
+        visit_word(masks, lower, overlap, visit);
+    }
+
     pub(crate) fn prose_symbols(&self, index: &Index, terms: &[String]) -> Vec<usize> {
         let lists = self.symbol_postings.get_or_init(|| {
             let mut lists = Postings::new();
@@ -107,6 +139,109 @@ mod tests {
                     assert!(ids.contains(&i), "missing {name} for {q}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_utf8_substring_is_a_mask_subset() {
+        for name in ["parse_config", "àÁ_Ω/UTF8", "用戶.資料", "é🦀!Byte#42", "aaaaaaaa", "X"] {
+            let name = name.to_ascii_lowercase();
+            let mask = trigrams(&name);
+            for (i, _) in name.char_indices() {
+                for (j, ch) in name.char_indices().filter(|&(j, _)| j >= i) {
+                    let sub = trigrams(&name[i..j + ch.len_utf8()]);
+                    assert_eq!(mask & sub, sub);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn word_filter_agrees_with_full_scan_scores() {
+        // Independent full scan: the original exact, prefix, substring, and
+        // repeated query term scores before any candidate pruning.
+        let names = [
+            "read",
+            "readread",
+            "READ",
+            "readFile",
+            "ReadFileBytes",
+            "read_file",
+            "fast_read_file",
+            "read.read",
+            "file_read",
+            "ReadFile",
+            "read-read",
+            "read read",
+            "HTTPServer2",
+            "decodeHTTPHeader",
+            "value+test",
+            "testValue",
+            "über_name",
+            "ü",
+            "À",
+            "資料_2",
+            "山",
+            "x🦀!y",
+            "🦀!",
+            "readFile9",
+        ];
+        let mut p = Postings::new();
+        for (i, name) in names.iter().enumerate() {
+            p.add(name, &[i as u32], |_| false);
+        }
+        let lower: Vec<_> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+        let masks: Vec<_> = lower.iter().map(|n| trigrams(n)).collect();
+        for query in [
+            "rea",
+            "READ",
+            "read_file",
+            "file_read",
+            "read_read",
+            "file_file",
+            "READ-FILE",
+            "readFile",
+            "value+test",
+            "read::file",
+            "HTTP_Server2",
+            "http_header",
+            "über",
+            "資料",
+            "山",
+            "🦀!",
+            "READ/READ",
+            "no_match",
+            "readFile9",
+        ] {
+            let q = query.to_ascii_lowercase();
+            let terms = tokenize(query);
+            let score = |i: usize| -> f32 {
+                let n = &lower[i];
+                if n.as_str() == q {
+                    3.0
+                } else if n.starts_with(&q) {
+                    2.0
+                } else if q.len() >= 4 && n.contains(&q) {
+                    1.5
+                } else {
+                    let tokens = tokenize(names[i]);
+                    let hits = terms.iter().filter(|t| tokens.contains(*t)).count();
+                    if hits >= 2 {
+                        hits as f32 / terms.len() as f32
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            let expected: Vec<_> = (0..names.len()).map(score).collect();
+            let mut actual = vec![0.0; names.len()];
+            let mut seen = vec![false; names.len()];
+            let overlap = if terms.len() > 1 { p.candidates(names.len(), &terms) } else { Vec::new() };
+            visit_word(&masks, &q, overlap, |i| {
+                assert!(!std::mem::replace(&mut seen[i], true), "duplicate {i} for {q}");
+                actual[i] = score(i);
+            });
+            assert_eq!(actual, expected, "{query}");
         }
     }
 }

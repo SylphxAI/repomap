@@ -96,14 +96,20 @@ pub fn get() -> &'static Tune {
     })
 }
 
+/// An issue-only experiment keeps both short-query ranking stages active.
+pub(crate) fn manual_search() -> bool {
+    std::env::var("REPOMAP_TUNE").is_ok_and(|s| overrides_search(&s))
+}
+
+fn overrides_search(config: &str) -> bool {
+    config.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue")))
+}
+
 /// Reports often name the relevant file or contain a stack trace. Concise
 /// queries give much less context, so put more weight on semantic retrieval.
 /// An explicit tuning configuration always selects the experiment verbatim.
 pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Tune {
-    // Issue-only experiments leave short search parameters unchanged.
-    let manual = std::env::var("REPOMAP_TUNE")
-        .is_ok_and(|s| s.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue"))));
-    profile(*get(), query, dense, chunks, manual)
+    profile(*get(), query, dense, chunks, manual_search())
 }
 
 fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tune {
@@ -123,6 +129,16 @@ fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_only_experiments_keep_short_search_enabled() {
+        for config in ["issue=0", "issue=3", " issue = 2 ,issue=1"] {
+            assert!(!overrides_search(config), "{config}");
+        }
+        for config in ["", "wd=2", "issue=1,k=10", "wf=0,issue=2", "issue", "issues=0"] {
+            assert!(overrides_search(config), "{config}");
+        }
+    }
 
     #[test]
     fn short_search_leaves_reports_and_explicit_profiles_unchanged() {

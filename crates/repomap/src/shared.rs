@@ -61,8 +61,9 @@ impl App for Pinned {
             return Err("shared mode only accepts the pinned root and repository schemas".into());
         }
         // Never follow a workspace file or use roots supplied by an MCP client.
-        let result = tools::call_root(&self.ws, name, args, &self.root)?;
-        if args["format"] == "json" {
+        let render = tools::SearchRender::mcp(args);
+        let result = tools::call_root(&self.ws, name, args, &self.root, render)?;
+        if render == tools::SearchRender::Json {
             serde_json::to_string_pretty(&result.json).map_err(|e| e.to_string())
         } else {
             Ok(result.text)

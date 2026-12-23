@@ -27,6 +27,7 @@ pub struct Bm25 {
     avg_file_len: f32,
     files_with_chunks: u32,
     symbol_postings: std::sync::OnceLock<symbols::Postings>,
+    name_trigrams: std::sync::OnceLock<Box<[u64]>>,
 }
 
 pub struct Hit {
@@ -91,7 +92,17 @@ impl Bm25 {
         let files_with_chunks = file_len.iter().filter(|l| **l > 0).count() as u32;
         let avg_file_len =
             if files_with_chunks == 0 { 1.0 } else { file_len.iter().map(|l| *l as u64).sum::<u64>() as f32 / files_with_chunks as f32 };
-        Bm25 { chunks, postings, avg_len, file_span, file_len, avg_file_len, files_with_chunks, symbol_postings: Default::default() }
+        Bm25 {
+            chunks,
+            postings,
+            avg_len,
+            file_span,
+            file_len,
+            avg_file_len,
+            files_with_chunks,
+            symbol_postings: Default::default(),
+            name_trigrams: Default::default(),
+        }
     }
 
     /// The chunks of one file.
