@@ -38,14 +38,12 @@ impl Dense {
             return None;
         }
         let q = code(query);
-        let distance = |x: &Code| {
-            ((x[0] ^ q[0]).count_ones() + (x[1] ^ q[1]).count_ones() + (x[2] ^ q[2]).count_ones() + (x[3] ^ q[3]).count_ones()) as u16
-        };
-        let distances: Vec<_> = if parallel {
-            self.codes.par_iter().with_min_len(8192).map(distance).collect()
+        let mut distances = vec![0u16; self.codes.len()];
+        if parallel {
+            self.codes.par_chunks(16384).zip(distances.par_chunks_mut(16384)).for_each(|(rows, ds)| lanes::distance(rows, q, ds));
         } else {
-            self.codes.iter().map(distance).collect()
-        };
+            lanes::distance(&self.codes, q, &mut distances);
+        }
         let k = limit.saturating_mul(16).max(2048);
         let mut histogram = [0usize; BITS + 1];
         for &d in &distances {
