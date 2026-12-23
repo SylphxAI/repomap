@@ -58,6 +58,13 @@ fn brief_round_trips_and_rejects_invalid_edits() {
     for bad in ["function charge(", "function rename() {}", "function charge() {} function inject() {}"] {
         assert!(!edit(bad, true).status.success());
     }
+    let noop = edit(top["code"].as_str().unwrap(), true);
+    assert!(noop.status.success());
+    let report: Value = serde_json::from_slice(&noop.stdout).unwrap();
+    assert_eq!(report["changed"], false);
+    assert_eq!(report["applied"], false);
+    assert_eq!(report["before"], report["after"]);
+    assert_eq!(fs::read(&source).unwrap(), before);
     let valid = "function charge(n: number) { return n + 1; }";
     assert!(edit(valid, false).status.success());
     assert_eq!(fs::read(&source).unwrap(), before);

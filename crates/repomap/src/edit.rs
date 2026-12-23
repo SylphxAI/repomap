@@ -23,11 +23,12 @@ pub fn run(args: &super::Args) -> Result<()> {
     ensure!(idx.file_symbols(file).any(|i| idx.anchor(i as u32).as_ref() == Some(&a)), "stale or unknown anchor");
     let source = idx.verified_source(file)?;
     let next = a.replace(&source, replacement)?;
-    let apply = args.flag("apply") == Some("true");
+    let changed = source != next;
+    let apply = changed && args.flag("apply") == Some("true");
     if apply {
         commit(&root, &a, &source, &next)?;
     }
-    println!("{}", serde_json::json!({"path":a.path,"applied":apply,"before":a.sha256,"after":revision(&next)}));
+    println!("{}", serde_json::json!({"path":a.path,"applied":apply,"changed":changed,"before":a.sha256,"after":revision(&next)}));
     Ok(())
 }
 

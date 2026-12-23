@@ -1,4 +1,5 @@
 use super::*;
+mod callers;
 mod exact;
 mod first;
 mod intent;
@@ -216,7 +217,7 @@ impl Index {
         };
         // Keep the three independent scans in the same bounded pool. Score
         // locally when competing requests already supply parallelism.
-        let ((bm, fbm), dense, (sym_scores, id_syms)) = if parallel.enabled() && self.symbols.len() >= 65536 {
+        let ((bm, fbm), dense, (sym_scores, id_syms)) = if parallel.enabled() && self.symbols.len() >= 4096 {
             let ((bm, names), dense) = rayon::join(|| rayon::join(lexical, names), semantic);
             (bm, dense, names)
         } else if parallel.enabled() {
@@ -230,12 +231,13 @@ impl Index {
         // queries lean on the lexical lists, sentences on the embedding.
         let k = t.k;
         type Fused = (f32, u32, Option<u32>, Vec<String>);
-        let mut fused: HashMap<(u32, u32), Fused> = HashMap::new();
-        for (rank, h) in bm.iter().enumerate() {
+        let count = bm.len() + sym_scores.len() + id_syms.len() + dense.iter().map(|(rows, _)| rows.len()).sum::<usize>();
+        let mut fused: HashMap<(u32, u32), Fused> = HashMap::with_capacity(count);
+        for (rank, h) in bm.into_iter().enumerate() {
             let c = &self.bm25.chunks[h.chunk as usize];
             let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
             e.0 += w_lex / (k + rank as f32);
-            e.3 = h.matched.clone();
+            e.3 = h.matched;
         }
         for (rank, (s, score)) in sym_scores.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
@@ -265,7 +267,7 @@ impl Index {
 
         // Group chunks by file, best first.
         let max = fused.values().map(|m| m.0).fold(0f32, f32::max);
-        let mut by_file: HashMap<u32, Vec<Cand>> = HashMap::new();
+        let mut by_file: HashMap<u32, Vec<Cand>> = HashMap::with_capacity(fused.len().min(self.files.len()));
         for ((file, start), (score, end, sym, matched)) in fused {
             by_file.entry(file).or_default().push(Cand { start, end, sym, score, matched });
         }
@@ -305,7 +307,7 @@ impl Index {
         let file_sum: HashMap<u32, f32> =
             if t.agg > 0.5 { HashMap::new() } else { by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect() };
         let max_file = file_sum.values().fold(0f32, |a, b| a.max(*b)).max(1e-9);
-        let mut ranked: Vec<(u32, Cand, f32)> = Vec::new();
+        let mut ranked: Vec<(u32, Cand, f32)> = Vec::with_capacity(count + 30);
         for (file, mut cs) in by_file {
             // Only the first nine can contribute to a file score.
             top(&mut cs, 9, |a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));

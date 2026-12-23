@@ -16,7 +16,7 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
         }
         c.sym.is_none_or(|id| seen.insert(id))
     });
-    if !joint || ranked.len() < 2 || limit < 2 {
+    if !joint || ranked.is_empty() || limit < 2 {
         ranked.truncate(limit);
         return;
     }
@@ -50,6 +50,9 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
         }
     }
     ranked[1..].sort_unstable_by(cmp);
+    if let Some(body) = intent::request(q) {
+        super::callers::expand(idx, body, opts, ranked);
+    }
     ranked.truncate(limit);
 }
 
