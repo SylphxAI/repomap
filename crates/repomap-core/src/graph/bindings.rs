@@ -8,6 +8,15 @@ pub(super) fn enabled() -> bool {
     !matches!(std::env::var("REPOMAP_BINDINGS").as_deref(), Ok("0") | Ok("false") | Ok("off"))
 }
 
+/// Keep the centrality graph independent of argument counts and parameter
+/// annotations. Only ambiguous calls need another pass for those signals.
+pub(super) fn refines(index: &super::Index, facts: &FileFacts) -> bool {
+    !facts.bindings.is_empty()
+        || facts.calls.iter().any(|call| {
+            (call.arity.is_some() || call.receiver_type.is_some()) && index.by_name.get(&call.name).is_some_and(|ids| ids.len() > 1)
+        })
+}
+
 #[derive(Default)]
 pub(super) struct Imports {
     pub files: Vec<u32>,

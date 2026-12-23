@@ -87,6 +87,42 @@ mod tests {
     use crate::BuildOptions;
     use std::fs;
     #[test]
+    fn overload_changes_reuse_broad_rank_and_rebind_only_the_caller() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let source = root.join("Example.java");
+        let change = |args: &str| {
+            fs::write(
+                &source,
+                format!("class Example {{ void draw(int x){{}} void draw(int x,int y){{}} void invoke(){{draw({args});}} }}"),
+            )
+            .unwrap();
+        };
+        fs::write(root.join("Unrelated.java"), "class Unrelated {}").unwrap();
+        let opts = BuildOptions { use_cache: false, ..Default::default() };
+        let targets = |index: &Index| {
+            index
+                .sym_edges
+                .iter()
+                .filter(|e| index.symbols[e.from as usize].name == "invoke")
+                .map(|e| index.symbols[e.to as usize].arity)
+                .collect::<Vec<_>>()
+        };
+        change("1");
+        let first = Index::build(root, &opts).unwrap();
+        assert_eq!(targets(&first), [Some(1)]);
+        change("1, 2");
+        let delta = Index::refresh(root, &opts, Some(&first)).unwrap();
+        let clean = Index::build(root, &opts).unwrap();
+        assert_eq!(targets(&delta), [Some(2)]);
+        assert_eq!(targets(&delta), targets(&clean));
+        assert_eq!(delta.stats.relinked_graph_rows, 1);
+        assert!(delta.stats.reused_ranking);
+        assert_eq!(first.sym_rank, clean.sym_rank);
+        assert_eq!(delta.sym_rank, clean.sym_rank);
+    }
+
+    #[test]
     fn incremental_rows_equal_full_link_after_call_edits() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();

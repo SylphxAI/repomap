@@ -74,7 +74,7 @@ fn link_rows(index: &mut Index, facts: &[&FileFacts], reuse: Option<delta::Reuse
 
     // Expose only the refined edges to graph consumers. Reuse unaffected
     // source rows verbatim. Retain the initial edges to detect rank changes.
-    let sym_edges = if lexical && facts.iter().any(|f| !f.bindings.is_empty()) {
+    let sym_edges = if lexical && facts.iter().any(|f| bindings::refines(index, f)) {
         let (symbols, files) = edges(index, facts, &imports, Some((&broad, &index.file_edges)), reuse.as_ref());
         let coarse = std::mem::take(&mut index.file_edges);
         index.broad = Some((broad, coarse));
@@ -133,7 +133,7 @@ fn edges(
             *syms = rest;
             let (src_files, rest) = files.split_at(nf);
             *files = rest;
-            if f.bindings.is_empty() {
+            if !bindings::refines(index, f) {
                 sym_edges.extend_from_slice(src_syms);
                 file_edges.extend_from_slice(src_files);
                 continue;
@@ -194,7 +194,7 @@ fn edges(
             if cands.is_empty() {
                 continue;
             }
-            if let Some(ty) = c.receiver_type.as_deref().filter(|_| bound.is_none()) {
+            if let Some(ty) = c.receiver_type.as_deref().filter(|_| prior.is_some() && bound.is_none()) {
                 prefer(&mut cands, |s| {
                     let symbol = &index.symbols[*s as usize];
                     let target = symbol.file as usize;
@@ -204,7 +204,7 @@ fn edges(
             }
             // A fixed argument count can distinguish overloads. If a
             // definition has defaults, splats or unknown form, retain it.
-            if let Some(n) = c.arity.filter(|_| cands.len() > 1) {
+            if let Some(n) = c.arity.filter(|_| prior.is_some() && cands.len() > 1) {
                 let arity = |s: &u32| index.symbols[*s as usize].arity;
                 if cands.iter().any(|s| arity(s) == Some(n)) {
                     cands.retain(|s| arity(s).is_none_or(|v| v == n));
