@@ -230,7 +230,17 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
             }
         }
         let arity = if heritage { None } else { arity::call(tree.root_node(), byte, src) };
-        call_facts.push(CallFact { arity, name, line: line_of(line_starts, byte), from: from.map(|i| i as u32), heritage, qual, member });
+        let receiver_type = receiver.and_then(|r| super::receiver::annotation(lang, tree.root_node(), byte, r, src));
+        call_facts.push(CallFact {
+            receiver_type,
+            arity,
+            name,
+            line: line_of(line_starts, byte),
+            from: from.map(|i| i as u32),
+            heritage,
+            qual,
+            member,
+        });
     }
     facts.symbols = symbols;
     facts.calls = call_facts;
