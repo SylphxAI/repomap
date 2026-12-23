@@ -6,6 +6,7 @@ use super::{tokenize, Bm25};
 use crate::index::Index;
 use std::collections::HashMap;
 
+mod bitmap;
 const BUCKETS: usize = 4096;
 fn bucket(term: &str) -> usize {
     term.bytes().fold(0usize, |h, b| h.wrapping_mul(131).wrapping_add(b as usize)) % BUCKETS
@@ -13,6 +14,7 @@ fn bucket(term: &str) -> usize {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Postings {
+    common: bitmap::Common,
     ids: Vec<Vec<u32>>,
     // For a query containing whitespace, exact and qualified equality
     // require whitespace in the name or the owner. Always verify these.
@@ -21,7 +23,7 @@ pub(super) struct Postings {
 
 impl Postings {
     fn new() -> Self {
-        Self { ids: vec![Vec::new(); BUCKETS], spaced: Vec::new() }
+        Self { common: Default::default(), ids: vec![Vec::new(); BUCKETS], spaced: Vec::new() }
     }
 
     fn add(&mut self, name: &str, ids: &[u32], owner_has_space: impl Fn(u32) -> bool) {
@@ -150,15 +152,27 @@ impl Bm25 {
         identifiers(self.symbol_postings.get(), &index.names_lower, wanted, cap);
     }
 
-    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], visit: impl FnMut(usize)) {
+    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], mut visit: impl FnMut(usize, u32)) {
         let masks = self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
-        let overlap = if terms.len() > 1 { self.prose_symbols(index, terms) } else { Vec::new() };
-        visit_word(masks, lower, overlap, visit);
+        let required = trigrams(lower);
+        if terms.len() > 1 {
+            self.visit_prose(index, terms, |i, hits| {
+                if masks[i] & required != required {
+                    visit(i, hits)
+                }
+            });
+        }
+        visit_word(masks, lower, vec![], |i| visit(i, 0));
     }
 
-    pub(crate) fn prose_symbols(&self, index: &Index, terms: &[String]) -> Vec<usize> {
+    pub(crate) fn visit_prose(&self, index: &Index, terms: &[String], mut visit: impl FnMut(usize, u32)) {
         self.prepare_names(index);
-        self.symbol_postings.get().unwrap().candidates(index.symbols.len(), terms)
+        let p = self.symbol_postings.get().unwrap();
+        if !p.fast(terms, &mut visit) {
+            for i in p.candidates(index.symbols.len(), terms) {
+                visit(i, 0);
+            }
+        }
     }
     pub(crate) fn prepare_names(&self, index: &Index) {
         if self.symbol_postings.get().is_some() {
@@ -174,6 +188,7 @@ impl Bm25 {
                 rows.sort_unstable();
             }
             lists.spaced.sort_unstable();
+            lists.common = bitmap::Common::from_index(index, &lists.ids);
             lists
         });
         self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());

@@ -4,8 +4,10 @@ use crate::index::FileEntry;
 use crate::parse::FileFacts;
 use crate::tokenize::tokenize;
 use std::collections::HashMap;
+mod aligned;
 mod packed;
 mod symbols;
+type WeightedList<'a> = (&'a String, f32, &'a [[u32; 2]]);
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ChunkRef {
@@ -253,34 +255,53 @@ impl Bm25 {
             let coverage = count as f32 / terms.len().max(1) as f32;
             s.value *= 0.5 + coverage;
         }
-        top(&mut scores, limit, |a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal).then(a.chunk.cmp(&b.chunk)));
-        // Only winners need owned strings. Posting lists are ordered by chunk
-        // and contain one entry per term per chunk. Preserve query term order.
-        let hits = scores
-            .into_iter()
-            .map(|s| {
-                let matched = if mask {
-                    let mut bits = s.matches;
-                    let mut words = Vec::with_capacity(bits.count_ones() as usize);
-                    while bits != 0 {
-                        words.push(lists[bits.trailing_zeros() as usize].0.clone());
-                        bits &= bits - 1;
-                    }
-                    words
-                } else {
-                    lists
-                        .iter()
-                        .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p[0]).is_ok())
-                        .map(|(t, _, _)| (*t).clone())
-                        .collect()
-                };
-                Hit { chunk: s.chunk, score: s.value, matched }
-            })
-            .collect();
         files.extend(sparse_files);
-        top(&mut files, file_limit, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        (hits, files)
+        winners(scores, files, &lists, limit, file_limit)
     }
+}
+
+fn by_score(a: &Score, b: &Score) -> std::cmp::Ordering {
+    b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal).then(a.chunk.cmp(&b.chunk))
+}
+fn by_file(a: &(u32, f32), b: &(u32, f32)) -> std::cmp::Ordering {
+    b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))
+}
+
+fn winners(
+    mut scores: Vec<Score>,
+    mut files: Vec<(u32, f32)>,
+    lists: &[WeightedList<'_>],
+    limit: usize,
+    file_limit: usize,
+) -> (Vec<Hit>, Vec<(u32, f32)>) {
+    let mask = lists.len() <= u32::BITS as usize;
+    top(&mut scores, limit, by_score);
+    // Only winners need owned strings. Posting lists are ordered by chunk
+    // and contain one entry per term per chunk. Preserve query term order.
+    let hits = scores
+        .into_iter()
+        .map(|s| {
+            let matched = if mask {
+                let mut bits = s.matches;
+                let mut words = Vec::with_capacity(bits.count_ones() as usize);
+                while bits != 0 {
+                    words.push(lists[bits.trailing_zeros() as usize].0.clone());
+                    bits &= bits - 1;
+                }
+                words
+            } else {
+                lists
+                    .iter()
+                    .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p[0]).is_ok())
+                    .map(|(t, _, _)| (*t).clone())
+                    .collect()
+            };
+            Hit { chunk: s.chunk, score: s.value, matched }
+        })
+        .collect();
+
+    top(&mut files, file_limit, by_file);
+    (hits, files)
 }
 
 #[cfg(test)]

@@ -39,16 +39,28 @@ impl Dense {
         }
         let q = code(query);
         let mut distances = vec![0u16; self.codes.len()];
-        if parallel {
-            self.codes.par_chunks(16384).zip(distances.par_chunks_mut(16384)).for_each(|(rows, ds)| lanes::distance(rows, q, ds));
+        let measure = |(rows, ds): (&[Code], &mut [u16])| {
+            lanes::distance(rows, q, ds);
+            let mut local = [0usize; BITS + 1];
+            for &d in ds.iter() {
+                local[d as usize] += 1;
+            }
+            local
+        };
+        let histogram = if parallel {
+            self.codes.par_chunks(16384).zip(distances.par_chunks_mut(16384)).map(measure).reduce(
+                || [0; BITS + 1],
+                |mut left, right| {
+                    for (a, b) in left.iter_mut().zip(right) {
+                        *a += b
+                    }
+                    left
+                },
+            )
         } else {
-            lanes::distance(&self.codes, q, &mut distances);
-        }
+            measure((&self.codes, &mut distances))
+        };
         let k = limit.saturating_mul(16).max(2048);
-        let mut histogram = [0usize; BITS + 1];
-        for &d in &distances {
-            histogram[d as usize] += 1;
-        }
         let mut remaining = k;
         let mut cutoff = 0;
         for (d, n) in histogram.into_iter().enumerate() {
@@ -62,13 +74,20 @@ impl Dense {
         // for repeated definitions and colocated implementation fragments.
         let mut groups = Vec::with_capacity(k);
         for (tile, ds) in distances.chunks(LANES).enumerate() {
-            let mut mask = 0u16;
-            for (i, &d) in ds.iter().enumerate() {
-                if d < cutoff || (d == cutoff && remaining > 0) {
-                    if d == cutoff {
-                        remaining -= 1
+            let (mut mask, equal) = threshold(ds, cutoff);
+            if equal != 0 && remaining > 0 {
+                let mut ties = equal;
+                if remaining >= ties.count_ones() as usize {
+                    mask |= ties;
+                    remaining -= ties.count_ones() as usize;
+                } else {
+                    // Tied distances retain the low row IDs, including
+                    // when the quota straddles a tile boundary.
+                    while remaining > 0 {
+                        mask |= ties & ties.wrapping_neg();
+                        ties &= ties - 1;
+                        remaining -= 1;
                     }
-                    mask |= 1 << i;
                 }
             }
             if mask != 0 {
@@ -99,4 +118,15 @@ impl Dense {
         rows.sort_unstable_by(cmp);
         Some(rows)
     }
+}
+
+#[inline]
+fn threshold(ds: &[u16], cutoff: u16) -> (u16, u16) {
+    let mut below = 0;
+    let mut equal = 0;
+    for (i, &d) in ds.iter().enumerate() {
+        below |= u16::from(d < cutoff) << i;
+        equal |= u16::from(d == cutoff) << i;
+    }
+    (below, equal)
 }
