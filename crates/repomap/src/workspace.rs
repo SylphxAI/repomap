@@ -1,9 +1,12 @@
 //! In-memory indexes per repository root, refreshed when files change.
 
 use anyhow::Result;
+use notify::event::{AccessKind, AccessMode};
+use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use repomap_core::{BuildOptions, Index};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,14 +17,88 @@ struct Entry {
     include: Vec<String>,
 }
 
+/// Keep filesystem work outside the roots lock. Concurrent warmup and queries
+/// share one build per root while unrelated roots make progress independently.
+#[derive(Default)]
+struct Slot {
+    entry: Option<Entry>,
+    dirty: Arc<AtomicBool>,
+    watcher: Option<RecommendedWatcher>,
+}
+
 #[derive(Default)]
 pub struct Workspace {
-    entries: Mutex<HashMap<PathBuf, Entry>>,
+    entries: Mutex<HashMap<PathBuf, Arc<Mutex<Slot>>>>,
+    one_shot: bool,
+}
+
+fn path_affects_index(root: &Path, path: &Path) -> bool {
+    // Never match an ancestor of the repository itself (e.g. /build/repo).
+    let Ok(relative) = path.strip_prefix(root) else { return true };
+    let mut parts = relative.iter();
+    while let Some(part) = parts.next() {
+        let Some(name) = part.to_str() else { return true };
+        if name == ".git" {
+            // The walker reads Git exclusion rules, even in nested repositories.
+            // Changes to the index, refs, logs and object store aren't source edits.
+            return matches!(
+                parts.next().and_then(|p| p.to_str()),
+                None | Some("info" | "config" | "config.worktree" | "commondir" | "gitdir")
+            );
+        }
+        if repomap_core::index::is_ignored_directory(name) {
+            return false;
+        }
+    }
+    true
+}
+
+fn changes_index(root: &Path, event: &Event) -> bool {
+    // In particular, Linux reports opening and reading the files we index.
+    // Treat close-after-write and overflow flags as invalidations.
+    if event.need_rescan() {
+        return true;
+    }
+    if let EventKind::Access(access) = event.kind {
+        if !matches!(access, AccessKind::Close(AccessMode::Write)) {
+            return false;
+        }
+    }
+    // A rename can cross the ignore boundary in either direction. Unknown
+    // paths also require a recheck rather than assuming nothing changed.
+    event.paths.is_empty() || event.paths.iter().any(|p| path_affects_index(root, p))
+}
+
+fn watch(root: &Path, dirty: Arc<AtomicBool>) -> notify::Result<RecommendedWatcher> {
+    let watched = root.to_path_buf();
+    let callback = move |result: notify::Result<Event>| {
+        if result.as_ref().map_or(true, |event| changes_index(&watched, event)) {
+            dirty.store(true, Ordering::Release);
+        }
+    };
+    let mut watcher = RecommendedWatcher::new(callback, Config::default().with_follow_symlinks(false))?;
+    watcher.watch(root, RecursiveMode::Recursive)?;
+    Ok(watcher)
 }
 
 const RECHECK: Duration = Duration::from_millis(1500);
 
 impl Workspace {
+    /// One-shot CLI commands never have to observe a later edit.
+    pub fn one_shot() -> Self {
+        Self { one_shot: true, ..Default::default() }
+    }
+
+    fn slot(&self, root: &Path) -> Arc<Mutex<Slot>> {
+        let mut entries = self.entries.lock().unwrap();
+        if let Some(slot) = entries.get(root) {
+            return slot.clone();
+        }
+        let slot = Arc::new(Mutex::new(Slot::default()));
+        entries.insert(root.to_path_buf(), slot.clone());
+        slot
+    }
+
     pub fn get(&self, root: &Path) -> Result<Arc<Index>> {
         self.get_with(root, &[])
     }
@@ -30,9 +107,32 @@ impl Workspace {
     /// too: `targets` that point into (or at) a deferred fixture tree.
     pub fn get_with(&self, root: &Path, targets: &[String]) -> Result<Arc<Index>> {
         let root = root.canonicalize()?;
-        let mut map = self.entries.lock().unwrap();
+        let cell = self.slot(&root);
+        let mut slot = cell.lock().unwrap();
+        if slot.entry.is_none() && !self.one_shot && slot.watcher.is_none() {
+            // Subscribe before the first walk. Missing backend, watch limits and
+            // dropped events fall back to the same periodic verification.
+            slot.watcher = watch(&root, slot.dirty.clone()).ok();
+        }
+        // Consume before scanning. Events arriving during the walk or rebuild
+        // stay pending for the next request. Never clear the flag afterwards.
+        let dirty = slot.dirty.swap(false, Ordering::AcqRel);
+        let result = slot.refresh(&root, targets, dirty);
+        if result.is_err() {
+            slot.dirty.store(true, Ordering::Release);
+        }
+        result
+    }
+}
+
+impl Slot {
+    fn refresh(&mut self, root: &Path, targets: &[String], dirty: bool) -> Result<Arc<Index>> {
         let mut include = Vec::new();
-        if let Some(e) = map.get_mut(&root) {
+        if let Some(e) = &mut self.entry {
+            let due = dirty || e.checked.elapsed() >= RECHECK;
+            if !due && (targets.is_empty() || e.index.deferred.is_empty()) {
+                return Ok(e.index.clone());
+            }
             include = e.include.clone();
             let before = include.len();
             for t in targets {
@@ -43,12 +143,12 @@ impl Workspace {
                 }
             }
             if include.len() == before {
-                if e.checked.elapsed() < RECHECK {
+                if !due {
                     return Ok(e.index.clone());
                 }
                 // Rebuild when files changed or the embedding model arrived.
                 let opts = BuildOptions { include: include.clone(), ..Default::default() };
-                if repomap_core::index::fingerprint(&root, &opts).ok() == Some(e.index.fingerprint)
+                if repomap_core::index::fingerprint(root, &opts).ok() == Some(e.index.fingerprint)
                     && e.index.model_id == repomap_core::semantic::model_id()
                 {
                     e.checked = Instant::now();
@@ -71,7 +171,7 @@ impl Workspace {
             }
         }
         let opts = BuildOptions { include: include.clone(), ..Default::default() };
-        let mut index = Arc::new(Index::build(&root, &opts)?);
+        let mut index = Arc::new(Index::build(root, &opts)?);
         // A first call may already target a fixture tree: include and rebuild
         // (the per-file cache makes the second build cheap).
         let extra: Vec<String> =
@@ -79,9 +179,9 @@ impl Workspace {
         if !extra.is_empty() {
             include.extend(extra);
             let opts = BuildOptions { include: include.clone(), ..Default::default() };
-            index = Arc::new(Index::build(&root, &opts)?);
+            index = Arc::new(Index::build(root, &opts)?);
         }
-        map.insert(root, Entry { index: index.clone(), checked: Instant::now(), include });
+        self.entry = Some(Entry { index: index.clone(), checked: Instant::now(), include });
         Ok(index)
     }
 }
@@ -104,4 +204,73 @@ fn deferred_target(index: &Index, target: &str, include: &[String]) -> Option<St
     }
     let under = |a: &str, b: &str| a.len() > b.len() && a.starts_with(b) && a.as_bytes()[b.len()] == b'/';
     index.deferred.iter().any(|d| d.dir == t || under(t, &d.dir) || under(&d.dir, t)).then(|| t.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn reads_do_not_trigger_rechecks() {
+        let root = Path::new("repo");
+        assert!(!changes_index(root, &Event::new(EventKind::Access(AccessKind::Open(AccessMode::Any)))));
+        assert!(!changes_index(root, &Event::new(EventKind::Access(AccessKind::Close(AccessMode::Read)))));
+        assert!(changes_index(root, &Event::new(EventKind::Access(AccessKind::Close(AccessMode::Write)))));
+        assert!(changes_index(root, &Event::new(EventKind::Any)));
+    }
+
+    #[test]
+    fn filters_build_and_git_noise_but_keeps_renames_and_ignore_changes() {
+        use notify::event::{Flag, ModifyKind, RenameMode};
+        let root = Path::new("build/repo");
+        let event = |p: &str| Event::new(EventKind::Modify(ModifyKind::Any)).add_path(root.join(p));
+        for p in ["build/output.js", "pkg/node_modules/lib/a.ts", "target/debug/build/x.rs", ".git/index.lock", "sub/.git/objects/id"] {
+            assert!(!changes_index(root, &event(p)), "{p}");
+        }
+        for p in ["src/build.rs", "build-tools/x.js", ".gitignore", ".repomapignore", ".ignore", ".git/info/exclude", "sub/.git/info"] {
+            assert!(changes_index(root, &event(p)), "{p}");
+        }
+        let rename = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)));
+        let rename = rename.add_path(root.join("build/new.js")).add_path(root.join("src/new.js"));
+        assert!(changes_index(root, &rename));
+        assert!(changes_index(root, &event("build/new.js").set_flag(Flag::Rescan)));
+        assert!(changes_index(root, &Event::new(EventKind::Any).add_path(PathBuf::from("other/target/a"))));
+    }
+
+    #[test]
+    fn dirty_rechecks_are_immediate_and_polling_still_recovers_missed_events() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let file = root.join("app.py");
+        fs::write(&file, "def old(): pass").unwrap();
+        // Use a manual signal so this test works on hosts without a watcher.
+        let ws = Workspace::one_shot();
+        let old = ws.get(&root).unwrap();
+        let slot = ws.slot(&root);
+        let dirty = slot.lock().unwrap().dirty.clone();
+        assert!(slot.lock().unwrap().watcher.is_none());
+        fs::write(&file, "def replacement(): pass").unwrap();
+        dirty.store(true, Ordering::Release);
+        let new = ws.get(&root).unwrap();
+        assert!(old.by_name.contains_key("old"));
+        assert!(new.by_name.contains_key("replacement"));
+        assert!(!new.by_name.contains_key("old"));
+        dirty.store(true, Ordering::Release);
+        assert!(Arc::ptr_eq(&new, &ws.get(&root).unwrap()));
+        fs::remove_file(file).unwrap();
+        slot.lock().unwrap().entry.as_mut().unwrap().checked = Instant::now() - RECHECK;
+        assert!(!ws.get(&root).unwrap().by_name.contains_key("replacement"));
+    }
+
+    #[test]
+    fn canonical_roots_have_independent_build_locks() {
+        let ws = Workspace::one_shot();
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let first = ws.slot(&a.path().canonicalize().unwrap());
+        let _held = first.lock().unwrap();
+        assert!(ws.slot(&a.path().join(".").canonicalize().unwrap()).try_lock().is_err());
+        assert!(ws.slot(&b.path().canonicalize().unwrap()).try_lock().is_ok());
+    }
 }

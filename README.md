@@ -149,19 +149,20 @@ The server indexes the client's workspace root (or its working directory, or `RE
 The GHCR image includes the embedding model. The root `Dockerfile` is a lightweight build for MCP catalogs and defaults to keyword search without the model.
 </details>
 
-## Proof: file localization on SWE-bench Verified
+## File localization on SWE-bench Verified
 
 <!-- localization-hero:start -->
-<p>One issue-text search finds every fix file in the top 10 for <strong>83.0% of SWE-bench Verified issues</strong> (semble: 71.0%). File retrieval, not issue resolution.</p>
-<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/localization.svg" width="720" alt="SWE-bench Verified: repomap finds every fix file in the top 10 for 83.0% of 500 issues; semble 71.0%, BM25 55.8%. Full Acc@1, 5 and 10 values follow in the table.">
+<p><strong>Historical results from September 30, 2026</strong> · <a href="https://github.com/SylphxAI/repomap/pull/220">New measurements in PR #220</a></p>
+<p>At <a href="https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9"><code>0f8bdad</code></a>, one issue-text search found every fix file in the top 10 for <strong>83.0% of SWE-bench Verified issues</strong>. The rate for semble was 71.0%. This measured file retrieval only. Issue resolution was outside the test.</p>
+<img src="https://raw.githubusercontent.com/SylphxAI/repomap/main/docs/public/img/localization.svg" width="720" alt="In September 2026, repomap at 0f8bdad found every fix file in the top 10 for 83.0% of 500 SWE-bench Verified issues. The rates for semble and BM25 were 71.0% and 55.8%. The table gives Acc@1, 5 and 10.">
 <details><summary>Chart values and evaluation protocol</summary>
-<table><caption>SWE-bench Verified: every gold fix file in the top k files</caption><thead><tr><th scope="col">Method</th><th scope="col">Acc@1</th><th scope="col">Acc@5</th><th scope="col">Acc@10</th></tr></thead><tbody><tr><th scope="row">repomap</th><td>48.8%</td><td>74.8%</td><td>83.0%</td></tr>
+<table><caption>SWE-bench Verified at 0f8bdad · every gold fix file in the top k files</caption><thead><tr><th scope="col">Method</th><th scope="col">Acc@1</th><th scope="col">Acc@5</th><th scope="col">Acc@10</th></tr></thead><tbody><tr><th scope="row">repomap</th><td>48.8%</td><td>74.8%</td><td>83.0%</td></tr>
 <tr><th scope="row">semble</th><td>34.0%</td><td>61.6%</td><td>71.0%</td></tr>
 <tr><th scope="row">BM25</th><td>20.8%</td><td>45.4%</td><td>55.8%</td></tr></tbody></table>
-<p>Defaults selected on 300 disjoint SWE-bench test instances, excluding every Verified ID, then frozen before one evaluation on all 500 Verified instances. One search per issue, at its base commit; gold files are used only for scoring. All three methods scored 500/500, with zero errors.</p>
+<p>We selected defaults on 300 disjoint SWE-bench test instances, excluding every Verified ID. We froze those defaults before one evaluation on all 500 Verified instances. Each method ran one search per issue at its base commit. The scorer alone used the gold files. All three methods scored 500/500 with zero errors.</p>
 <p><a href="https://sylphxai.github.io/repomap/benchmarks#file-localization">Split definitions, pinned revisions and full results</a> · <a href="https://github.com/SylphxAI/repomap/blob/main/bench/localization/results.json">Committed chart data</a></p>
 </details>
-<p>Trade-off: on semble's public code-search set, NDCG@10 is <strong>0.845</strong> versus semble's <strong>0.851</strong>; semble wins there. This is not a claim of better search on every task. <a href="https://sylphxai.github.io/repomap/benchmarks#search-quality">Measured search quality and limitations</a>.</p>
+<p>On the <a href="https://sylphxai.github.io/repomap/benchmarks#search-quality">public code-search set</a> in that run, semble scored higher on NDCG@10. It scored <strong>0.851</strong> and repomap scored <strong>0.845</strong>.</p>
 <!-- localization-hero:end -->
 
 ## Why
@@ -318,9 +319,11 @@ Import resolution understands relative paths, `@/` aliases, npm workspace packag
 
 ## Search that understands the question
 
-On [semble's public code-search benchmark](https://sylphxai.github.io/repomap/benchmarks) (63 repositories, 19 languages, 1,251 questions), repomap's `search` scores NDCG@10 **0.845**, versus semble **0.851** on the same runner. The previous repomap score was 0.851: stronger issue localization trades about 0.006 here. On our 60 large-repository questions, repomap scores **0.846** versus semble **0.799**, but semble still wins on VS Code. The 137M-parameter CodeRankEmbed model's published score is 0.839 and plain BM25's 0.673 (cited, not re-run).
+See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for new measurements. The following results came from the September 30, 2026 runs at [`0f8bdad`](https://github.com/SylphxAI/repomap/commit/0f8bdad7550eeb6f9b6decc54fc4b80c371d45a9).
 
-On [file localization](https://sylphxai.github.io/repomap/benchmarks#file-localization) (500 SWE-bench Verified issues, one `search` call with the issue text), repomap finds every fix file in the top 10 for **83.0%** of issues (Acc@10; **74.8%** at 5, **48.8%** at 1), versus semble's **71.0% / 61.6% / 34.0%**. Before this change, repomap scored 62.2% / 51.8% / 23.6%. Plain BM25 scores 55.8% at 10, and repomap with embeddings off 77.6%. Same-run median index/query costs are **1.682 s / 54.4 ms**, versus the old binary's 1.686 s / 59.8 ms and semble's 12.813 s / 354.4 ms. Defaults were selected only on a disjoint 300-instance tuning split, then frozen before one Verified measurement. Agent systems such as LocAgent report higher numbers on a different subset with a language model in the loop; those are cited, not re-run.
+On [semble's public code-search benchmark](https://sylphxai.github.io/repomap/benchmarks) (63 repositories, 19 languages, 1,251 questions), repomap's `search` scored NDCG@10 **0.845** and semble scored **0.851** on the same runner. On our 60 large-repository questions, repomap scored **0.846** and semble scored **0.799**. Semble scored higher on VS Code.
+
+For [file localization](https://sylphxai.github.io/repomap/benchmarks#file-localization), one search with the issue text found every fix file in the top 10 for **83.0%** of the 500 SWE-bench Verified issues. Acc@5 was **74.8%** and Acc@1 was **48.8%**. Semble scored **71.0% / 61.6% / 34.0%** respectively. The median index time was **1.682 s** and a warm MCP query took **54.4 ms** at the median.
 
 This needs no GPU, no vector database and no API key. A 33 MB static code model runs on the CPU, next to BM25 and symbol names.
 
@@ -328,7 +331,7 @@ This needs no GPU, no vector database and no API key. A 33 MB static code model 
 
 The index is built in parallel and cached per file, so after the first run only changed files are parsed again. The MCP server keeps the graph in memory and refreshes it when files change.
 
-Measured on a 4 vCPU GitHub-hosted runner ([method and full table](https://sylphxai.github.io/repomap/benchmarks)):
+The [September 30, 2026 run](https://sylphxai.github.io/repomap/benchmarks#indexing-speed) measured `0f8bdad` on a 4 vCPU GitHub-hosted runner. See [PR #220](https://github.com/SylphxAI/repomap/pull/220) for newer timings.
 
 | Repository | Code files | Cold index | Warm index | search p50 | impact p50 |
 |---|---:|---:|---:|---:|---:|

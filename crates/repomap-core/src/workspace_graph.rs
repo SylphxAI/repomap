@@ -7,19 +7,16 @@
 //! project name) and another repo imports. `impact`, `trace` and `search` then
 //! cross repo boundaries.
 //!
-//! The join never parses anything itself. It reads the raw import specifiers
-//! the per-root indexes already hold (`Index::imports_raw`) and the package
-//! manifests, so joining an unchanged root costs a manifest scan, and
-//! [`WorkspaceGraph::refresh`] rebuilds only the roots whose files changed.
+//! The join reads raw imports, package manifests and declarations from
+//! indexed Protobuf files. Explicit proto imports use exact root-relative
+//! paths. Go consumers match a declared go_package by full import path.
+//! Ambiguous contract ownership never picks a repo by ordering.
 //!
-//! Extension point: [`IdentitySource`]. A source says which identities a
-//! member publishes and which identities each of its files consumes. The four
-//! package ecosystems are built in; proto and OpenAPI contracts are a later
-//! source (publish a `proto:<package>` key from the `.proto` file, consume it
-//! from the generated-code imports) added through [`JoinOptions::sources`]
-//! with no change to the join or the queries.
+//! [`WorkspaceGraph::refresh`] rescans only changed members. Additional
+//! [`IdentitySource`] implementations can be passed via [`JoinOptions::sources`].
 
 mod identity;
+mod proto;
 pub use identity::*;
 mod search;
 pub use search::*;
@@ -160,6 +157,7 @@ pub struct WorkspaceGraph {
     pub packages: Vec<Package>,
     pub edges: Vec<CrossEdge>,
     sources: Vec<Arc<dyn IdentitySource>>,
+    contracts: proto::Contracts,
     scans: Vec<Scan>,
     by_package: HashMap<usize, Vec<usize>>,
     use_cache: bool,
@@ -172,8 +170,8 @@ fn build_opts(use_cache: bool) -> BuildOptions {
 /// Join the graphs of `roots` into one workspace graph.
 ///
 /// Each root's index comes from `opts.prebuilt` or `Index::build` (so its
-/// per-file cache applies); the join itself only reads manifests and the
-/// import specifiers those indexes already hold. A single root is valid and
+/// per-file cache applies). The join reads manifests, contract declarations
+/// and import specifiers from the indexes. A single root is valid and
 /// yields a graph with no cross-repo edges.
 pub fn join_roots(roots: &[PathBuf], opts: &JoinOptions) -> Result<WorkspaceGraph> {
     if roots.is_empty() {
@@ -204,6 +202,7 @@ pub fn join_roots(roots: &[PathBuf], opts: &JoinOptions) -> Result<WorkspaceGrap
     let mut g = WorkspaceGraph {
         scans: members.iter().map(|_| Scan::default()).collect(),
         members,
+        contracts: proto::Contracts::default(),
         packages: Vec::new(),
         edges: Vec::new(),
         sources,
@@ -222,9 +221,10 @@ impl WorkspaceGraph {
         let m = &self.members[repo];
         let mut s = Scan::default();
         for src in &self.sources {
-            s.published.extend(src.published(m));
+            let (published, consumed) = src.identities(m);
+            s.published.extend(published);
             // Consumed identities are tagged with the source kind via a prefix.
-            for mut c in src.consumed(m) {
+            for mut c in consumed {
                 for cand in &mut c.candidates {
                     cand.0 = format!("{}\u{0}{}", src.kind(), cand.0);
                 }
@@ -241,7 +241,7 @@ impl WorkspaceGraph {
         self.by_package.clear();
         let mut ix: HashMap<String, usize> = HashMap::new();
         for (repo, s) in self.scans.iter().enumerate() {
-            for p in &s.published {
+            for p in s.published.iter().filter(|p| p.kind != proto::KIND) {
                 let id = format!("{}\u{0}{}", p.kind, p.key);
                 // First repo listed wins a duplicate identity.
                 ix.entry(id).or_insert_with(|| {
@@ -250,9 +250,11 @@ impl WorkspaceGraph {
                 });
             }
         }
+        self.contracts = proto::Contracts::link(&self.scans, &self.members, &mut self.packages, &mut ix);
         let mut seen: HashSet<(usize, u32, usize, Option<String>)> = HashSet::new();
         let mut sub_ok: HashMap<(usize, String), bool> = HashMap::new();
         let mut edges = Vec::new();
+        self.contracts.go_edges(&self.members, &self.packages, &mut edges);
         for (repo, s) in self.scans.iter().enumerate() {
             for c in &s.consumed {
                 // The first (most specific) candidate that names a foreign package wins.
@@ -309,6 +311,9 @@ impl WorkspaceGraph {
 
     /// Files of `pkg` that `sub` names (all code files under the package dir when `None`).
     fn package_files(&self, pkg: usize, sub: Option<&String>) -> Vec<u32> {
+        if let Some(files) = self.contracts.files(pkg) {
+            return files.clone();
+        }
         let p = &self.packages[pkg];
         let idx = &self.members[p.repo].index;
         let prefix = if p.dir.is_empty() { String::new() } else { format!("{}/", p.dir) };
@@ -321,8 +326,16 @@ impl WorkspaceGraph {
     /// Cross-repo files that import something living in `repo:file`.
     pub fn importers_of(&self, repo: usize, file: u32) -> Vec<&CrossEdge> {
         let path = &self.members[repo].index.files[file as usize].path;
+        if path.ends_with(".proto") {
+            return self
+                .contracts
+                .packages((repo, file))
+                .flat_map(|id| self.by_package.get(id).into_iter().flatten())
+                .map(|&i| &self.edges[i])
+                .collect();
+        }
         let mut deepest: HashMap<&str, usize> = HashMap::new();
-        for (i, p) in self.packages.iter().enumerate() {
+        for (i, p) in self.packages[..self.contracts.start].iter().enumerate() {
             let inside = p.repo == repo && (p.dir.is_empty() || path.starts_with(&format!("{}/", p.dir)));
             if inside && deepest.get(p.kind.as_str()).is_none_or(|&j| self.packages[j].dir.len() < p.dir.len()) {
                 deepest.insert(p.kind.as_str(), i);

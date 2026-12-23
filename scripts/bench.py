@@ -4,7 +4,7 @@
 usage: bench.py <repomap-binary> <corpus-dir> <out.json>
 Each subdirectory of <corpus-dir> is one repository.
 """
-import json, os, statistics, subprocess, sys, tempfile, time
+import json, math, os, statistics, subprocess, sys, tempfile, time
 
 BIN, CORPUS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 PHRASES = ["parse configuration file", "http request handler", "error handling retry", "cache invalidation", "authentication token"]
@@ -20,8 +20,12 @@ def index(repo, cache_dir, no_cache):
     wall = (time.perf_counter() - t) * 1000
     if status != 0:
         raise SystemExit(f"index failed for {repo}")
-    # ru_maxrss of this child only (KiB on Linux).
-    return json.loads(out), wall, usage.ru_maxrss / 1024
+    p.returncode = os.waitstatus_to_exitcode(status)
+    stats = json.loads(out)
+    expected = "" if os.environ.get("REPOMAP_EMBED") in ("0", "false", "off") else "potion-code-16M-v2"
+    if stats["model"] != expected:
+        raise RuntimeError("unexpected embedding model, run repomap model first")
+    return stats, wall, usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024)
 
 
 class Mcp:
@@ -60,7 +64,7 @@ class Mcp:
 
 def pct(xs, q):
     xs = sorted(xs)
-    return round(xs[min(len(xs) - 1, int(len(xs) * q))], 1)
+    return round(statistics.median(xs) if q == 0.5 else xs[math.ceil(len(xs) * q) - 1], 2)
 
 
 results = []
@@ -68,13 +72,17 @@ for name in sorted(os.listdir(CORPUS)):
     repo = os.path.join(CORPUS, name)
     if not os.path.isdir(repo):
         continue
-    cache = tempfile.mkdtemp()
+    cache_tmp = tempfile.TemporaryDirectory()
+    cache = cache_tmp.name
     colds = []
     for _ in range(3):
         stats, wall, rss = index(repo, cache, True)
         colds.append((wall, rss))
     _, _, _ = index(repo, cache, False)  # populate cache
-    warm_stats, warm_wall, warm_rss = index(repo, cache, False)
+    warm = [index(repo, cache, False) for _ in range(3)]
+    if any(s["cached"] != stats["files"] or s["parsed"] for s, _, _ in warm):
+        raise RuntimeError("warm index did not reuse the full cache")
+    warm_wall = statistics.median(w for _, w, _ in warm)
     mcp = Mcp(repo, cache)
     first_ms, _ = mcp.tool("map", {})
     mp = json.loads(mcp.tool("map", {"format": "json", "limit": 20})[1]["content"][0]["text"])
@@ -89,6 +97,7 @@ for name in sorted(os.listdir(CORPUS)):
         lat["impact"].append(mcp.tool("impact", {"target": s})[0])
         lat["trace"].append(mcp.tool("trace", {"from": s, "direction": "callers"})[0])
     mcp.close()
+    cache_tmp.cleanup()
     row = {
         "repo": name,
         "files": stats["code_files"],
@@ -99,19 +108,23 @@ for name in sorted(os.listdir(CORPUS)):
         "peak_rss_mb": round(max(r for _, r in colds)),
         "mcp_first_call_ms": round(first_ms),
         "modules": modules,
+        "latency_ms": lat,
+        "cold_samples_ms": [w for w, _ in colds],
+        "warm_samples_ms": [w for _, w, _ in warm],
+        "model": stats["model"],
         "aux": aux,
         **{f"{k}_p50_ms": pct(v, 0.5) for k, v in lat.items()},
         **{f"{k}_p95_ms": pct(v, 0.95) for k, v in lat.items()},
     }
     results.append(row)
 
-cpu = subprocess.run(["nproc"], capture_output=True, text=True).stdout.strip()
+cpu = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
 json.dump({"cpus": cpu, "results": results}, open(OUT, "w"), indent=2)
-print(f"### repomap benchmark ({cpu} vCPU GitHub-hosted runner)\n")
+print(f"### repomap benchmark ({cpu} logical CPUs)\n")
 print("| repo | code files | symbols | call edges | cold index | warm index | peak RSS | search p50 | context p50 | impact p50 | trace p50 |")
 print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
 for r in results:
-    print(f"| {r['repo']} | {r['files']:,} | {r['symbols']:,} | {r['call_edges']:,} | {r['cold_index_ms']/1000:.1f} s | {r['warm_index_ms']/1000:.2f} s | {r['peak_rss_mb']} MB | {r['search_p50_ms']} ms | {r['context_p50_ms']} ms | {r['impact_p50_ms']} ms | {r['trace_p50_ms']} ms |")
+    print(f"| {r['repo']} | {r['files']:,} | {r['symbols']:,} | {r['call_edges']:,} | {r['cold_index_ms']/1000:.1f} s | {r['warm_index_ms']/1000:.2f} s | {r['peak_rss_mb']} MiB | {r['search_p50_ms']} ms | {r['context_p50_ms']} ms | {r['impact_p50_ms']} ms | {r['trace_p50_ms']} ms |")
 
 print("\n### Modules found (top 10 by size)\n")
 for r in results:

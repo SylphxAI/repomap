@@ -4,6 +4,8 @@ mod mcp;
 mod roots;
 mod serve;
 mod setup;
+#[cfg(unix)]
+mod shared;
 mod tools;
 mod workspace;
 
@@ -26,7 +28,7 @@ Commands:
                         (--host 0.0.0.0 requires a token: --token/REPOMAP_TOKEN, or one is generated)
   export [dir]          Write a self-contained HTML map (--out repomap.html) or --json
   map [dir]             Modules, central files, key symbols (--focus <dir> to zoom in, --tokens N to cap the size)
-  search <query>        Hybrid search: symbol names, BM25 and a local code embedding model
+  search <query>        Hybrid code search (--focus-lines for long issue reports)
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for the current git diff)
@@ -39,6 +41,8 @@ Commands:
   index [dir]           Build the index and print timings (--no-cache, --json)
   model                 Download the embedding model now (33 MB, once) and show where it is.
                         REPOMAP_EMBED=0 keeps search keyword-only
+  share                 Serve one repo over a private Unix socket (--root DIR --socket FILE)
+  mcp --socket FILE     Connect stdio to that shared server instead of indexing here
   mcp                   Run the MCP server on stdio (default when stdin is not a terminal)
   version               Print the version
 
@@ -82,6 +86,7 @@ impl Args {
             "base",
             "port",
             "host",
+            "socket",
             "out",
             "json-out",
             "client",
@@ -162,6 +167,12 @@ fn run() -> Result<()> {
     if args.on("include-fixtures") {
         // Read by `BuildOptions::default()`, so every command and the MCP server see it.
         std::env::set_var("REPOMAP_INCLUDE_FIXTURES", "1");
+    }
+    if cmd == "share" || cmd == "mcp" && args.on("socket") {
+        #[cfg(unix)]
+        return shared::run(&cmd, &args);
+        #[cfg(not(unix))]
+        bail!("shared sockets require Unix");
     }
     // Commands that search fetch the embedding model on first use. The MCP
     // server answers at once and picks the model up when it has arrived.
@@ -299,6 +310,9 @@ fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
                 bail!("usage: repomap search <query>");
             }
             a.insert("query".into(), json!(p.join(" ")));
+            if args.on("focus-lines") {
+                a.insert("focus_lines".into(), json!(true));
+            }
             if let Some(v) = args.flag("path") {
                 a.insert("path".into(), json!(v));
             }
@@ -349,7 +363,7 @@ fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
     if let Some(v) = args.flag("workspace") {
         a.insert("workspace".into(), json!(v));
     }
-    let ws = workspace::Workspace::default();
+    let ws = workspace::Workspace::one_shot();
     let out = tools::call(&ws, cmd, &Value::Object(a), &root).map_err(|e| anyhow::anyhow!(e))?;
     if args.on("json") {
         println!("{}", serde_json::to_string_pretty(&out.json)?);

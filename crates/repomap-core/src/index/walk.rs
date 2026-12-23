@@ -31,6 +31,11 @@ const DEFAULT_IGNORES: &[&str] = &[
     "DerivedData",
 ];
 
+/// Exact directory names excluded by the walker, even with custom ignore files.
+pub fn is_ignored_directory(name: &str) -> bool {
+    DEFAULT_IGNORES.contains(&name)
+}
+
 const IGNORED_FILES: &[&str] = &[
     "*.min.js",
     "*.min.css",
@@ -202,6 +207,24 @@ pub(super) struct Candidate {
     pub(super) lang: Option<Lang>,
 }
 
+/// Cache entries and workspace fingerprints must agree on what constitutes a
+/// change. An editor can atomically replace a file and restore its timestamp.
+/// On Unix fold identity and inode change time into the existing stamp field.
+fn file_stamp(meta: &std::fs::Metadata) -> u64 {
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mut stamp = modified;
+        for value in [meta.ino(), meta.ctime() as u64, meta.ctime_nsec() as u64] {
+            stamp = (stamp ^ value).wrapping_mul(0x100000001b3);
+        }
+        stamp
+    }
+    #[cfg(not(unix))]
+    modified
+}
+
 pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
     let mut ov = OverrideBuilder::new(root);
     for d in DEFAULT_IGNORES {
@@ -232,14 +255,15 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
                 let Ok(rel) = abs.strip_prefix(root) else { return ignore::WalkState::Continue };
                 let rel = rel.to_string_lossy().replace('\\', "/");
                 let lang = Lang::from_path(&rel);
-                if lang.is_none() && !is_searchable_text(&rel) {
+                // Module identity and import resolution consume go.mod from Index.files.
+                if lang.is_none() && entry.file_name() != "go.mod" && !is_searchable_text(&rel) {
                     return ignore::WalkState::Continue;
                 }
                 let Ok(meta) = entry.metadata() else { return ignore::WalkState::Continue };
                 if meta.len() > MAX_FILE_BYTES || meta.len() == 0 {
                     return ignore::WalkState::Continue;
                 }
-                let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+                let mtime = file_stamp(&meta);
                 out.lock().unwrap().push(Candidate { path: rel, abs: abs.to_path_buf(), size: meta.len(), mtime, lang });
                 ignore::WalkState::Continue
             })
@@ -278,4 +302,46 @@ pub(super) fn looks_generated(src: &str) -> bool {
     }
     let lines = src.lines().count().max(1);
     src.len() > 20_000 && src.len() / lines > 400
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn go_manifest_is_indexed_and_obeys_ignore_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir(root.join("pkg")).unwrap();
+        fs::write(root.join("pkg/go.mod"), "module example.com/lib").unwrap();
+        fs::write(root.join("other.mod"), "skip arbitrary mod files").unwrap();
+        fs::write(root.join("go.mod"), "module example.com/ignored").unwrap();
+        fs::write(root.join(".repomapignore"), "/go.mod\n").unwrap();
+        let files = walk(root).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "pkg/go.mod");
+        let before = fingerprint_of(&files);
+        fs::write(root.join("pkg/go.mod"), "module example.com/library").unwrap();
+        assert_ne!(fingerprint(root, &BuildOptions::default()).unwrap(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_replacement_with_restored_mtime_invalidates_facts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let file = root.join("main.py");
+        fs::write(&file, "def old(): pass").unwrap();
+        let before = walk(root).unwrap();
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        let next = root.join("editor.tmp");
+        fs::write(&next, "def new(): pass").unwrap();
+        fs::File::options().write(true).open(&next).unwrap().set_modified(modified).unwrap();
+        fs::rename(next, file).unwrap();
+        let after = walk(root).unwrap();
+        assert_eq!(before[0].size, after[0].size);
+        assert_ne!(before[0].mtime, after[0].mtime);
+        assert_ne!(fingerprint_of(&before), fingerprint_of(&after));
+    }
 }

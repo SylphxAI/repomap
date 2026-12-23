@@ -6,7 +6,7 @@ repomap setup [--client a,b] [--claude-hooks] [--dry-run] [--remove]
 repomap serve [dir] [--port 7878] [--host 127.0.0.1] [--no-open]
 repomap export [dir] [--out repomap.html] [--json]    self-contained HTML (or graph JSON)
 repomap map [focus-dir] [-C root] [--limit N] [--tokens N] [--json]
-repomap search <query…> [--path P] [--kind K] [--limit N] [--json]
+repomap search <query…> [--focus-lines] [--path P] [--kind K] [--limit N] [--json]
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
@@ -14,10 +14,14 @@ repomap db [table] [--url-env VAR|--url URL] [--serve|--out f.html] [--json]
 repomap score [dir] [--json] [--min N] [--update-readme README.md [--insert]]
 repomap index [dir] [--no-cache] [--json]            build and print timings
 
+repomap share --root dir --socket file                one shared index on Unix
+repomap mcp --socket file                            connect a client over stdio
 repomap mcp [--root dir]                             MCP server on stdio
 repomap hook                                         Claude Code PreToolUse hook (reads JSON on stdin)
 repomap version
 ```
+
+Use `repomap search --focus-lines "$(cat issue.txt)"` to prioritize locations, calls and identifiers from a report within each file. The query must contain a line break or exceed 128 bytes after trimming. The option keeps the original span boundaries. It can select a different function in a file, so use normal search for the original order. The MCP equivalent is `focus_lines: true` on a single `search` call.
 
 Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to index huge fixture trees (`tests/cases`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` with 1,000+ files, under 10% named like tests), which are deferred by default. A target or `--path` inside one indexes it on demand; results say how many files were not analysed.
 
@@ -26,6 +30,81 @@ Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to in
 `--workspace a,b` (or a `repomap.workspace.toml`) names several repository roots for the query commands. `map`, `search`, `context`, `trace` and `impact` join across them; `db` answers once per repository. It is free and needs no licence.
 
 `-C/--root` sets the repository for the query commands (the default is the current directory). With no arguments, and stdin not a terminal, `repomap` runs the MCP server.
+
+## Share one index on Unix
+
+Start the server in a terminal. Use a short socket path under a directory
+owned by your account with mode 0700. Keep the socket outside your repository.
+
+```sh
+dir=$(mktemp -d /tmp/repomap.XXXXXXXX)
+echo "$dir/mcp.sock"
+repomap share --root "$PWD" --socket "$dir/mcp.sock"
+```
+
+Use `repomap mcp --socket /path/printed/above` as each agent's stdio
+command, replacing the last argument with the printed socket path.
+Ctrl-C stops the server and removes the socket. After a crash, choose a
+fresh private directory. Existing sockets are never overwritten on startup.
+
+One server shares a live in-memory index across up to 64 connections. The
+server chooses the repository, embedding settings, fixture policy and optional
+[SCIP references](./scip.md). Clients keep independent MCP sessions. All
+clients must be trusted to read the entire checkout, including uncommitted
+changes and any deferred fixtures that another client loads. Use separate
+servers for different worktrees. The server only accepts connections from
+the same OS account. It ignores MCP client roots and workspace configuration,
+rejects requests for other roots and does not allow live database connections.
+The ordinary stdio server remains available for multi-repo and live DB queries.
+
+The 64-connection limit counts sessions. The server queues excess tool calls
+based on the CPUs available to it. A single search on a large index can use
+multiple workers. When large searches overlap, each new search runs its scans
+on the thread handling that request.
+
+## Search and calls
+
+Search promotes a single matching declaration for names such as
+`Reader.load`, `Reader::load()` or `definition of set_mode`. It respects
+path and kind filters. Overloaded names fall back to hybrid search.
+Set `REPOMAP_EXACT_SYMBOLS=0` to disable this promotion. Short descriptions
+can receive up to 4% extra weight for matching more terms in one chunk.
+A single line of up to 128 UTF-8 bytes uses a separate hybrid ranking
+profile. With up to 20,000 chunks it favors the query embedding. Larger
+indexes use a flatter reciprocal-rank curve to combine multiple sources
+of evidence. A close match to a filename, ordered name parts or the
+spelling of a declaration can break a tie. Set `REPOMAP_FIRST=0` to turn
+off these adjustments.
+
+On longer or multiline reports, search keeps the first result and uses
+imports and calls among matching files to reorder other candidates. It
+reduces the weight of auxiliary files unless the report names them or asks
+for related material. This uses only files already selected by the query.
+`REPOMAP_TUNE=issue=0` disables this adjustment. The experimental profiles
+`issue=1`, `issue=2` and `issue=3` respectively apply the auxiliary-file
+rule alone, add a smaller graph boost, or use the default graph boost.
+
+For Python, JS, TS and Go, call tracing uses static imports and local bindings.
+Search centrality and module clustering keep the broader name-based graph.
+A change to a parameter binding can therefore affect callers without changing
+the rank of unrelated search results.
+JavaScript and TypeScript also follow explicit re-exports through intermediate
+modules. Dynamic dispatch, conditional reassignments and ambiguous exports can produce
+missing or incorrect edges. `REPOMAP_BINDINGS=0` switches to the previous
+name-based heuristic for diagnosis. Explicit Protobuf imports and Go
+`go_package` identities link workspace repositories at file level.
+
+## File updates and caches
+
+Long-lived servers use filesystem notifications to recheck files on the next
+request. An on-demand scan after 1.5 seconds covers missed notifications.
+A change can require rebuilding the graph. Cache format v10 invalidates older
+facts on the next build. With at least 100 candidate files, repomap also
+caches a graph snapshot by default. Set `REPOMAP_GRAPH_CACHE=1` to enable
+snapshots on smaller repositories or `REPOMAP_GRAPH_CACHE=0` to skip them.
+Setting `REPOMAP_BINDINGS` to any value disables graph snapshots.
+`index --no-cache` skips both caches.
+Keep cache directories private, since they contain derived repository data.
 
 ## Star reminder
 

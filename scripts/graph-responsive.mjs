@@ -129,7 +129,10 @@ async function checkExcalidrawInteraction(frame) {
   assert.equal(await path.textContent(), restorePath)
   await frame.getByTitle('Files that depend on this one (i)').click()
   const summary = await frame.locator('#panel .summary').textContent()
-  assert.match(summary, /18 files depend on this directly, 328 more indirectly/)
+  // Collab.tsx calls restoreElements through the package entry point.
+  // Trans.test.tsx imports render from Testing Library, so the old path
+  // through App.render was spurious and one indirect dependent disappears.
+  assert.equal(summary, '18 files depend on this directly, 327 more indirectly — 11 modules, 69 test files.')
   await frame.locator('#panel .close').click()
   assert.equal(await frame.locator('#panel.open').count(), 0)
 }

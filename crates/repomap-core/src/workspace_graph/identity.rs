@@ -2,6 +2,7 @@ use super::*;
 
 /// An identity one member publishes: `key` of a `kind` (ecosystem or contract
 /// type), living under `dir` (relative to the member root, "" for the root).
+/// For built-in Protobuf identities `dir` is the exact file path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     pub kind: String,
@@ -17,17 +18,22 @@ pub struct Consumed {
     pub candidates: Vec<(String, Option<String>)>,
 }
 
-/// Where identities come from. Implement this for proto/OpenAPI contracts.
+/// Where identities come from. The built-in contract source reserves `proto`.
 pub trait IdentitySource: Send + Sync {
     /// The kind published keys carry (matches `Published::kind`).
     fn kind(&self) -> &'static str;
     fn published(&self, member: &Member) -> Vec<Published>;
     fn consumed(&self, member: &Member) -> Vec<Consumed>;
+
+    /// Sources that need the same input for both directions can scan once.
+    fn identities(&self, member: &Member) -> (Vec<Published>, Vec<Consumed>) {
+        (self.published(member), self.consumed(member))
+    }
 }
 
 /// The built-in package ecosystems.
 pub fn builtin_sources() -> Vec<Arc<dyn IdentitySource>> {
-    vec![Arc::new(Npm), Arc::new(CargoCrates), Arc::new(GoModules), Arc::new(PythonProjects)]
+    vec![Arc::new(Npm), Arc::new(CargoCrates), Arc::new(GoModules), Arc::new(PythonProjects), Arc::new(proto::Protobuf)]
 }
 
 fn manifests<'a>(m: &'a Member, name: &'a str) -> impl Iterator<Item = (String, String)> + 'a {

@@ -30,6 +30,8 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from contextlib import ExitStack, contextmanager, nullcontext
+from pathlib import Path
 
 DATASET = "princeton-nlp/SWE-bench_Verified"
 REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
@@ -114,7 +116,7 @@ def prepare(out, split="verified"):
         "smoke": ids[::10],  # every 10th by id: 50 instances across 10 of the 12 repositories
         "items": inst,
     }
-    json.dump(manifest, open(out, "w"), indent=1)
+    Path(out).write_text(json.dumps(manifest, indent=1))
     empty = [i["id"] for i in inst if not i["gold"]]
     print(f"{len(inst)} instances, {len(manifest['smoke'])} in the smoke set, {len(empty)} without an existing gold file: {empty}")
 
@@ -133,6 +135,8 @@ def checkout(work, repo, sha):
         git(d, "fetch", "-q", "origin", sha)
     git(d, "checkout", "-q", "-f", "--detach", sha)
     git(d, "clean", "-fdxq")
+    if git(d, "rev-parse", "HEAD").stdout.strip() != sha or git(d, "status", "--porcelain", "--ignored").stdout:
+        raise RuntimeError(f"{repo} is not a clean checkout of {sha}")
     return d
 
 
@@ -147,9 +151,13 @@ class Mcp:
         t = time.perf_counter()
         self.p = subprocess.Popen([binary, "mcp", "--root", root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.id = 0
-        self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "bench", "version": "1"}})
-        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        self.search("main")  # warm-up, so the timed query is not the first one
+        try:
+            self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "bench", "version": "1"}})
+            self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            self.search("main")  # warm-up, so the timed query is not the first one
+        except BaseException:
+            self.close()
+            raise
         self.ready_ms = (time.perf_counter() - t) * 1000
 
     def send(self, m):
@@ -184,19 +192,28 @@ class Mcp:
         try:
             self.p.stdin.close()
             self.p.wait(timeout=30)
-        except Exception:
+        except (OSError, subprocess.TimeoutExpired):
             self.p.kill()
+            self.p.wait()
+        finally:
+            self.p.stdout.close()
 
 
+@contextmanager
 def repomap_index(binary, root, embed):
-    """Index once into a private cache; returns the environment for later queries and the cold index time."""
-    cache = tempfile.mkdtemp(prefix="repomap-loc-")
-    env = dict(os.environ, REPOMAP_CACHE_DIR=cache)
-    if not embed:
-        env["REPOMAP_EMBED"] = "0"
-    t = time.perf_counter()
-    subprocess.run([binary, "index", root, "--no-cache", "--json"], check=True, capture_output=True, text=True, env=env)
-    return env, (time.perf_counter() - t) * 1000
+    """Time a cold index. MCP builds its private cache separately during readiness."""
+    with tempfile.TemporaryDirectory(prefix="repomap-loc-") as cache:
+        env = dict(os.environ, REPOMAP_CACHE_DIR=cache, REPOMAP_EMBED="1" if embed else "0")
+        t = time.perf_counter()
+        proc = subprocess.run([binary, "index", root, "--no-cache", "--json"], check=True, capture_output=True, text=True, env=env)
+        ms = (time.perf_counter() - t) * 1000
+        stats = json.loads(proc.stdout)
+        expected = "potion-code-16M-v2" if embed else ""
+        if stats.get("model") != expected:
+            raise RuntimeError(f"expected model {expected!r}, got {stats.get('model')!r}")
+        if not stats["files"] or stats["parsed"] != stats["files"] or stats["cached"]:
+            raise RuntimeError("expected a nonempty cold index")
+        yield env, ms
 
 
 def repomap_query(binary, root, env, query, tune=None):
@@ -211,9 +228,10 @@ def repomap_query(binary, root, env, query, tune=None):
 
 
 def run_repomap(binary, root, query, embed, session=None, tune=None):
-    env, index_ms = session or repomap_index(binary, root, embed)
-    timing, chunks = repomap_query(binary, root, env, query, tune)
-    return {"index_ms": index_ms, **timing}, chunks
+    scope = nullcontext(session) if session is not None else repomap_index(binary, root, embed)
+    with scope as (env, index_ms):
+        timing, chunks = repomap_query(binary, root, env, query, tune)
+        return {"index_ms": index_ms, **timing}, chunks
 
 
 SKIP_EXT = {".po", ".mo", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".pdf", ".zip", ".gz", ".whl", ".pyc", ".so", ".woff", ".woff2", ".ttf", ".lock", ".min.js", ".npy", ".pkl", ".fits", ".dat"}
@@ -242,7 +260,8 @@ def run_bm25(root, query):
         if os.path.splitext(n)[1].lower() in SKIP_EXT or not os.path.isfile(p) or os.path.getsize(p) > 1_000_000:
             continue
         try:
-            raw = open(p, "rb").read()
+            with open(p, "rb") as source:
+                raw = source.read()
         except OSError:
             continue
         if b"\0" in raw[:8192]:
@@ -324,7 +343,7 @@ def planned_methods(skip=(), baseline=None, variants=None):
 
 
 def run(binary, manifest_path, work, out, shard, smoke, only, skip, baseline, variants):
-    m = json.load(open(manifest_path))
+    m = json.loads(Path(manifest_path).read_text())
     items = selection(m, smoke, only)
     methods = planned_methods(skip, baseline, variants)
     ids = [i["id"] for i in items]
@@ -351,7 +370,7 @@ def run(binary, manifest_path, work, out, shard, smoke, only, skip, baseline, va
 
         def sess(key, bin_, embed):
             if key not in session:
-                session[key] = repomap_index(bin_, root, embed)
+                session[key] = caches.enter_context(repomap_index(bin_, root, embed))
             return session[key]
 
         runs = {"repomap": lambda: run_repomap(binary, root, query, True, sess("new", binary, True))}
@@ -365,16 +384,21 @@ def run(binary, manifest_path, work, out, shard, smoke, only, skip, baseline, va
             runs["bm25"] = lambda: run_bm25(root, query)
         if "semble" not in skip:
             runs["semble"] = lambda: run_semble(root, query)
-        for name, fn in runs.items():
-            try:
-                timing, chunks = fn()
-                row["methods"][name] = {**score(it["gold"], chunks, name != "bm25"), **{a: round(b, 1) for a, b in timing.items()}}
-            except Exception as e:
-                row["methods"][name] = {"error": str(e)[:300]}
+        with ExitStack() as caches:
+            for name, fn in runs.items():
+                try:
+                    timing, chunks = fn()
+                    row["methods"][name] = {**score(it["gold"], chunks, name != "bm25"), **{a: round(b, 1) for a, b in timing.items()}}
+                except Exception as e:
+                    row["methods"][name] = {"error": str(e)[:300]}
         results.append(row)
         print(f"[{k}/{len(items)}] {it['id']} " + " ".join(f"{a}={min((r for r in v.get('gold_ranks', {}).values() if r), default='-')}" for a, v in row["methods"].items()), flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    json.dump({"plan": plan, "results": results}, open(out, "w"), indent=1)
+    with open(out, "w") as result_file:
+        json.dump({"plan": plan, "results": results}, result_file, indent=1)
+    # Preserve diagnostics and the frozen denominator even when the CLI fails the shard.
+    return all("error" not in r and set(r["methods"]) == set(methods)
+               and all("error" not in v for v in r["methods"].values()) for r in results)
 
 
 # ---------- summary ----------
@@ -438,7 +462,7 @@ def tables(rows, run_note):
 def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip=(), baseline=None, variants=None, shard_count=1):
     # The expected coverage comes from the manifest and caller's frozen plan,
     # never from whichever successful rows happened to reach the merger.
-    m = json.load(open(manifest_path))
+    m = json.loads(Path(manifest_path).read_text())
     items = selection(m, smoke, only)
     ids = [i["id"] for i in items]
     methods = planned_methods(skip, baseline, variants)
@@ -449,7 +473,7 @@ def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip
     size = math.ceil(len(ids) / shard_count)
     rows, seen = [], set()
     for s in shards:
-        data = json.load(open(s))
+        data = json.loads(Path(s).read_text())
         plan = data.get("plan", {})
         idx = plan.get("shard")
         if (not isinstance(idx, int) or not 0 <= idx < shard_count or idx in seen
@@ -484,13 +508,14 @@ def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip
             "index_ms_median": round(med(rows, mth, "index_ms")),
             "query_ms_median": round(med(rows, mth, "query_ms"), 1),
         }
-    json.dump({"dataset": m["dataset"], "revision": m["revision"], "plan": expected, "summary": summary, "results": rows}, open(out, "w"), separators=(",", ":"))
+    with open(out, "w") as result_file:
+        json.dump({"dataset": m["dataset"], "revision": m["revision"], "plan": expected, "summary": summary, "results": rows}, result_file, separators=(",", ":"))
     text = tables(rows, note)
     print(text)
     if docs:
-        d = open(docs).read()
+        d = Path(docs).read_text()
         new = re.sub(r"(<!-- LOC:START -->\n).*?(\n<!-- LOC:END -->)", lambda mm: mm.group(1) + text + mm.group(2), d, flags=re.S)
-        open(docs, "w").write(new)
+        Path(docs).write_text(new)
 
 
 def options(a):
@@ -505,7 +530,7 @@ def options(a):
     skip = set(filter(None, value("--skip", "").split(",")))
     if "--no-semble" in a:
         skip.add("semble")
-    variants = json.load(open(value("--variants"))) if "--variants" in a else {}
+    variants = json.loads(Path(value("--variants")).read_text()) if "--variants" in a else {}
     return "--smoke" in a, only, skip, value("--baseline"), variants
 
 
@@ -515,7 +540,8 @@ if __name__ == "__main__":
         prepare(a[1], a[a.index("--split") + 1] if "--split" in a else "verified")
     elif a[0] == "run":
         shard = tuple(map(int, a[a.index("--shard") + 1].split("/"))) if "--shard" in a else (0, 1)
-        run(a[1], a[2], a[3], a[4], shard, *options(a))
+        if not run(a[1], a[2], a[3], a[4], shard, *options(a)):
+            raise SystemExit(f"checkout or method failed, see {a[4]}")
     elif a[0] == "summarize":
         docs = a[a.index("--docs") + 1] if "--docs" in a else None
         note = a[a.index("--note") + 1] if "--note" in a else ""

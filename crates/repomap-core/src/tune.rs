@@ -63,10 +63,26 @@ impl Default for Tune {
     }
 }
 
+// Keep the public Tune struct exhaustively constructible by existing callers.
+// These additional knobs are internal to the query planner.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Profile {
+    pub weights: Tune,
+    pub lines: u8,
+    pub intent: u8,
+    pub depth: f32,
+    pub flatten: bool,
+}
+
 pub fn get() -> &'static Tune {
-    static T: OnceLock<Tune> = OnceLock::new();
+    &settings().weights
+}
+
+fn settings() -> &'static Profile {
+    static T: OnceLock<Profile> = OnceLock::new();
     T.get_or_init(|| {
-        let mut t = Tune::default();
+        let mut p = Profile::default();
+        let t = &mut p.weights;
         if let Ok(s) = std::env::var("REPOMAP_TUNE") {
             for kv in s.split(',') {
                 let Some((k, v)) = kv.split_once('=') else { continue };
@@ -84,6 +100,10 @@ pub fn get() -> &'static Tune {
                     "lam" => t.lam = v,
                     "agg" => t.agg = v,
                     "dec" => t.dec = v,
+                    "intent" => p.intent = v as u8,
+                    "lines" => p.lines = v as u8,
+                    "depth" => p.depth = v,
+                    "flatten" => p.flatten = v > 0.,
                     "pw" => t.pw = v,
                     "mw" => t.mw = v,
                     "qcap" => t.qcap = v as usize,
@@ -92,6 +112,103 @@ pub fn get() -> &'static Tune {
                 }
             }
         }
-        t
+        p
     })
+}
+
+/// An issue-only experiment keeps both short-query ranking stages active.
+pub(crate) fn manual_search() -> bool {
+    std::env::var("REPOMAP_TUNE").is_ok_and(|s| overrides_search(&s))
+}
+
+pub(crate) fn overrides_search(config: &str) -> bool {
+    config
+        .split(',')
+        .any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue" | "intent" | "lines" | "depth" | "flatten")))
+}
+
+/// Reports often name the relevant file or contain a stack trace. Concise
+/// queries give much less context, so put more weight on semantic retrieval.
+/// An explicit tuning configuration always selects the experiment verbatim.
+pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Profile {
+    profile(*settings(), query, dense, chunks, manual_search())
+}
+
+fn profile(mut p: Profile, query: &str, dense: bool, chunks: usize, manual: bool) -> Profile {
+    if query.len() > 128 || query.contains(['\n', '\r']) {
+        if p.depth > 0. {
+            p.weights.dec = p.depth.min(1.);
+        }
+        return p;
+    }
+    p.flatten = false;
+    if dense && !manual && !query.is_empty() {
+        // With many competing chunks, a larger reciprocal-rank constant
+        // lets several weaker signals outweigh a single top-ranked hit.
+        if chunks > 20_000 {
+            p.weights.k = 40.;
+        } else {
+            p.weights.k = 10.;
+            p.weights.wd = 2.;
+            p.weights.wf = 1.;
+        }
+    }
+    p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_tune_keeps_legacy_literals_and_patterns() {
+        let current: &'static Tune = get();
+        let Tune { cand, k, wd, wh, wc, wi, wt, wf, k1f, lam, agg, dec, pw, mw, qcap, symcap } = *current;
+        let _ = Tune { cand, k, wd, wh, wc, wi, wt, wf, k1f, lam, agg, dec, pw, mw, qcap, symcap };
+    }
+
+    #[test]
+    fn issue_only_experiments_keep_short_search_enabled() {
+        for config in ["issue=0", "issue=3", "issue=3,lines=1,depth=0.85", "issue=3,intent=2", " issue = 2 ,issue=1"] {
+            assert!(!overrides_search(config), "{config}");
+        }
+        for config in ["", "wd=2", "issue=1,k=10", "wf=0,issue=2", "issue", "issues=0"] {
+            assert!(overrides_search(config), "{config}");
+        }
+    }
+
+    #[test]
+    fn default_reports_preserve_file_slot_decay() {
+        let t = Profile::default();
+        let long = profile(t, "failure\nsteps", true, 5, false);
+        assert_eq!(long.weights.dec, Tune::default().dec);
+        assert!(!long.flatten);
+        assert_eq!(long.lines, 0);
+    }
+
+    #[test]
+    fn deeper_candidates_only_apply_to_reports() {
+        let t = Profile { depth: 0.85, flatten: true, ..Profile::default() };
+        let short = profile(t, "find this", true, 5, false);
+        let long = profile(t, "failure\nsteps", true, 5, false);
+        assert_eq!(short.weights.dec, t.weights.dec);
+        assert!(!short.flatten);
+        assert!(long.flatten);
+        assert_eq!(long.weights.dec, t.depth);
+    }
+
+    #[test]
+    fn short_search_leaves_reports_and_explicit_profiles_unchanged() {
+        let t = Profile::default();
+        let weights = |v: Profile| (v.weights.k, v.weights.wd, v.weights.wf);
+        for q in ["stack\ntrace", "summary\rbody", &"x".repeat(129), ""] {
+            assert_eq!(weights(profile(t, q, true, 20_000, false)), weights(t));
+        }
+        let q = "where are routes registered";
+        assert_eq!(weights(profile(t, q, false, 20_000, false)), weights(t));
+        assert_eq!(weights(profile(t, q, true, 20_000, true)), weights(t));
+        assert_eq!(weights(profile(t, q, true, 20_000, false)), (10., 2., 1.));
+        assert_eq!(weights(profile(t, q, true, 20_001, false)), (40., 1., 2.));
+        assert_eq!(weights(profile(t, q, true, 20_001, true)), weights(t));
+    }
 }

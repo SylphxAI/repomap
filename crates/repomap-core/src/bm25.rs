@@ -4,6 +4,7 @@ use crate::index::FileEntry;
 use crate::parse::FileFacts;
 use crate::tokenize::tokenize;
 use std::collections::HashMap;
+mod symbols;
 
 #[derive(Debug, Clone)]
 pub struct ChunkRef {
@@ -25,6 +26,8 @@ pub struct Bm25 {
     file_len: Vec<u32>,
     avg_file_len: f32,
     files_with_chunks: u32,
+    symbol_postings: std::sync::OnceLock<symbols::Postings>,
+    name_trigrams: std::sync::OnceLock<Box<[u64]>>,
 }
 
 pub struct Hit {
@@ -35,6 +38,27 @@ pub struct Hit {
 
 const K1: f32 = 1.2;
 const B: f32 = 0.75;
+
+// For common terms, an integer slot per chunk is cheaper than hashing every
+// posting. Keep rare queries proportional to the number of postings instead.
+#[derive(Default)]
+struct Score {
+    chunk: u32,
+    value: f32,
+    matches: u32,
+}
+
+fn top<T>(rows: &mut Vec<T>, k: usize, by: impl Fn(&T, &T) -> std::cmp::Ordering) {
+    if k == 0 {
+        rows.clear();
+        return;
+    }
+    if k < rows.len() {
+        rows.select_nth_unstable_by(k, &by);
+        rows.truncate(k);
+    }
+    rows.sort_unstable_by(by);
+}
 
 impl Bm25 {
     pub fn build<'a>(files: impl Iterator<Item = (u32, &'a FileEntry, &'a FileFacts)>) -> Bm25 {
@@ -68,7 +92,17 @@ impl Bm25 {
         let files_with_chunks = file_len.iter().filter(|l| **l > 0).count() as u32;
         let avg_file_len =
             if files_with_chunks == 0 { 1.0 } else { file_len.iter().map(|l| *l as u64).sum::<u64>() as f32 / files_with_chunks as f32 };
-        Bm25 { chunks, postings, avg_len, file_span, file_len, avg_file_len, files_with_chunks }
+        Bm25 {
+            chunks,
+            postings,
+            avg_len,
+            file_span,
+            file_len,
+            avg_file_len,
+            files_with_chunks,
+            symbol_postings: Default::default(),
+            name_trigrams: Default::default(),
+        }
     }
 
     /// The chunks of one file.
@@ -93,8 +127,11 @@ impl Bm25 {
                 t.1 * ((n - df + 0.5) / (df + 0.5) + 1.0).ln()
             }
         };
-        terms.sort_by(|a, b| weight(b).total_cmp(&weight(a)).then(a.0.cmp(&b.0)));
-        terms.truncate(cap);
+        // Computing IDF entails a hash lookup and a logarithm. Decorate once
+        // per term, preserving input order for equal keys (including misses).
+        let mut weighted: Vec<_> = terms.drain(..).map(|t| (weight(&t), t)).collect();
+        weighted.sort_by(|(wa, a), (wb, b)| wb.total_cmp(wa).then_with(|| a.0.cmp(&b.0)));
+        terms.extend(weighted.into_iter().take(cap).map(|(_, t)| t));
         terms
     }
 
@@ -127,23 +164,51 @@ impl Bm25 {
     ) -> (Vec<Hit>, Vec<(u32, f32)>) {
         let n = self.chunks.len() as f32;
         let nf = self.files_with_chunks as f32;
-        let mut scores: HashMap<u32, (f32, Vec<String>)> = HashMap::new();
-        let mut fscores: HashMap<u32, f32> = HashMap::new();
-        for (t, w) in terms {
-            let Some(list) = self.postings.get(t) else { continue };
+        let lists: Vec<_> = terms.iter().filter_map(|(t, w)| self.postings.get(t).map(|list| (t, *w, list))).collect();
+        let upper = lists.iter().map(|(_, _, v)| v.len()).sum::<usize>();
+        // Each term occurs once per chunk. For common query lengths, the
+        // existing count field can instead remember exactly which posting
+        // lists matched. Duplicate query terms retain their individual bits.
+        let mask = lists.len() <= u32::BITS as usize;
+        let single = lists.len() == 1;
+        let mut scores: Vec<Score> = Vec::with_capacity(upper.min(limit).min(4096));
+        let mut dense = if limit > 0 && !single && upper > self.chunks.len() / 8 { vec![0u32; self.chunks.len()] } else { Vec::new() };
+        let mut sparse = HashMap::new();
+        let mut per_file: Vec<(u32, u32)> = Vec::new();
+        let mut files: Vec<(u32, f32)> = Vec::new();
+        let mut sparse_files: HashMap<u32, f32> = HashMap::new();
+        let mut file_slots = if file_limit > 0 && upper > self.file_len.len() / 8 { vec![0u32; self.file_len.len()] } else { Vec::new() };
+        for (position, &(_, w, list)) in lists.iter().enumerate() {
+            let increment = if mask { 1u32 << position } else { 1 };
             let df = list.len() as f32;
             let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
-            let mut per_file: Vec<(u32, u32)> = Vec::new();
+            per_file.clear();
             for &(cid, tf) in list {
                 let c = &self.chunks[cid as usize];
                 if !filter(c) {
                     continue;
                 }
-                let tf = tf as f32;
-                let norm = tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * c.len as f32 / self.avg_len));
-                let e = scores.entry(cid).or_insert((0.0, Vec::new()));
-                e.0 += w * idf * norm;
-                e.1.push(t.clone());
+                if limit > 0 {
+                    let tf = tf as f32;
+                    let norm = tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * c.len as f32 / self.avg_len));
+                    let value = w * idf * norm;
+                    if single {
+                        let mut score = Score { chunk: cid, matches: 1, ..Default::default() };
+                        score.value += value;
+                        scores.push(score);
+                    } else {
+                        // One-based slots let zero-filled pages stay untouched
+                        // until we actually encounter a matching chunk.
+                        let slot = if dense.is_empty() { sparse.entry(cid).or_insert(0) } else { &mut dense[cid as usize] };
+                        if *slot == 0 {
+                            scores.push(Score { chunk: cid, ..Default::default() });
+                            *slot = scores.len() as u32;
+                        }
+                        let e = &mut scores[*slot as usize - 1];
+                        e.value += value;
+                        e.matches += increment;
+                    }
+                }
                 if file_limit > 0 {
                     // Chunks of a file are consecutive in a posting list.
                     match per_file.last_mut() {
@@ -155,27 +220,130 @@ impl Bm25 {
             if file_limit > 0 {
                 let dff = per_file.len() as f32;
                 let idf_f = ((nf - dff + 0.5) / (dff + 0.5) + 1.0).ln();
-                for (f, tf) in per_file {
+                for &(f, tf) in &per_file {
                     let tf = tf as f32;
                     let len = self.file_len.get(f as usize).copied().unwrap_or(0) as f32;
                     let norm = tf * (k1_file + 1.0) / (tf + k1_file * (1.0 - B + B * len / self.avg_file_len));
-                    *fscores.entry(f).or_insert(0.0) += w * idf_f * norm;
+                    let value = w * idf_f * norm;
+                    if let Some(slot) = file_slots.get_mut(f as usize) {
+                        if *slot == 0 {
+                            files.push((f, 0.0));
+                            *slot = files.len() as u32;
+                        }
+                        files[*slot as usize - 1].1 += value;
+                    } else {
+                        *sparse_files.entry(f).or_insert(0.0) += value;
+                    }
                 }
             }
         }
-        let mut hits: Vec<Hit> = scores
+        for s in &mut scores {
+            let count = if mask { s.matches.count_ones() } else { s.matches };
+            let coverage = count as f32 / terms.len().max(1) as f32;
+            s.value *= 0.5 + coverage;
+        }
+        top(&mut scores, limit, |a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal).then(a.chunk.cmp(&b.chunk)));
+        // Only winners need owned strings. Posting lists are ordered by chunk
+        // and contain one entry per term per chunk. Preserve query term order.
+        let hits = scores
             .into_iter()
-            .map(|(chunk, (score, matched))| {
-                // Reward chunks that match more distinct query terms.
-                let coverage = matched.len() as f32 / terms.len().max(1) as f32;
-                Hit { chunk, score: score * (0.5 + coverage), matched }
+            .map(|s| {
+                let matched = if mask {
+                    let mut bits = s.matches;
+                    let mut words = Vec::with_capacity(bits.count_ones() as usize);
+                    while bits != 0 {
+                        words.push(lists[bits.trailing_zeros() as usize].0.clone());
+                        bits &= bits - 1;
+                    }
+                    words
+                } else {
+                    lists
+                        .iter()
+                        .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p.0).is_ok())
+                        .map(|(t, _, _)| (*t).clone())
+                        .collect()
+                };
+                Hit { chunk: s.chunk, score: s.value, matched }
             })
             .collect();
-        hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal).then(a.chunk.cmp(&b.chunk)));
-        hits.truncate(limit);
-        let mut files: Vec<(u32, f32)> = fscores.into_iter().collect();
-        files.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        files.truncate(file_limit);
+        files.extend(sparse_files);
+        top(&mut files, file_limit, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         (hits, files)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn masks_and_long_queries_keep_coverage_match_order_and_filters() {
+        let mut bm = Bm25 { avg_len: 10., avg_file_len: 20., files_with_chunks: 100, file_len: vec![20; 100], ..Default::default() };
+        for file in 0..100 {
+            for start in [1, 5] {
+                bm.chunks.push(ChunkRef { file, start, end: start + 3, symbol: None, len: 10 });
+            }
+        }
+        // One chunk matches both terms, a second contributes to the same
+        // file, and the third is excluded by the filter.
+        bm.postings.insert("red".into(), vec![(0, 1), (1, 2), (8, 1)]);
+        bm.postings.insert("blue".into(), vec![(0, 1), (8, 2)]);
+        for n in [1, 2, 31, 32, 33, 48, 65] {
+            let mut terms = vec![("absent".to_string(), 1.)];
+            let labels: Vec<_> = (0..n).map(|i| if i % 2 == 0 { "red" } else { "blue" }).collect();
+            terms.extend(labels.iter().map(|s| (s.to_string(), 1.0)));
+            let (hits, files) = bm.search_terms(&terms, 10, 3, 1.2, |c| c.file == 0);
+            assert_eq!(files.len(), 1);
+            assert_eq!(files[0].0, 0);
+            assert_eq!(hits.len(), 2);
+            let red = hits.iter().find(|h| h.chunk == 1).unwrap();
+            assert_eq!(red.matched, vec!["red"; (n as usize).div_ceil(2)]);
+            let both = hits.iter().find(|h| h.chunk == 0).unwrap();
+            assert_eq!(both.matched, labels);
+            let mut score = 0.0;
+            for label in &labels {
+                let df = if *label == "red" { 3.0f32 } else { 2.0f32 };
+                score += ((200.0 - df + 0.5) / (df + 0.5) + 1.0).ln();
+            }
+            score *= 0.5 + n as f32 / terms.len() as f32;
+            assert_eq!(both.score.to_bits(), score.to_bits());
+        }
+    }
+
+    #[test]
+    fn cached_idf_matches_full_stable_term_order() {
+        let mut bm = Bm25::default();
+        bm.chunks.push(ChunkRef { file: 0, start: 1, end: 4, symbol: None, len: 1 });
+        for word in ["beta", "alpha"] {
+            bm.postings.insert(word.into(), vec![(0, 1)]);
+        }
+        let input = vec![("beta".into(), 1.), ("z".into(), 3.), ("alpha".into(), 1.), ("x".into(), 2.), ("x".into(), 1.)];
+        assert_eq!(bm.cap_terms(input.clone(), 0), input);
+        assert_eq!(bm.cap_terms(input, 4), [("alpha".into(), 1.), ("beta".into(), 1.), ("x".into(), 2.), ("x".into(), 1.)]);
+    }
+
+    #[test]
+    fn partial_selection_preserves_cutoff_ties_and_match_order() {
+        let mut bm = Bm25 { avg_len: 10., avg_file_len: 10., files_with_chunks: 100, file_len: vec![10; 100], ..Default::default() };
+        for file in 0..100 {
+            bm.chunks.push(ChunkRef { file, start: 1, end: 2, symbol: None, len: 10 });
+        }
+        for (word, n) in [("rare", 3), ("common", 100)] {
+            bm.postings.insert(word.to_string(), (0..n).map(|i| (i, 1)).collect());
+            let terms = vec![(word.to_string(), 1.0), ("absent".into(), 1.0), (word.to_string(), 2.0)];
+            let run = |k| bm.search_terms(&terms, k, 1, 1.2, |c| c.file != 0);
+            let (full, _) = run(100);
+            let (hits, files) = run(1);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].chunk, 1);
+            assert_eq!(hits[0].matched, [word, word]);
+            assert_eq!(hits[0].score, full[0].score);
+            assert_eq!(files[0].0, 1);
+            assert_eq!(run(0).1, files);
+            assert!(run(0).0.is_empty());
+        }
+        let (hits, files) = bm.search_terms(&[("common".into(), 1.), ("rare".into(), 1.)], 2, 0, 1.2, |_| true);
+        assert!(files.is_empty());
+        assert_eq!(hits[1].matched, ["common", "rare"]);
     }
 }
