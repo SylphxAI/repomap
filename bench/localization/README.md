@@ -48,7 +48,7 @@ excluded from the public parameter sweep. Full search scores therefore
 include development data. Verified labels played no part in that choice.
 A manual `REPOMAP_TUNE` setting overrides the automatic profile.
 
-Run through Actions, `bench-localization`, mode `full`, with the desired manifest.
+Run through Actions, `ci`, benchmark `localization`, mode `full`, with the desired manifest.
 It compiles in CI, defaults to 10 shards on free GitHub-hosted standard `ubuntu-latest`
 runners and merges them in the summary job. The summary shows the metrics;
 the shard and merged JSON files are retained for seven days. Each shard records the frozen

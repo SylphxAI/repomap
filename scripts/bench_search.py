@@ -191,7 +191,7 @@ LARGE = {"django", "kubernetes", "vscode", "rust-analyzer"}
 
 
 def summarize(d):
-    """Markdown tables for the runs in directory d (see bench.yml)."""
+    """Markdown tables for the runs in directory d (see ci.yml)."""
     def load(name):
         p = os.path.join(d, name + ".json")
         return json.load(open(p)) if os.path.exists(p) else None

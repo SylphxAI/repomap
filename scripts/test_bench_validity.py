@@ -160,7 +160,7 @@ class ValidityTests(unittest.TestCase):
                 (obj.call_raw if method == "tool" else obj.call)("initialize", {})
 
     def test_workflow_pipeline_preserves_producer_failure(self):
-        workflow = (ROOT / ".github/workflows/bench.yml").read_text()
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         import re
         bodies = re.findall(r"shell: bash\n        run: \|\n(.*?)(?=\n      -)", workflow, re.S)
         self.assertEqual(len(bodies), 2)

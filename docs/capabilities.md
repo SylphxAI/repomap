@@ -17,6 +17,6 @@ the Code column exists (`scripts/check-capabilities.ts`). The destination is in
 | RM-UI | Graph UI: `serve` (local, token for non-loopback) and a self-contained `export` | supported | crates/repomap/src/serve.rs, crates/repomap-core/src/export.rs, crates/repomap/assets, ui | RM-GRAPH |
 | RM-SCORE | Agent-readiness score, badge and GitHub Action | supported | crates/repomap-core/src/score.rs, action.yml | RM-GRAPH |
 | RM-DIST | npm launcher and native binaries, GHCR image, `.mcpb` bundles | supported | packages/repomap, packages/npm, Dockerfile.release | RM-CLI |
-| RM-BENCH | Search and localisation benchmarks on GitHub-hosted runners | supported | bench/search, bench/localization, .github/workflows/bench.yml, .github/workflows/bench-localization.yml | RM-SEARCH |
+| RM-BENCH | Search and localisation benchmarks on GitHub-hosted runners | supported | bench/search, bench/localization, .github/workflows/ci.yml | RM-SEARCH |
 
 The hosted App's capabilities are recorded in `SylphxAI/repomap-cloud`'s own `docs/capabilities.md`; private paths are not listed here.

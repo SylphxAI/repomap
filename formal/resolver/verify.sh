@@ -25,6 +25,7 @@ for pattern in [r'\b(?:theorem|lemma)\s+(\S+)', r'#print axioms (\S+)']:
         raise SystemExit('unexpected theorem set')
 PY
 lake build resolver-oracle
+lake env lean -DwarningAsError=true Obligations.lean
 report=$(lake env lean -DwarningAsError=true ResolverSpec.lean)
 printf '%s\n' "$report"
 python3 - "$report" <<'PY'
@@ -39,4 +40,8 @@ if pending:
     raise SystemExit('missing reports: ' + str(pending))
 PY
 export RESOLVER_ORACLE="$PWD/.lake/build/bin/resolver-oracle"
-cargo test --locked --manifest-path ../../Cargo.toml -p sylphx-repomap-core --features lean-oracle --test lean_differential -- --nocapture
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+cargo test --locked --manifest-path ../../Cargo.toml -p sylphx-repomap-core --features lean-oracle --test lean_differential -- relative_js_resolution --exact --nocapture 2>&1 | tee "$log"
+grep -Fx '10004 relative JS resolutions matched' "$log"
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log"

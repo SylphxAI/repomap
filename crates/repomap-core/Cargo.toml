@@ -55,3 +55,12 @@ lean-oracle = []
 name = "lean_differential"
 path = "tests/lean_differential.rs"
 required-features = ["lean-oracle"]
+
+# Kani compiles this standalone target without the native grammar dependencies.
+[[test]]
+name = "kani_proofs"
+path = "src/kani_proofs.rs"
+test = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
