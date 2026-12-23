@@ -186,6 +186,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     imports.retain(|s| !s.is_empty());
     imports.sort();
     imports.dedup();
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        facts.reexports = reexports::collect(tree.root_node(), src, &imports, &bindings);
+    }
     // Attribute each call to its innermost enclosing callable/container definition.
     let mut call_facts = Vec::with_capacity(calls.len());
     for (name, byte, heritage, qual, member, receiver) in calls {

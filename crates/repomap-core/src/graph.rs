@@ -32,17 +32,95 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     drop(resolver);
 
     lap("imports");
+    // Keep the established name-based centrality and communities independent
+    // of lexical filtering. A shadowed callback is evidence against a CALLS
+    // edge, but changes to that scope must not reorder unrelated search hits.
+    let (broad, files) = edges(index, facts, &imports, None);
+    set_file_edges(index, files);
+    lap("calls");
+    let ns = index.symbols.len();
+    let file_rank = pagerank(n, &index.file_edges);
+    let mut sym_rank = vec![0f32; ns];
+    for e in &broad {
+        let from_file = index.symbols[e.from as usize].file;
+        let to_file = index.symbols[e.to as usize].file;
+        let w = if from_file == to_file { 0.2 } else { 1.0 };
+        sym_rank[e.to as usize] += w * (file_rank[from_file as usize] + 1.0 / n.max(1) as f32);
+    }
+    for s in 0..ns {
+        sym_rank[s] += file_rank[index.symbols[s].file as usize] * 0.05;
+    }
+
+    index.file_rank = file_rank;
+    index.sym_rank = sym_rank;
+    lap("rank");
+    (index.community, index.communities) = communities::communities(index);
+    lap("communities");
+
+    // Expose only the refined edges to graph consumers. Reuse unaffected
+    // source rows verbatim. Index snapshots persist just the final graph.
+    let sym_edges = if lexical && facts.iter().any(|f| !f.bindings.is_empty()) {
+        let (symbols, files) = edges(index, facts, &imports, Some((&broad, &index.file_edges)));
+        set_file_edges(index, files);
+        symbols
+    } else {
+        broad
+    };
+    index.sym_out = vec![Vec::new(); ns];
+    index.sym_in = vec![Vec::new(); ns];
+    for (k, e) in sym_edges.iter().enumerate() {
+        index.sym_out[e.from as usize].push(k as u32);
+        index.sym_in[e.to as usize].push(k as u32);
+    }
+    index.sym_edges = sym_edges;
+    lap("bindings");
+}
+
+fn set_file_edges(index: &mut Index, file_edges: Vec<FileEdge>) {
+    let n = index.files.len();
+    index.file_out.resize_with(n, Vec::new);
+    index.file_in.resize_with(n, Vec::new);
+    for row in index.file_out.iter_mut().chain(&mut index.file_in) {
+        row.clear();
+    }
+    for (k, e) in file_edges.iter().enumerate() {
+        index.file_out[e.from as usize].push(k as u32);
+        index.file_in[e.to as usize].push(k as u32);
+    }
+    index.file_edges = file_edges;
+}
+
+fn edges(
+    index: &Index,
+    facts: &[&FileFacts],
+    imports: &[bindings::Imports],
+    mut prior: Option<(&[SymEdge], &[FileEdge])>,
+) -> (Vec<SymEdge>, Vec<FileEdge>) {
+    let n = index.files.len();
     // 2. Resolve calls and aggregate one row of file edges at a time. File ids
     // are dense, so a reusable row replaces two graph-wide hash tables. Only
     // the touched destinations are sorted and reset for each source.
-    let mut sym_edges = Vec::new();
-    let mut file_edges = Vec::new();
+    let mut sym_edges = Vec::with_capacity(prior.map_or(0, |p| p.0.len()));
+    let mut file_edges = Vec::with_capacity(prior.map_or(0, |p| p.1.len()));
     let mut imported = vec![false; n];
     let mut calls = vec![0u32; n];
     let mut seen = HashSet::new();
     let mut cands = Vec::new();
     let mut targets = Vec::new();
     for (i, (f, sources)) in facts.iter().zip(imports).enumerate() {
+        if let Some((syms, files)) = &mut prior {
+            let ns = syms.partition_point(|e| index.symbols[e.from as usize].file as usize <= i);
+            let nf = files.partition_point(|e| e.from as usize <= i);
+            let (src_syms, rest) = syms.split_at(ns);
+            *syms = rest;
+            let (src_files, rest) = files.split_at(nf);
+            *files = rest;
+            if f.bindings.is_empty() {
+                sym_edges.extend_from_slice(src_syms);
+                file_edges.extend_from_slice(src_files);
+                continue;
+            }
+        }
         let entry = &index.files[i];
         let base = entry.sym_start;
         targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
@@ -54,7 +132,7 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
         seen.clear();
         let mut hints = f.bindings.iter().peekable();
         for (id, c) in f.calls.iter().enumerate() {
-            let hint = if lexical { hints.next_if(|hint| hint.call as usize == id) } else { None };
+            let hint = if prior.is_some() { hints.next_if(|hint| hint.call as usize == id) } else { None };
             let (name, bound) = match hint {
                 Some(binding) => {
                     let Some(slot) = binding.import else { continue };
@@ -64,7 +142,8 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
                     if binding.submodule && c.member && files.is_empty() {
                         (c.name.as_str(), None)
                     } else {
-                        (binding.rename.as_deref().unwrap_or(&c.name), Some(files))
+                        let (name, files) = bindings::resolve_reexport(facts, imports, files, binding.rename.as_deref().unwrap_or(&c.name));
+                        (name, Some(files))
                     }
                 }
                 None => (c.name.as_str(), None),
@@ -124,50 +203,7 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
             calls: std::mem::take(&mut calls[to as usize]),
         }));
     }
-    drop((seen, cands, imported, calls));
-
-    lap("calls");
-    // 3. Build adjacency lists.
-    let ns = index.symbols.len();
-    let mut sym_out = vec![Vec::new(); ns];
-    let mut sym_in = vec![Vec::new(); ns];
-    for (k, e) in sym_edges.iter().enumerate() {
-        sym_out[e.from as usize].push(k as u32);
-        sym_in[e.to as usize].push(k as u32);
-    }
-    let mut file_out = vec![Vec::new(); n];
-    let mut file_in = vec![Vec::new(); n];
-    for (k, e) in file_edges.iter().enumerate() {
-        file_out[e.from as usize].push(k as u32);
-        file_in[e.to as usize].push(k as u32);
-    }
-
-    lap("aggregate");
-    let file_rank = pagerank(n, &file_edges);
-    let mut sym_rank = vec![0f32; ns];
-    for e in &sym_edges {
-        let from_file = index.symbols[e.from as usize].file;
-        let to_file = index.symbols[e.to as usize].file;
-        let w = if from_file == to_file { 0.2 } else { 1.0 };
-        sym_rank[e.to as usize] += w * (file_rank[from_file as usize] + 1.0 / n.max(1) as f32);
-    }
-    for s in 0..ns {
-        sym_rank[s] += file_rank[index.symbols[s].file as usize] * 0.05;
-    }
-
-    index.sym_edges = sym_edges;
-    index.sym_out = sym_out;
-    index.sym_in = sym_in;
-    index.file_edges = file_edges;
-    index.file_out = file_out;
-    index.file_in = file_in;
-    index.file_rank = file_rank;
-    index.sym_rank = sym_rank;
-    lap("rank");
-    let (community, communities) = communities::communities(index);
-    lap("communities");
-    index.community = community;
-    index.communities = communities;
+    (sym_edges, file_edges)
 }
 
 /// Method names too generic to resolve by global uniqueness alone.
@@ -345,6 +381,26 @@ mod tests {
         assert_eq!(rows, [(0, 3, 0, 1), (0, 4, 1, 2), (1, 4, 0, 1), (2, 4, 1, 0)]);
         let lines: Vec<_> = idx.sym_edges.iter().map(|e| e.line).collect();
         assert_eq!(lines, [4, 6, 1]);
+    }
+
+    #[test]
+    fn suppressing_a_shadowed_call_preserves_centrality() {
+        let root = tempfile::tempdir().unwrap();
+        let build = |arg: &str| {
+            std::fs::write(root.path().join("task.py"), "def submit(): pass\n").unwrap();
+            let src = format!("from task import submit\ndef start({arg}):\n    submit()\n");
+            std::fs::write(root.path().join("run.py"), src).unwrap();
+            Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap()
+        };
+        let direct = build("option");
+        let shadowed = build("submit");
+        assert_eq!(direct.sym_edges.len(), 1);
+        assert!(shadowed.sym_edges.is_empty());
+        assert_eq!(direct.file_edges[0].calls, 1);
+        assert_eq!(shadowed.file_edges[0].calls, 0);
+        assert_eq!(direct.file_rank, shadowed.file_rank);
+        assert_eq!(direct.sym_rank, shadowed.sym_rank);
+        assert_eq!(direct.community, shadowed.community);
     }
 
     #[test]

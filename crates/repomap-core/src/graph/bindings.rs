@@ -1,6 +1,8 @@
 //! Resolve each specifier once and retain its range for qualified calls.
 use super::resolver::Resolver;
+mod reexports;
 use crate::parse::FileFacts;
+pub(super) use reexports::resolve_reexport;
 
 pub(super) fn enabled() -> bool {
     !matches!(std::env::var("REPOMAP_BINDINGS").as_deref(), Ok("0") | Ok("false") | Ok("off"))
@@ -16,7 +18,7 @@ impl Imports {
     pub fn resolve(resolver: &Resolver, file: u32, facts: &FileFacts, lexical: bool) -> Self {
         let mut result = Self::default();
         let Some(lang) = facts.lang else { return result };
-        let bound = lexical && !facts.bindings.is_empty();
+        let bound = lexical && (!facts.bindings.is_empty() || facts.reexports.iter().any(|e| e.import.is_some()));
         if bound {
             result.ends.reserve(facts.imports.len());
         }
@@ -80,6 +82,42 @@ mod tests {
             ]);
             assert_eq!(found, [("start".into(), "socket.js#pack".into()), ("start".into(), "wire.js#pack".into())]);
         }
+    }
+
+    #[test]
+    fn named_external_import_does_not_call_a_local_method() {
+        let src = "import { render } from 'external-library';\nfunction check() { render(); }";
+        let found = edges(&[("suite.test.tsx", src), ("App.tsx", "export class App { public render() {} }")]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn js_reexports_follow_names_and_skip_ambiguous_stars() {
+        let found = edges(&[
+            (
+                "client.ts",
+                "import { push as send, ambiguous, hidden } from './bridge'; function start() { send(); ambiguous(); hidden(); }",
+            ),
+            ("bridge.ts", "export * from './named'; export * from './other';"),
+            ("named.ts", "import { persist as write } from './base'; export { write as push }; export * from './first';"),
+            ("base.ts", "export { save as persist } from './store';"),
+            ("store.ts", "export const save = () => {};"),
+            ("first.ts", "export function ambiguous() {} function hidden() {}"),
+            ("other.ts", "export function ambiguous() {} export function save() {}"),
+        ]);
+        assert_eq!(found, [("start".into(), "store.ts#save".into())]);
+    }
+
+    #[test]
+    fn js_named_reexports_override_wildcards_and_cycles_terminate() {
+        let found = edges(&[
+            ("client.js", "import * as mod from './bridge'; function start() { mod.publish(); mod.loop(); }"),
+            ("bridge.js", "export { publish } from './owner'; export * from './other'; export { loop } from './cycle';"),
+            ("cycle.js", "export { loop } from './bridge';"),
+            ("owner.js", "export function publish() {}"),
+            ("other.js", "export function publish() {} export function loop() {}"),
+        ]);
+        assert_eq!(found, [("start".into(), "owner.js#publish".into())]);
     }
 
     #[test]

@@ -56,6 +56,13 @@ impl<'a> Bindings<'a> {
         (!ambiguous).then_some(best.target)
     }
 
+    pub(super) fn named_import(&self, local: &str) -> Option<(&'a str, &'a str)> {
+        match self.lookup(local, 0)? {
+            Target::Import(spec, name) => Some((spec, name)),
+            _ => None,
+        }
+    }
+
     pub(super) fn import(&mut self, lang: Lang, source: Node, src: &'a str) {
         let spec = text(source, src).trim_matches(['\'', '"', '`']);
         let Some(parent) = source.parent() else { return };

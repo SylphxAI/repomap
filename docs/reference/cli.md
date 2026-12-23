@@ -68,6 +68,9 @@ indexes use a flatter reciprocal-rank curve to combine multiple sources
 of evidence. Multiline reports retain the issue profile.
 
 For Python, JS, TS and Go, call tracing uses static imports and local bindings.
+Search centrality and module clustering keep the broader name-based graph.
+A change to a parameter binding can therefore affect callers without changing
+the rank of unrelated search results.
 Dynamic dispatch, conditional reassignments and re-exports can still produce
 missing or incorrect edges. `REPOMAP_BINDINGS=0` switches to the previous
 name-based heuristic for diagnosis. Explicit Protobuf imports and Go
@@ -77,7 +80,7 @@ name-based heuristic for diagnosis. Explicit Protobuf imports and Go
 
 Long-lived servers use filesystem notifications to recheck files on the next
 request. An on-demand scan after 1.5 seconds covers missed notifications.
-A change can require rebuilding the graph. Cache format v9 invalidates older
+A change can require rebuilding the graph. Cache format v10 invalidates older
 facts on the next build. On repositories with 100 or more indexed files,
 repomap also saves a graph snapshot alongside its facts. Set
 `REPOMAP_GRAPH_CACHE=0` to skip the snapshot. `index --no-cache` skips both.
