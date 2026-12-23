@@ -8,11 +8,12 @@ use std::io::{self, BufWriter, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 type Fingerprint = [u8; 32];
-type Graph = (Fingerprint, Vec<SymEdge>, Vec<FileEdge>, Vec<f32>, Vec<f32>, Vec<Community>);
+type Broad = Option<(Vec<SymEdge>, Vec<FileEdge>)>;
+type Graph = (Fingerprint, Vec<SymEdge>, Vec<FileEdge>, Vec<f32>, Vec<f32>, Vec<Community>, Broad);
 
 // Change the domain whenever resolver or ranking semantics change independently
 // of CACHE_VERSION. The latter is already part of the encoded facts.
-const DOMAIN: &[u8] = b"repomap-graph-v1";
+const DOMAIN: &[u8] = b"repomap-graph-v2";
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_BODY: u64 = MAX_BYTES - std::mem::size_of::<Fingerprint>() as u64;
 
@@ -116,7 +117,7 @@ impl Key {
             h.update(f.path.len().to_le_bytes());
             h.update(f.path.as_bytes());
             h.update(f.sym_end.to_le_bytes());
-            if matches!(f.path.rsplit('/').next(), Some("package.json" | "Cargo.toml" | "go.mod")) {
+            if matches!(f.path.rsplit('/').next(), Some("package.json" | "Cargo.toml" | "go.mod" | "tsconfig.json" | "jsconfig.json")) {
                 let path = index.root.join(&f.path);
                 let meta = path.symlink_metadata().ok()?;
                 if !meta.is_file() || meta.len() != f.bytes || meta.len() > walk::MAX_FILE_BYTES {
@@ -139,6 +140,7 @@ pub(super) fn link(index: &mut Index, facts: &[&FileFacts], key: Option<Key>) {
         return graph::link(index, facts);
     };
     if key.warm && restore(index, &key.path, binding).is_some() {
+        index.forwards = facts.iter().map(|f| graph::delta::forwarding(f)).collect();
         if std::env::var_os("REPOMAP_TRACE").is_some() {
             eprintln!("[repomap] restored cached graph");
         }
@@ -149,7 +151,7 @@ pub(super) fn link(index: &mut Index, facts: &[&FileFacts], key: Option<Key>) {
     // Skip even opening the file if these alone cannot fit.
     let records = index.sym_edges.len() as u64 + index.file_edges.len() as u64 + index.file_rank.len() as u64 + index.sym_rank.len() as u64;
     if records <= MAX_BODY / 4 && key.binding(index) == Some(binding) {
-        let data = (binding, &index.sym_edges, &index.file_edges, &index.file_rank, &index.sym_rank, &index.communities);
+        let data = (binding, &index.sym_edges, &index.file_edges, &index.file_rank, &index.sym_rank, &index.communities, &index.broad);
         let _ = publish(&key.path, &data, true, true);
     }
 }
@@ -168,7 +170,7 @@ fn restore(index: &mut Index, path: &Path, binding: Fingerprint) -> Option<()> {
     if digest(body) != checksum {
         return None;
     }
-    let ((stored, syms, edges, fr, sr, groups), rest) = postcard::take_from_bytes::<Graph>(body).ok()?;
+    let ((stored, syms, edges, fr, sr, groups, broad), rest) = postcard::take_from_bytes::<Graph>(body).ok()?;
     if !rest.is_empty() || stored != binding {
         return None;
     }
@@ -216,6 +218,16 @@ fn restore(index: &mut Index, path: &Path, binding: Fingerprint) -> Option<()> {
     }
 
     // Commit only after every check. Failures leave a clean Index for link().
+    if let Some((s, f)) = &broad {
+        if !s.is_sorted_by_key(|e| e.from)
+            || !f.is_sorted_by_key(|e| e.from)
+            || s.iter().any(|e| e.from as usize >= symbols || e.to as usize >= symbols)
+            || f.iter().any(|e| e.from as usize >= files || e.to as usize >= files)
+        {
+            return None;
+        }
+    }
+    index.broad = broad;
     index.sym_edges = syms;
     index.sym_out = sym_out;
     index.sym_in = sym_in;
@@ -250,7 +262,7 @@ mod tests {
         .collect();
         // Keep candidates outside the mutable collection of cache entries.
         let (files, facts): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
-        assemble_with_snapshot(root.to_path_buf(), files.iter().zip(facts).collect(), key)
+        assemble_with_snapshot(root.to_path_buf(), files.iter().zip(facts).collect(), key, None)
     }
 
     fn graph_bytes(index: &Index) -> Vec<u8> {
@@ -319,7 +331,7 @@ mod tests {
 
         let mut bad = idx.file_edges.clone();
         bad[0].to = u32::MAX;
-        let body = (binding, &idx.sym_edges, bad, &idx.file_rank, &idx.sym_rank, &idx.communities);
+        let body = (binding, &idx.sym_edges, bad, &idx.file_rank, &idx.sym_rank, &idx.communities, &idx.broad);
         publish(&path, &body, true, true).unwrap();
         let original = graph_bytes(&idx);
         assert!(restore(&mut idx, &path, binding).is_none());

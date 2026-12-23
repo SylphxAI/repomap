@@ -32,7 +32,7 @@ When a live database and schema files are both present, repomap uses the live st
 - **MySQL:** runs `SET SESSION TRANSACTION READ ONLY` and then `START TRANSACTION READ ONLY`, rolled back at the end.
 - **SQLite:** the file is opened read-only (never created) with `PRAGMA query_only = 1`.
 - Only catalog metadata is read, never rows.
-- The connection string comes from `--url` or the variable named by `--url-env` (the MCP tool takes `url_env`). It is used for one connection and never written to the cache, the output or logs; error messages have the URL and password redacted.
+- The connection string comes from the variable named by `--url-env` (the MCP tool takes `url_env`). It is used for one connection and never written to the cache, the output or logs; error messages have the URL and password redacted.
 
 Use a read-only database role anyway: it is the strongest guarantee.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 (unreleased)
+
+- Use `context --query` for a bounded change brief with SHA-256 anchors and caller-supplied seen state. Preview a single definition replacement with `edit`. Applying it requires the Unix CLI and `--apply`.
+- Review fixed-arity changes and removed contracts with `impact --changed`. Select test files with `--tests-only`.
+- Publish an immutable base with `index --snapshot DIR` and mount it using `REPOMAP_BASE`. Clean checkouts share mapped vector and posting pages.
+- Resolve simple TypeScript paths and Python and Rust re-exports. Search combines file coupling with lexical and semantic matches. Literal SQL, HTTP and event evidence connects workspace members.
+- Long and multiline reports now use frame, call and title evidence automatically. Remove the old `--focus-lines` CLI switch and `focus_lines` tool argument. Replace `Index::search_focused` with `Index::search`.
+- **Breaking changes** include removal of legacy MCP tool names, the legacy tool-list switch and inline database URLs. Supply `url_env` or `--url-env`. Regenerate local caches and recompile downstream Rust callers.
+
 ## 1.11.0
 
 - **Locate changes inside files.** Use `repomap search --focus-lines`, MCP `search` with `focus_lines: true`, or Rust `Index::search_focused` to prioritize existing code spans matching a stack frame, a call or a symbol named in a long report. Default search retains the previous span order. The search keeps the original line boundaries and the distribution of results across files. To explore more spans per high-ranking file at the expense of file coverage, set `REPOMAP_TUNE=depth=0.85,flatten=1`.

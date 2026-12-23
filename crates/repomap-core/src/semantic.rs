@@ -2,7 +2,7 @@
 //! (potion-code-16M-v2, through `mcp_kit::embed`). The model is used when it is
 //! installed and `REPOMAP_EMBED` is not `0`; otherwise search is keyword-only.
 
-use mcp_kit::embed::{self, Model, Spec, Vec8};
+use mcp_kit::embed::{self, Spec, Vec8};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -39,7 +39,7 @@ pub fn model() -> Option<&'static Model> {
         NEXT_CHECK.store(now + 1000, Ordering::Relaxed);
         return None;
     }
-    let loaded = match Model::load(&SPEC) {
+    let loaded = match Model::load() {
         Ok(m) => Some(m),
         Err(e) => {
             eprintln!("repomap: cannot load the embedding model ({e:#}); search is keyword-only.");
@@ -85,10 +85,13 @@ pub fn chunk_text(path: &str, body: &str) -> String {
 
 // Score independent rows in parallel lanes. This keeps the addition order
 // *within* each row identical to embed::cosine_q (including rounding).
+mod coarse;
 const LANES: usize = u16::BITS as usize;
 type Column = [i8; LANES];
 
-fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
+mod lanes;
+use lanes::dot_tile;
+fn portable(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     let mut dots = [0.0; LANES];
     // Expose two independent column loads per iteration so ARM64 can
     // vectorize across rows without reassociating either addition.
@@ -111,12 +114,16 @@ fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
 /// Chunk embeddings, parallel to `Bm25::chunks`. In memory each tile has
 /// `dims` columns of int8 values from 16 successive rows. On disk the facts
 /// still use the original row format. A zero scale means a missing embedding.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Dense {
     pub dims: usize,
+    #[serde(skip)]
     q: Vec<Column>,
+    #[serde(skip)]
+    mapped: Option<(std::sync::Arc<memmap2::Mmap>, std::ops::Range<usize>)>,
     s: Vec<f32>,
     present: usize,
+    codes: Vec<[u64; 4]>,
 }
 
 impl Dense {
@@ -125,10 +132,36 @@ impl Dense {
     }
 
     pub fn with_capacity(dims: usize, rows: usize) -> Dense {
-        Dense { dims, q: Vec::with_capacity(rows.div_ceil(LANES) * dims), s: Vec::with_capacity(rows), present: 0 }
+        Dense {
+            dims,
+            mapped: None,
+            q: Vec::with_capacity(rows.div_ceil(LANES) * dims),
+            s: Vec::with_capacity(rows),
+            present: 0,
+            codes: coarse::allocate(rows, dims),
+        }
     }
 
+    fn columns(&self) -> &[Column] {
+        match &self.mapped {
+            Some((map, span)) => bytemuck::cast_slice(&map[span.clone()]),
+            None => &self.q,
+        }
+    }
+    pub(crate) fn raw(&self) -> &[u8] {
+        bytemuck::cast_slice(self.columns())
+    }
+    pub(crate) fn mount(&mut self, map: std::sync::Arc<memmap2::Mmap>, span: std::ops::Range<usize>) -> anyhow::Result<()> {
+        anyhow::ensure!(span.len() == self.s.len().div_ceil(LANES) * self.dims * LANES, "invalid vector section");
+        self.mapped = Some((map, span));
+        Ok(())
+    }
     pub fn push(&mut self, v: Option<&Vec8>) {
+        if self.mapped.is_some() {
+            self.q = self.columns().to_vec();
+            self.mapped = None;
+        }
+        coarse::push(&mut self.codes, v);
         let lane = self.s.len() % LANES;
         let start = self.s.len() / LANES * self.dims;
         if lane == 0 {
@@ -168,6 +201,12 @@ impl Dense {
         if query.len() != self.dims || self.dims == 0 || limit == 0 {
             return Vec::new();
         }
+        if unfiltered {
+            if let Some(rows) = self.shortlist(query, limit, parallel) {
+                return rows;
+            }
+        }
+        let columns = self.columns();
         let score = |tile: usize| {
             let first = tile * LANES;
             let scales = &self.s[first..self.s.len().min(first + LANES)];
@@ -179,7 +218,7 @@ impl Dense {
             }
             // Path and kind filters can exclude entire tiles. Leave those
             // columns untouched, including the last tile's unused lanes.
-            let dots = if mask == 0 { [0.0; LANES] } else { dot_tile(query, &self.q[tile * self.dims..(tile + 1) * self.dims]) };
+            let dots = if mask == 0 { [0.0; LANES] } else { dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]) };
             // Visit accepted rows in chunk order. The score-only partition
             // below can depend on input order when scores tie at the cutoff.
             std::iter::from_fn(move || {
@@ -199,7 +238,7 @@ impl Dense {
                 let block = |tile: usize| {
                     let first = tile * LANES;
                     let scales = &self.s[first..self.s.len().min(first + LANES)];
-                    let dots = dot_tile(query, &self.q[tile * self.dims..(tile + 1) * self.dims]);
+                    let dots = dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]);
                     let mut rows = [(u32::MAX, 0.0); LANES];
                     for (lane, &scale) in scales.iter().enumerate() {
                         if scale != 0.0 {
@@ -333,3 +372,6 @@ mod tests {
         }
     }
 }
+
+mod reader;
+pub use reader::Model;

@@ -19,8 +19,7 @@ npm packages are thin aliases.
 ## Rules and their reasons
 
 - The MCP surface stays six tools (`map`, `search`, `context`, `trace`,
-  `impact`, `db`): agents pay context for every tool definition. Legacy names
-  route in `crates/repomap/src/tools.rs::canonical`.
+  `impact`, `db`): agents pay context for every tool definition. Legacy names are removed in 2.0. Writes are CLI-only.
 - Public copy has one source, `brand.json` plus `repomap tools`; edit it and run
   `bun scripts/copy.ts --write` rather than the generated README, docs and
   manifest fields, because CI diffs them.

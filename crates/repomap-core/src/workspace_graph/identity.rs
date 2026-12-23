@@ -33,7 +33,14 @@ pub trait IdentitySource: Send + Sync {
 
 /// The built-in package ecosystems.
 pub fn builtin_sources() -> Vec<Arc<dyn IdentitySource>> {
-    vec![Arc::new(Npm), Arc::new(CargoCrates), Arc::new(GoModules), Arc::new(PythonProjects), Arc::new(proto::Protobuf)]
+    vec![
+        Arc::new(Npm),
+        Arc::new(CargoCrates),
+        Arc::new(GoModules),
+        Arc::new(PythonProjects),
+        Arc::new(proto::Protobuf),
+        Arc::new(literals::Literals),
+    ]
 }
 
 fn manifests<'a>(m: &'a Member, name: &'a str) -> impl Iterator<Item = (String, String)> + 'a {

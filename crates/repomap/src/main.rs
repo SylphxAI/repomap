@@ -1,6 +1,10 @@
 mod dblive;
+mod edit;
 mod hook;
 mod mcp;
+mod query_cmd;
+mod registry;
+use query_cmd::query_cmd;
 mod roots;
 mod serve;
 mod setup;
@@ -23,22 +27,24 @@ Usage: repomap <command> [options]
 
 Commands:
   setup                 Add repomap to Claude Code, Codex, Cursor, VS Code, Claude Desktop, Windsurf
-                        (--claude-hooks also enriches Claude Code's Grep/Glob; --remove undoes)
+                        (--claude-hooks enables Grep/Glob, --harness prints lifecycle commands)
   serve [dir]           Open the interactive graph UI in your browser (alias: ui)
                         (--host 0.0.0.0 requires a token: --token/REPOMAP_TOKEN, or one is generated)
   export [dir]          Write a self-contained HTML map (--out repomap.html) or --json
   map [dir]             Modules, central files, key symbols (--focus <dir> to zoom in, --tokens N to cap the size)
-  search <query>        Hybrid code search (--focus-lines for long issue reports)
+  search <query>        Hybrid code search
+  context --query TASK  Change brief (--tokens N, --seen anchors.json)
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
-  impact [target...]    Blast radius of a change (--changed for the current git diff)
+  impact [target...]    Blast radius of a change (--changed for a structural gate, --tests-only for test paths)
+  edit                  Preview JSON replacement on stdin (--apply writes on Unix)
   db [table]            Database map: tables, keys, indexes and the code that queries them
                         (repo schema files, or live read-only via --url-env DATABASE_URL;
                         --serve / --out map.html for the graph)
   score [dir]           Agent-readiness score (0-100) with fixes and a README badge
                         (--update-readme README.md, --min 70 to fail CI below a score,
                         --badge-style static to write a self-hosted .github/agent-ready.svg)
-  index [dir]           Build the index and print timings (--no-cache, --json)
+  index [dir]           Build the index (--snapshot DIR publishes an immutable base)
   model                 Download the embedding model now (33 MB, once) and show where it is.
                         REPOMAP_EMBED=0 keeps search keyword-only
   share                 Serve one repo over a private Unix socket (--root DIR --socket FILE)
@@ -91,6 +97,9 @@ impl Args {
             "json-out",
             "client",
             "code-lines",
+            "query",
+            "seen",
+            "snapshot",
             "command",
             "workspace",
         ];
@@ -213,10 +222,11 @@ fn run() -> Result<()> {
         "export" => export(&args),
         "index" => index_cmd(&args),
         "map" | "search" | "context" | "trace" | "impact" => query_cmd(&cmd, &args),
+        "edit" => edit::run(&args),
         "db" => db_cmd(&args),
         "tools" => {
             if args.on("json") {
-                println!("{}", serde_json::to_string_pretty(&tools::definitions(false))?);
+                println!("{}", serde_json::to_string_pretty(&tools::definitions())?);
             } else {
                 print!("{}", tools::markdown());
             }
@@ -250,8 +260,21 @@ fn run() -> Result<()> {
 fn index_cmd(args: &Args) -> Result<()> {
     let root = args.root_or_pos(0);
     let idx = Index::build(&root, &BuildOptions { use_cache: !args.on("no-cache"), ..Default::default() })?;
+    let snapshot = if let Some(dir) = args.flag("snapshot") {
+        if args.on("no-cache") || std::env::var_os("REPOMAP_BASE").is_some() || dir.is_empty() {
+            bail!("--snapshot DIR requires a local cached build");
+        }
+        let path = idx.publish_base(std::path::Path::new(dir))?;
+        if !args.on("json") {
+            println!("Snapshot: {}", path.display());
+        }
+        Some(path)
+    } else {
+        None
+    };
     let s = &idx.stats;
     let v = json!({
+        "snapshot":snapshot,
         "root": idx.root.display().to_string(),
         "files": idx.files.len(),
         "code_files": idx.code_files().count(),
@@ -269,6 +292,9 @@ fn index_cmd(args: &Args) -> Result<()> {
         "walk_ms": s.walk_ms,
         "parse_ms": s.parse_ms,
         "graph_ms": s.graph_ms,
+        "reused_ranking": s.reused_ranking,
+        "reused_graph_rows": s.reused_graph_rows,
+        "relinked_graph_rows": s.relinked_graph_rows,
         "total_ms": s.total_ms,
     });
     if args.on("json") {
@@ -285,90 +311,6 @@ fn index_cmd(args: &Args) -> Result<()> {
         if let Some(note) = repomap_core::query::deferred_note(&idx.deferred) {
             println!("{note}");
         }
-    }
-    Ok(())
-}
-
-fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
-    let root = args.root();
-    let mut a = serde_json::Map::new();
-    let p = &args.positional;
-    match cmd {
-        "map" => {
-            if let Some(f) = args.flag("focus") {
-                a.insert("focus".into(), json!(f));
-            }
-            // `repomap map some/dir` zooms into that directory when it is inside the root.
-            if let Some(first) = p.first() {
-                if args.flag("focus").is_none() {
-                    a.insert("focus".into(), json!(first));
-                }
-            }
-        }
-        "search" => {
-            if p.is_empty() {
-                bail!("usage: repomap search <query>");
-            }
-            a.insert("query".into(), json!(p.join(" ")));
-            if args.on("focus-lines") {
-                a.insert("focus_lines".into(), json!(true));
-            }
-            if let Some(v) = args.flag("path") {
-                a.insert("path".into(), json!(v));
-            }
-            if let Some(v) = args.flag("kind") {
-                a.insert("kind".into(), json!(v));
-            }
-        }
-        "context" => {
-            let t = p.first().ok_or_else(|| anyhow::anyhow!("usage: repomap context <target>"))?;
-            a.insert("target".into(), json!(t));
-            if let Some(v) = args.num("code-lines") {
-                a.insert("code_lines".into(), json!(v));
-            }
-        }
-        "trace" => {
-            let f = p.first().ok_or_else(|| anyhow::anyhow!("usage: repomap trace <from> [to]"))?;
-            a.insert("from".into(), json!(f));
-            if let Some(t) = p.get(1) {
-                a.insert("to".into(), json!(t));
-            }
-            if args.on("callers") {
-                a.insert("direction".into(), json!("callers"));
-            }
-        }
-        "impact" => {
-            if !p.is_empty() {
-                a.insert("target".into(), json!(p));
-            }
-            if args.on("changed") || p.is_empty() {
-                a.insert("changed".into(), json!(true));
-            }
-            if let Some(v) = args.flag("base") {
-                a.insert("base".into(), json!(v));
-            }
-        }
-        _ => {}
-    }
-    if let Some(v) = args.num("limit") {
-        a.insert("limit".into(), json!(v));
-    }
-    if let Some(v) = args.flag("tokens") {
-        let n: usize = v.parse().map_err(|_| anyhow::anyhow!("--tokens needs a non-negative integer, got `{v}`"))?;
-        a.insert("tokens".into(), json!(n));
-    }
-    if let Some(v) = args.num("depth") {
-        a.insert("depth".into(), json!(v));
-    }
-    if let Some(v) = args.flag("workspace") {
-        a.insert("workspace".into(), json!(v));
-    }
-    let ws = workspace::Workspace::one_shot();
-    let out = tools::call(&ws, cmd, &Value::Object(a), &root).map_err(|e| anyhow::anyhow!(e))?;
-    if args.on("json") {
-        println!("{}", serde_json::to_string_pretty(&out.json)?);
-    } else {
-        print!("{}", out.text);
     }
     Ok(())
 }
@@ -395,7 +337,7 @@ fn db_cmd(args: &Args) -> Result<()> {
     let root = args.root();
     let idx = Index::build(&root, &BuildOptions::default())?;
     let url = match (args.flag("url"), args.flag("url-env")) {
-        (Some(u), _) => Some(u.to_string()),
+        (Some(_), _) => bail!("use --url-env for live inspection"),
         (None, Some(var)) => Some(std::env::var(var).map_err(|_| anyhow::anyhow!("environment variable `{var}` is not set"))?),
         _ => None,
     };

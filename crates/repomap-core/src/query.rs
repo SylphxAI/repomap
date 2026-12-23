@@ -11,6 +11,7 @@ pub use context::*;
 mod trace;
 pub use trace::*;
 mod impact;
+mod tests;
 pub use impact::*;
 
 use crate::graph::parent_dir;
@@ -180,3 +181,7 @@ fn truncate(s: &str, n: usize) -> String {
 fn number(code: &str, start: u32) -> String {
     code.lines().enumerate().map(|(i, l)| format!("{:>5}| {}", start + i as u32, l)).collect::<Vec<_>>().join("\n")
 }
+mod verify;
+pub use verify::*;
+mod brief;
+pub use brief::*;

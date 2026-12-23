@@ -64,6 +64,8 @@ impl Kind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SymbolFact {
+    pub arity: Option<usize>,
+    pub bytes: std::ops::Range<usize>,
     pub name: String,
     pub kind: Kind,
     /// 1-based inclusive line range of the whole definition.
@@ -79,6 +81,9 @@ pub struct SymbolFact {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallFact {
+    /// A simple, explicitly typed receiver parameter at its first use.
+    pub receiver_type: Option<Box<str>>,
+    pub arity: Option<usize>,
     pub name: String,
     pub line: u32,
     /// Enclosing symbol index in the same file (None = top level).
@@ -126,6 +131,12 @@ pub struct ExportFact {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
+    pub(crate) sites: sites::Sites,
+    pub(crate) go: Option<Box<go::Methods>>,
+    pub digest: [u8; 32],
+    pub blob: String,
+    pub valid_syntax: bool,
+    pub contracts: Vec<crate::contracts::Contract>,
     pub lang: Option<Lang>,
     pub lines: u32,
     pub symbols: Vec<SymbolFact>,
@@ -135,6 +146,8 @@ pub struct FileFacts {
     pub imports: Vec<String>,
     pub chunks: Vec<Chunk>,
 }
+
+pub(crate) mod sites;
 
 thread_local! {
     static PARSERS: RefCell<HashMap<Lang, Parser>> = RefCell::new(HashMap::new());
@@ -146,7 +159,15 @@ const WINDOW: u32 = 60;
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
     let lines = line_starts.len() as u32;
-    let mut facts = FileFacts { lang, lines, ..Default::default() };
+    use sha1::Digest;
+    let blob = sha1::Sha1::new()
+        .chain_update(format!("blob {}\0", src.len()))
+        .chain_update(src)
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut facts = FileFacts { blob, digest: crate::surgery::digest(src), lang, lines, ..Default::default() };
     if let Some(lang) = lang {
         if lang == Lang::Kotlin {
             // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
@@ -155,6 +176,9 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         } else {
             parse_code(lang, src, &line_starts, &mut facts);
         }
+    }
+    if lang.is_some() || path.ends_with(".sql") {
+        facts.contracts = crate::contracts::extract(path, src);
     }
     facts.chunks = build_chunks(path, src, &line_starts, &facts.symbols);
     facts
@@ -444,7 +468,10 @@ void prototype(int arg);
     }
 }
 
+pub(crate) mod arity;
 mod bindings;
+mod go;
+mod receiver;
 mod reexports;
 mod syntax;
 use syntax::parse_code;

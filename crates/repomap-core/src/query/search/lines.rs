@@ -10,13 +10,13 @@ use std::sync::LazyLock;
 
 type Row = (u32, Cand, f32);
 
-struct Location {
+pub(super) struct Location {
     path: String,
-    line: u32,
+    pub(super) line: u32,
 }
 
 impl Location {
-    fn matches(&self, path: &str) -> bool {
+    pub(super) fn matches(&self, path: &str) -> bool {
         // Checkout paths and URLs may have a prefix. Require a component
         // boundary so that e.g. "notpkg/api.py" cannot match "pkg/api.py".
         let (long, short) = if self.path.len() >= path.len() { (self.path.as_str(), path) } else { (path, self.path.as_str()) };
@@ -24,7 +24,7 @@ impl Location {
     }
 }
 
-fn locations(query: &str) -> Vec<Location> {
+pub(super) fn locations(query: &str) -> Vec<Location> {
     static POSITION: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:File ["']([^"'\r\n]+)["'],\s*line\s+|([a-zA-Z0-9_./@+\\-]+\.[a-zA-Z0-9]+)(?::|#L))([0-9]+)\b"#).unwrap()
     });
@@ -160,19 +160,20 @@ mod tests {
     }
 
     #[test]
-    fn focused_search_promotes_a_frame_for_one_call_only() {
+    fn reports_promote_a_frame_without_changing_short_searches() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("api.py"), "def parseInput(): return 1\ndef fallback(): return 2\n").unwrap();
         let mut index = Index::build(tmp.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
         index.dense = crate::semantic::Dense::default();
         let query = "parseInput() fails in api.py\nsee api.py:2";
         let opts = crate::SearchOptions::default();
-        let before = index.search(query, &opts);
-        let focused = index.search_focused(query, &opts);
-        let after = index.search(query, &opts);
+        let short = "parseInput() fails in api.py";
+        let before = index.search(short, &opts);
+        let report = index.search(query, &opts);
+        let after = index.search(short, &opts);
         assert_eq!(before.hits[0].start, 1);
-        assert_eq!(focused.hits[0].start, 2);
-        assert_eq!(before.hits[0].score, focused.hits[0].score);
+        assert_eq!(report.hits[0].start, 2);
+        assert_eq!(before.hits[0].file, report.hits[0].file);
         assert_eq!(serde_json::to_value(before).unwrap(), serde_json::to_value(after).unwrap());
     }
 

@@ -33,6 +33,45 @@ impl<'a> Overlap<'a> {
         Self { prefixes, terms, counts }
     }
 
+    // For lowercase words and numeric suffixes the tokenizer emits slices
+    // of the original name. Count matching query positions in a bit mask.
+    // Other boundaries (e.g. camel case) stay on the general tokenizer.
+    fn borrowed_hits(&self, name: &str) -> Option<u32> {
+        if !(2..=64).contains(&name.len()) || self.terms.len() > 16 {
+            return None;
+        }
+        let mut parts = 0;
+        let mut hits = 0u16;
+        for part in name.split('_').filter(|p| !p.is_empty()) {
+            parts += 1;
+            if part.as_bytes()[0].is_ascii_digit() {
+                if !part.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+            } else {
+                if !part.bytes().all(|b| b.is_ascii_lowercase()) {
+                    return None;
+                }
+                if part.len() >= 2 {
+                    for (i, word) in self.terms.iter().enumerate() {
+                        if word == part {
+                            hits |= 1 << i;
+                        }
+                    }
+                }
+            }
+        }
+        if parts < 2 {
+            hits = 0;
+        }
+        for (i, word) in self.terms.iter().enumerate() {
+            if word == name {
+                hits |= 1 << i;
+            }
+        }
+        Some(hits.count_ones())
+    }
+
     pub(super) fn score(&self, name: &str, lower: &str) -> f32 {
         // A positive score requires at least two query token hits. Their
         // first byte pairs must occur here, possibly at the same position
@@ -46,6 +85,11 @@ impl<'a> Overlap<'a> {
         }
         if possible < 2 {
             return 0.0;
+        }
+        if self.counts.is_none() {
+            if let Some(hits) = self.borrowed_hits(name) {
+                return if hits >= 2 { hits as f32 / self.terms.len() as f32 } else { 0.0 };
+            }
         }
         let mut tokens = tokenize(name);
         let hits = if let Some(counts) = &self.counts {
@@ -81,6 +125,10 @@ mod tests {
             "FILE file",
             "read read",
             "xx xx",
+            "read file _read_ __ __",
+            "123 123 45 45",
+            "read45 file2026 xx",
+            "file read file file read file file file file file file file file file file file",
             "45 45",
             "HTTP2Parser",
             "a_b c_d",
@@ -103,6 +151,15 @@ mod tests {
                 "xx",
                 "45",
                 "read_45",
+                "read_file_123",
+                "_read_",
+                "read45_file2026",
+                "123",
+                "123_45",
+                "__",
+                "read__file_123",
+                "read___file__read",
+                "file_read_file_file_12345678901234567890123456789012345678901234567890",
                 "ñ.read値File",
                 "_value",
                 "",

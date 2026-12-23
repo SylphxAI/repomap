@@ -8,6 +8,15 @@ pub(super) fn enabled() -> bool {
     !matches!(std::env::var("REPOMAP_BINDINGS").as_deref(), Ok("0") | Ok("false") | Ok("off"))
 }
 
+/// Keep the centrality graph independent of argument counts and parameter
+/// annotations. Only ambiguous calls need another pass for those signals.
+pub(super) fn refines(index: &super::Index, facts: &FileFacts) -> bool {
+    !facts.bindings.is_empty()
+        || facts.calls.iter().any(|call| {
+            (call.arity.is_some() || call.receiver_type.is_some()) && index.by_name.get(&call.name).is_some_and(|ids| ids.len() > 1)
+        })
+}
+
 #[derive(Default)]
 pub(super) struct Imports {
     pub files: Vec<u32>,
@@ -23,6 +32,9 @@ impl Imports {
             result.ends.reserve(facts.imports.len());
         }
         for spec in &facts.imports {
+            let local = lang == crate::lang::Lang::Rust
+                && spec.split_once("::").is_some_and(|(name, _)| facts.imports.binary_search(&format!("mod:{name}")).is_ok());
+            let spec = if local { &format!("self::{spec}") } else { spec };
             let mut ids = resolver.resolve(file, lang, spec);
             if bound {
                 ids.sort_unstable();
@@ -202,5 +214,30 @@ func useCallback(Marshal func()) { Marshal() }
             ("worker/run.go", go),
         ]);
         assert_eq!(found, [("send".into(), "platform/f.go#Format".into()), ("send".into(), "sub/platform/m.go#Marshal".into())]);
+    }
+    #[test]
+    fn scoped_aliases_preserve_origin_across_forwarders() {
+        let py = edges(&[
+            ("pkg/__init__.py", "from .store import save as commit\n"),
+            ("pkg/store.py", "def save(): pass\n"),
+            ("other.py", "def commit(): pass\n"),
+            ("client.py", "from pkg import commit\ndef caller(): commit()\n"),
+        ]);
+        assert_eq!(py, [("caller".into(), "pkg/store.py#save".into())]);
+        let ts = edges(&[
+            ("tsconfig.json", r#"{"compilerOptions":{"baseUrl":".","paths":{"@lib/*":["src/*"]}}}"#),
+            ("src/api.ts", "export { save as commit } from './store';"),
+            ("src/store.ts", "export function save() {}"),
+            ("other.ts", "export function commit() {}"),
+            ("client.ts", "import {commit} from '@lib/api'; function caller(){commit();}"),
+        ]);
+        assert_eq!(ts, [("caller".into(), "src/store.ts#save".into())]);
+        let rs = edges(&[
+            ("src/lib.rs", "mod store; mod api; use crate::api::commit; fn caller(){commit();}"),
+            ("src/api.rs", "pub use crate::store::save as commit;"),
+            ("src/store.rs", "pub fn save(){}"),
+            ("src/other.rs", "pub fn commit(){}"),
+        ]);
+        assert_eq!(rs, [("caller".into(), "src/store.rs#save".into())]);
     }
 }

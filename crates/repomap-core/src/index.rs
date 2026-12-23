@@ -14,9 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 10;
+const CACHE_VERSION: u32 = 21;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    pub(crate) sites: crate::parse::sites::Sites,
+    pub contracts: Vec<crate::contracts::Contract>,
+    pub digest: [u8; 32],
+    pub blob: String,
     pub path: String,
     pub lang: Option<Lang>,
     pub lines: u32,
@@ -30,6 +34,8 @@ pub struct FileEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Symbol {
+    pub arity: Option<usize>,
+    pub bytes: std::ops::Range<usize>,
     pub name: String,
     pub kind: Kind,
     pub file: u32,
@@ -40,14 +46,7 @@ pub struct Symbol {
     pub signature: String,
 }
 
-impl Symbol {
-    pub fn qualified(&self) -> String {
-        match &self.owner {
-            Some(o) => format!("{o}.{}", self.name),
-            None => self.name.clone(),
-        }
-    }
-}
+mod qualified;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EdgeKind {
@@ -138,6 +137,9 @@ pub fn role_of(path: &str, is_test: bool) -> Role {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Stats {
+    pub reused_ranking: bool,
+    pub reused_graph_rows: usize,
+    pub relinked_graph_rows: usize,
     pub files_seen: usize,
     pub files_parsed: usize,
     pub files_cached: usize,
@@ -147,37 +149,40 @@ pub struct Stats {
     pub total_ms: u128,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Index {
+    #[serde(skip)]
+    pub(crate) history: std::sync::OnceLock<std::collections::BTreeMap<u32, Vec<(u32, u32)>>>,
+    #[serde(skip)]
     pub root: PathBuf,
     pub files: Vec<FileEntry>,
+    #[serde(skip)]
     pub path_ix: HashMap<String, u32>,
-    pub symbols: Vec<Symbol>,
-    pub sym_edges: Vec<SymEdge>,
-    /// Per-symbol outgoing / incoming edge ids into `sym_edges`.
-    pub sym_out: Vec<Vec<u32>>,
-    pub sym_in: Vec<Vec<u32>>,
+    #[serde(skip)]
+    pub symbols: pages::Symbols,
+    #[serde(skip)]
+    navigation: std::sync::OnceLock<pages::Navigation>,
     pub file_edges: Vec<FileEdge>,
     pub file_out: Vec<Vec<u32>>,
     pub file_in: Vec<Vec<u32>>,
-    /// Unresolved call names per file (for search and context hints).
-    pub imports_raw: Vec<Vec<String>>,
     pub file_rank: Vec<f32>,
     pub sym_rank: Vec<f32>,
     pub community: Vec<u32>,
     pub communities: Vec<Community>,
-    pub by_name: HashMap<String, Vec<u32>>,
-    /// Lowercased symbol names, parallel to `symbols` (search hot path).
-    pub names_lower: Vec<String>,
     pub bm25: Bm25,
     /// Chunk embeddings, parallel to `bm25.chunks` (empty without the model).
     pub dense: crate::semantic::Dense,
+    #[serde(skip)]
     pub stats: Stats,
-    pub git: GitInfo,
+
     /// Hash of (path, mtime, size) for every candidate file at build time.
+    #[serde(skip)]
     pub fingerprint: u64,
     /// The embedding model the index was built with ("" for none).
+    #[serde(skip)]
     pub model_id: &'static str,
     /// Fixture trees left out of the index (see `fixture_trees`).
+    #[serde(skip)]
     pub deferred: Vec<DeferredDir>,
 }
 
@@ -234,12 +239,19 @@ fn root_slug(root: &Path) -> String {
 
 impl Index {
     pub fn build(root: &Path, opts: &BuildOptions) -> Result<Index> {
+        Self::refresh(root, opts, None)
+    }
+
+    pub fn refresh(root: &Path, opts: &BuildOptions, previous: Option<&Index>) -> Result<Index> {
         let t0 = Instant::now();
         let root = root.canonicalize().with_context(|| format!("cannot open {}", root.display()))?;
         // Load the embedding model while the walk runs.
         let loading = std::thread::spawn(|| {
             crate::semantic::model();
         });
+        if let Some(path) = std::env::var_os("REPOMAP_BASE").filter(|_| opts.use_cache) {
+            return base::load(&root, Path::new(&path), opts, t0, loading);
+        }
         let (candidates, deferred) = defer_fixtures(walk(&root)?, opts);
         let _ = loading.join();
         // Fixed for this build, even if a background download finishes meanwhile.
@@ -316,10 +328,13 @@ impl Index {
 
         let t2 = Instant::now();
         let snapshot = digest.map(|hash| snapshot::Key::new(hash, fp, cache_path.with_file_name("graph.bin"), !dirty && !stale));
-        let mut index = assemble_with_snapshot(root.clone(), kept, snapshot);
+        let mut index = assemble_with_snapshot(root.clone(), kept, snapshot, previous.filter(|p| p.root == root && p.model_id == model_id));
         index.model_id = model_id;
         stats.graph_ms = t2.elapsed().as_millis();
         stats.total_ms = t0.elapsed().as_millis();
+        stats.reused_ranking = index.stats.reused_ranking;
+        stats.reused_graph_rows = index.stats.reused_graph_rows;
+        stats.relinked_graph_rows = index.stats.relinked_graph_rows;
         index.stats = stats;
         index.git = git_info(&root);
         index.fingerprint = fp;
@@ -364,10 +379,15 @@ fn write_cache(path: &Path, file: &CacheFile<HashMap<&str, &CacheEntry>>) -> Res
 
 #[cfg(test)]
 fn assemble(root: PathBuf, kept: Vec<(&Candidate, CacheEntry)>) -> Index {
-    assemble_with_snapshot(root, kept, None)
+    assemble_with_snapshot(root, kept, None, None)
 }
 
-fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>, key: Option<snapshot::Key>) -> Index {
+fn assemble_with_snapshot(
+    root: PathBuf,
+    mut kept: Vec<(&Candidate, CacheEntry)>,
+    key: Option<snapshot::Key>,
+    previous: Option<&Index>,
+) -> Index {
     let mut files = Vec::with_capacity(kept.len());
     let mut symbols = Vec::with_capacity(kept.iter().map(|(_, e)| e.facts.symbols.len()).sum());
     let mut path_ix = HashMap::with_capacity(kept.len());
@@ -375,6 +395,8 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         let base = symbols.len() as u32;
         for s in std::mem::take(&mut e.facts.symbols) {
             symbols.push(Symbol {
+                arity: s.arity,
+                bytes: s.bytes,
                 name: s.name,
                 kind: s.kind,
                 file: i as u32,
@@ -387,6 +409,10 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
+            sites: std::mem::take(&mut e.facts.sites),
+            contracts: std::mem::take(&mut e.facts.contracts),
+            digest: e.facts.digest,
+            blob: std::mem::take(&mut e.facts.blob),
             path: c.path.clone(),
             lang: c.lang,
             lines: e.facts.lines,
@@ -423,41 +449,44 @@ fn assemble_with_snapshot(root: PathBuf, mut kept: Vec<(&Candidate, CacheEntry)>
         eprintln!("[repomap] bm25: {} ms", tb.elapsed().as_millis());
     }
     let mut index = Index {
+        history: Default::default(),
         root,
         files,
         path_ix,
-        symbols,
-        sym_edges: Vec::new(),
-        sym_out: Vec::new(),
-        sym_in: Vec::new(),
+        symbols: pages::Symbols::owned(symbols),
+        navigation: pages::Navigation { by_name, names_lower, ..Default::default() }.into(),
         file_edges: Vec::new(),
         file_out: Vec::new(),
         file_in: Vec::new(),
-        imports_raw: Vec::new(),
+
         file_rank: Vec::new(),
         sym_rank: Vec::new(),
         community: Vec::new(),
         communities: Vec::new(),
-        by_name,
-        names_lower,
+
         bm25,
         dense,
         stats: Stats::default(),
-        git: GitInfo::default(),
+
         fingerprint: 0,
         model_id: "",
         deferred: Vec::new(),
     };
     let facts: Vec<&FileFacts> = kept.iter().map(|(_, e)| &e.facts).collect();
-    snapshot::link(&mut index, &facts, key);
+    if !previous.is_some_and(|old| graph::delta::refresh(&mut index, &facts, old)) {
+        snapshot::link(&mut index, &facts, key);
+    }
     // Linking reads imports from FileFacts. Transfer them after its last use.
     index.imports_raw = kept.into_iter().map(|(_, e)| e.facts.imports).collect();
     index
 }
 
+mod base;
 mod containment;
+mod pages;
 mod snapshot;
 use containment::under;
+mod inventory;
 mod walk;
 pub use walk::*;
 mod git;

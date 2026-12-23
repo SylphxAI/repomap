@@ -210,7 +210,7 @@ mod tests {
     use crate::BuildOptions;
 
     fn region(file: &str, start: u32, end: u32) -> SearchHit {
-        SearchHit { file: file.to_owned(), start, end, symbol: None, score: 0., snippet: vec![], matched: vec![] }
+        SearchHit { id: None, scip: None, file: file.to_owned(), start, end, symbol: None, score: 0., snippet: vec![], matched: vec![] }
     }
 
     fn reference(lines: &[&str], start: u32, terms: &HashSet<String>, n: usize) -> Vec<(u32, String)> {

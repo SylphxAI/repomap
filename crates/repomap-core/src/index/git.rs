@@ -7,7 +7,7 @@ pub struct GitInfo {
 }
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+    let out = command(root).args(args).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -51,4 +51,73 @@ pub fn check_ref(r: &str) -> Result<&str, String> {
 
 pub fn git_run(root: &Path, args: &[&str]) -> Option<String> {
     git(root, args)
+}
+
+pub(crate) fn command(root: &Path) -> std::process::Command {
+    let mut git = std::process::Command::new("git");
+    git.arg("-C")
+        .arg(root)
+        .args([
+            "--no-pager",
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "log.showSignature=false",
+        ])
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    git
+}
+
+/// Small commits provide pairing evidence. Always pin history to the indexed
+/// revision and never inspect another branch, reflog or descendant commit.
+pub(crate) fn history(idx: &Index) -> std::collections::BTreeMap<u32, Vec<(u32, u32)>> {
+    let mut totals = std::collections::BTreeMap::<u32, std::collections::BTreeMap<u32, u32>>::new();
+    let Some(commit) = idx.git.commit.as_ref() else { return Default::default() };
+    let Some(log) = git(
+        &idx.root,
+        &[
+            "log",
+            "--no-textconv",
+            "--no-ext-diff",
+            "--no-renames",
+            "--no-merges",
+            "-n",
+            "128",
+            "--format=%x00",
+            "--name-only",
+            "-z",
+            commit,
+            "--",
+            ".",
+        ],
+    ) else {
+        return Default::default();
+    };
+    for record in log.split("\0\0") {
+        let ids = record.split('\0').filter_map(|s| idx.path_ix.get(s.trim_start_matches('\n')).copied()).take(13).collect::<Vec<_>>();
+        if !(2..=12).contains(&ids.len()) {
+            continue;
+        }
+        for &a in &ids {
+            for &b in &ids {
+                if a != b {
+                    *totals.entry(a).or_default().entry(b).or_default() += 1;
+                }
+            }
+        }
+    }
+    totals
+        .into_iter()
+        .map(|(a, counts)| {
+            let mut pairs = counts.into_iter().collect::<Vec<_>>();
+            pairs.sort_by_key(|&(b, n)| (std::cmp::Reverse(n), b));
+            pairs.truncate(8);
+            (a, pairs)
+        })
+        .collect()
 }

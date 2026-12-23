@@ -80,11 +80,11 @@ impl Intent<'_> {
 
 pub(super) fn definition(index: &Index, query: &str, eligible: impl Fn(u32, &Symbol) -> bool) -> Option<u32> {
     let intent = parse(query)?;
-    let ids = index.by_name.get(intent.name)?;
+    let ids = index.named(intent.name)?;
     let mut best = None;
     let mut multiple = false;
     let mut core = false;
-    for &id in ids {
+    for &id in ids.iter() {
         let sym = &index.symbols[id as usize];
         let file = &index.files[sym.file as usize];
         if !eligible(id, sym) || !intent.matches(sym, &file.path) {

@@ -210,7 +210,7 @@ pub(super) struct Candidate {
 /// Cache entries and workspace fingerprints must agree on what constitutes a
 /// change. An editor can atomically replace a file and restore its timestamp.
 /// On Unix fold identity and inode change time into the existing stamp field.
-fn file_stamp(meta: &std::fs::Metadata) -> u64 {
+pub(super) fn file_stamp(meta: &std::fs::Metadata) -> u64 {
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
     #[cfg(unix)]
     {
@@ -226,6 +226,10 @@ fn file_stamp(meta: &std::fs::Metadata) -> u64 {
 }
 
 pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
+    scan(root, None)
+}
+
+pub(super) fn scan(root: &Path, trace: Option<&inventory::Trace>) -> Result<Vec<Candidate>> {
     let mut ov = OverrideBuilder::new(root);
     for d in DEFAULT_IGNORES {
         ov.add(&format!("!{d}/"))?;
@@ -235,7 +239,20 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
     }
     let overrides = ov.build()?;
     let out = Mutex::new(Vec::new());
-    WalkBuilder::new(root)
+    if let Some(t) = trace {
+        t.before.begin(root);
+    }
+    let mut builder = WalkBuilder::new(root);
+    if let Some(t) = trace {
+        let capture = t.before.clone();
+        builder.filter_entry(move |e| {
+            if e.file_type().is_some_and(|t| t.is_dir()) {
+                capture.observe(e.path());
+            }
+            true
+        });
+    }
+    builder
         .hidden(true)
         .git_ignore(true)
         .git_global(true)
@@ -247,7 +264,20 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
         .run(|| {
             let out = &out;
             Box::new(move |entry| {
-                let Ok(entry) = entry else { return ignore::WalkState::Continue };
+                let Ok(entry) = entry else {
+                    if let Some(trace) = trace {
+                        trace.failed();
+                    }
+                    return ignore::WalkState::Continue;
+                };
+                if let Some(trace) = trace {
+                    if entry.error().is_some() {
+                        trace.failed()
+                    }
+                    if entry.file_type().is_some_and(|t| t.is_dir()) {
+                        trace.directory(entry.path());
+                    }
+                }
                 if !entry.file_type().is_some_and(|t| t.is_file()) {
                     return ignore::WalkState::Continue;
                 }
@@ -259,7 +289,15 @@ pub(super) fn walk(root: &Path) -> Result<Vec<Candidate>> {
                 if lang.is_none() && entry.file_name() != "go.mod" && !is_searchable_text(&rel) {
                     return ignore::WalkState::Continue;
                 }
-                let Ok(meta) = entry.metadata() else { return ignore::WalkState::Continue };
+                if let Some(trace) = trace {
+                    trace.file(abs);
+                }
+                let Ok(meta) = entry.metadata() else {
+                    if let Some(trace) = trace {
+                        trace.failed();
+                    }
+                    return ignore::WalkState::Continue;
+                };
                 if meta.len() > MAX_FILE_BYTES || meta.len() == 0 {
                     return ignore::WalkState::Continue;
                 }

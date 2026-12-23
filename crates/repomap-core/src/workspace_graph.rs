@@ -16,6 +16,7 @@
 //! [`IdentitySource`] implementations can be passed via [`JoinOptions::sources`].
 
 mod identity;
+mod literals;
 mod proto;
 pub use identity::*;
 mod search;
@@ -241,7 +242,7 @@ impl WorkspaceGraph {
         self.by_package.clear();
         let mut ix: HashMap<String, usize> = HashMap::new();
         for (repo, s) in self.scans.iter().enumerate() {
-            for p in s.published.iter().filter(|p| p.kind != proto::KIND) {
+            for p in s.published.iter().filter(|p| !matches!(p.kind.as_str(), proto::KIND | literals::KIND)) {
                 let id = format!("{}\u{0}{}", p.kind, p.key);
                 // First repo listed wins a duplicate identity.
                 ix.entry(id).or_insert_with(|| {

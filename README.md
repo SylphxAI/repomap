@@ -186,7 +186,7 @@ Six tools, each with an obvious job:
 |---|---|---|
 | `map` | "Give me the lay of the land" / `focus: "src/server"` | Modules, central files, key symbols, entry points; an outline with line numbers when focused |
 | `search` | `"where are failed requests retried"`, `"parseConfig"` | Ranked `file:line` ranges (functions, methods, classes) by keywords, names and meaning, with the matching lines |
-| `context` | `SessionStore.refresh`, `src/auth/token.ts`, `token.ts:42` | Code, callers (with call sites), callees, subtypes, members, imports, importers, tests |
+| `context` | `query: refresh token expiry` or `target: SessionStore.refresh` | Exact definitions, callers, contracts and tests for a task, or a detailed symbol view |
 | `trace` | `from: handleRequest, to: db.query` | Shortest call path, or the call tree above/below a symbol |
 | `impact` | `target: verifyToken` or `changed: true` | Risk level, callers by depth, importing files, modules, tests to run |
 | `db` | `table: users`, or `url_env: DATABASE_URL` for a live database | Tables, keys, indexes, and the code (`file:line`) that queries each table |
@@ -356,7 +356,7 @@ The [September 30, 2026 run](https://sylphxai.github.io/repomap/benchmarks#index
 | Database schema map linked to code | ✅ live (read-only) + migrations/ORMs | — | — | — | — |
 | Agent-readiness score + badge | ✅ + GitHub Action | — | — | — | — |
 | Module detection | ✅ Louvain | ✅ | — | — | — |
-| Edits code | — (read-only) | — | ✅ | — | ✅ |
+| Edits code | Unix CLI with explicit `--apply` | — | ✅ | — | ✅ |
 | Engine | Rust | TypeScript | Python | TypeScript | Python |
 
 Pick Serena if you want LSP-precise refactoring edits. repomap is for understanding and navigating a codebase with zero setup, including semantic search without a vector database or an API key, and a licence you can use at work. Search quality is measured on public benchmarks in [Benchmarks](https://sylphxai.github.io/repomap/benchmarks).
@@ -376,7 +376,12 @@ repomap search <query> [--path src/] [--kind function] [--limit 10]
 repomap context <target> [--code-lines 60]
 repomap trace <from> [to] [--callers] [--depth 3]
 repomap impact [targets…] [--changed] [--base main]
-repomap db [table] [--url-env VAR | --url URL] [--serve | --out db.html] [--json]
+repomap context --query TASK [--tokens N] [--seen anchors.json] [--json]
+repomap edit [--apply] < request.json
+repomap impact --changed [--tests-only] [--json]
+repomap index [dir] --snapshot DIR --json
+repomap setup --harness
+repomap db [table] [--url-env VAR] [--serve | --out db.html] [--json]
 repomap score [dir] [--json] [--min N] [--update-readme README.md [--insert]]
 repomap index [dir] [--no-cache] [--json]
 repomap mcp [--root dir]
@@ -386,7 +391,7 @@ Binaries for macOS (arm64, x64), Linux glibc (x64, arm64) and Windows x64 ship a
 
 ## Migrating from Spine, Locus or CodeRAG
 
-`@sylphx/spine`, `@sylphx/locus` and `@sylphx/coderag` are thin aliases of `@sylphx/repomap`, and their old tool names still work. See the [migration guide](https://sylphxai.github.io/repomap/guide/migrate) for the name mapping and how to switch.
+`@sylphx/spine`, `@sylphx/locus` and `@sylphx/coderag` are thin aliases of `@sylphx/repomap`, and 2.0 removes their legacy MCP tool names. See the [migration guide](https://sylphxai.github.io/repomap/guide/migrate) for the name mapping and how to switch.
 
 ## Contributing
 

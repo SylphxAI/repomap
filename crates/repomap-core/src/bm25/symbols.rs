@@ -6,12 +6,15 @@ use super::{tokenize, Bm25};
 use crate::index::Index;
 use std::collections::HashMap;
 
+mod bitmap;
 const BUCKETS: usize = 4096;
 fn bucket(term: &str) -> usize {
     term.bytes().fold(0usize, |h, b| h.wrapping_mul(131).wrapping_add(b as usize)) % BUCKETS
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Postings {
+    common: bitmap::Common,
     ids: Vec<Vec<u32>>,
     // For a query containing whitespace, exact and qualified equality
     // require whitespace in the name or the owner. Always verify these.
@@ -20,7 +23,7 @@ pub(super) struct Postings {
 
 impl Postings {
     fn new() -> Self {
-        Self { ids: vec![Vec::new(); BUCKETS], spaced: Vec::new() }
+        Self { common: Default::default(), ids: vec![Vec::new(); BUCKETS], spaced: Vec::new() }
     }
 
     fn add(&mut self, name: &str, ids: &[u32], owner_has_space: impl Fn(u32) -> bool) {
@@ -130,24 +133,65 @@ fn identifiers(lists: Option<&Postings>, names: &[String], wanted: &mut HashMap<
 impl Bm25 {
     pub(crate) fn collect_identifiers(&self, index: &Index, wanted: &mut HashMap<String, Vec<u32>>, cap: usize) {
         // Reuse an existing prose index. A first short query need not build one.
+        if index.symbols.mapped()
+            && wanted.keys().all(|k| (2..=64).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        {
+            if let Some(lists) = self.symbol_postings.get() {
+                for (name, ids) in wanted {
+                    ids.extend(
+                        lists.ids[bucket(name)]
+                            .iter()
+                            .copied()
+                            .filter(|&id| index.symbols[id as usize].name.eq_ignore_ascii_case(name))
+                            .take(cap.saturating_add(1)),
+                    );
+                }
+                return;
+            }
+        }
         identifiers(self.symbol_postings.get(), &index.names_lower, wanted, cap);
     }
 
-    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], visit: impl FnMut(usize)) {
+    pub(crate) fn word_symbols(&self, index: &Index, lower: &str, terms: &[String], mut visit: impl FnMut(usize, u32)) {
         let masks = self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
-        let overlap = if terms.len() > 1 { self.prose_symbols(index, terms) } else { Vec::new() };
-        visit_word(masks, lower, overlap, visit);
+        let required = trigrams(lower);
+        if terms.len() > 1 {
+            self.visit_prose(index, terms, |i, hits| {
+                if masks[i] & required != required {
+                    visit(i, hits)
+                }
+            });
+        }
+        visit_word(masks, lower, vec![], |i| visit(i, 0));
     }
 
-    pub(crate) fn prose_symbols(&self, index: &Index, terms: &[String]) -> Vec<usize> {
-        let lists = self.symbol_postings.get_or_init(|| {
+    pub(crate) fn visit_prose(&self, index: &Index, terms: &[String], mut visit: impl FnMut(usize, u32)) {
+        self.prepare_names(index);
+        let p = self.symbol_postings.get().unwrap();
+        if !p.fast(terms, &mut visit) {
+            for i in p.candidates(index.symbols.len(), terms) {
+                visit(i, 0);
+            }
+        }
+    }
+    pub(crate) fn prepare_names(&self, index: &Index) {
+        if self.symbol_postings.get().is_some() {
+            return;
+        }
+        self.symbol_postings.get_or_init(|| {
             let mut lists = Postings::new();
             for (name, ids) in &index.by_name {
                 lists.add(name, ids, |id| index.symbols[id as usize].owner.as_ref().is_some_and(|o| o.contains(char::is_whitespace)));
             }
+            // The serialized snapshot must not depend on HashMap iteration.
+            for rows in &mut lists.ids {
+                rows.sort_unstable();
+            }
+            lists.spaced.sort_unstable();
+            lists.common = bitmap::Common::from_index(index, &lists.ids);
             lists
         });
-        lists.candidates(index.symbols.len(), terms)
+        self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
     }
 }
 
@@ -303,5 +347,32 @@ mod tests {
             });
             assert_eq!(actual, expected, "{query}");
         }
+    }
+}
+
+pub(super) mod cache {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::OnceLock;
+    pub fn serialize<T: Serialize, S: Serializer>(field: &OnceLock<T>, s: S) -> Result<S::Ok, S::Error> {
+        field.get().serialize(s)
+    }
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<OnceLock<T>, D::Error> {
+        Ok(Option::<T>::deserialize(d)?.map(OnceLock::from).unwrap_or_default())
+    }
+}
+
+impl Index {
+    // A mounted search can resolve exact identifiers without deserializing
+    // the call graph. Unindexed spellings use the complete name dictionary.
+    pub(crate) fn named(&self, name: &str) -> Option<std::borrow::Cow<'_, [u32]>> {
+        use std::borrow::Cow;
+        if self.symbols.mapped() && (2..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+            if let Some(p) = self.bm25.symbol_postings.get() {
+                let key = bucket(&name.to_ascii_lowercase());
+                let ids = p.ids[key].iter().copied().filter(|&i| self.symbols[i as usize].name == name).collect::<Vec<_>>();
+                return (!ids.is_empty()).then_some(Cow::Owned(ids));
+            }
+        }
+        self.by_name.get(name).map(|v| Cow::Borrowed(v.as_slice()))
     }
 }

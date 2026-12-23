@@ -53,10 +53,30 @@ fn action(verb: &str) -> bool {
             | "update"
             | "use"
             | "warn"
+            | "expose"
+            | "clean"
+            | "bump"
+            | "delete"
+            | "extract"
+            | "split"
+            | "simplify"
+            | "validate"
+            | "deduplicate"
+            | "preserve"
+            | "enforce"
+            | "upgrade"
+            | "hide"
+            | "prefer"
+            | "respect"
+            | "rewrite"
+            | "define"
+            | "restrict"
+            | "detect"
+            | "convert"
     )
 }
 
-fn request(query: &str) -> Option<&str> {
+pub(super) fn request(query: &str) -> Option<&str> {
     if query.len() > 128 || query.contains(['?', '\r', '\n']) {
         return None;
     }
@@ -69,7 +89,15 @@ fn request(query: &str) -> Option<&str> {
         return None;
     }
     let tag = verb.trim_end_matches([':', '!']).split('(').next()?.to_ascii_lowercase();
-    if !(action(&tag) || verb.ends_with(':') && matches!(tag.as_str(), "feat" | "perf")) {
+    if !action(&tag) && verb.ends_with(':') {
+        if matches!(tag.as_str(), "feat" | "perf" | "chore" | "build" | "style" | "ci" | "docs" | "test") {
+            return (!body.is_empty()).then_some(query);
+        }
+        if body.split_whitespace().next().is_some_and(|v| action(&v.to_ascii_lowercase())) {
+            return Some(query);
+        }
+    }
+    if !action(&tag) {
         return None;
     }
     // Coordinated terms such as "read and write locks" often describe

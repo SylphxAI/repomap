@@ -5,163 +5,11 @@ use repomap_core::query::Direction;
 use repomap_core::{ContextOptions, ImpactOptions, MapOptions, SearchOptions, TraceOptions};
 use serde_json::{json, Value};
 
-/// Legacy tool names from Spine and Locus, kept callable for one major.
 pub fn canonical(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "map" | "architecture_index" | "architecture_status" | "architecture_overview" | "architecture_explain" => "map",
-        "search" | "architecture_search" | "codebase_search" => "search",
-        "context" | "architecture_context_pack" | "architecture_evidence" | "find_related" => "context",
-        "trace" | "architecture_path" | "architecture_trace" => "trace",
-        "impact" | "architecture_impact" => "impact",
-        "db" | "database" | "schema" => "db",
-        _ => return None,
-    })
+    DOCS.iter().find_map(|&(tool, _, _)| (name == tool).then_some(tool))
 }
 
-pub fn definitions(include_legacy: bool) -> Vec<Value> {
-    let root = json!({"type": "string", "description": "Repository root. Defaults to the client's workspace root or the server's working directory."});
-    let format = json!({"type": "string", "enum": ["text", "json"], "description": "text (default, compact, file:line cited) or json."});
-    let mut tools = vec![
-        json!({
-            "name": "map",
-            "title": "Map the codebase",
-            "description": "Start here. A map of the repository: modules (communities of files that depend on each other), the most central files (PageRank), the most used symbols, and entry points. Pass `focus` (a directory) to zoom in and get an outline of its files and symbols with line numbers.",
-            "inputSchema": {"type": "object", "properties": {
-                "focus": {"type": "string", "description": "Directory to zoom into, e.g. src/server."},
-                "limit": {"type": "integer", "description": "Items per section (default 12)."},
-                "tokens": {"type": "integer", "description": "Token budget (estimated at 4 characters per token). Fills the map with the highest-ranked modules, files and symbols up to the budget and says what was omitted. Default: no budget."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false}
-        }),
-        json!({
-            "name": "search",
-            "title": "Search code",
-            "description": "Hybrid code search over AST chunks (whole functions, methods, classes): symbol names, BM25 keywords and a local code embedding model, so identifiers and plain questions both work, e.g. \"parseConfig\", \"refresh token expiry\" or \"where are failed requests retried\". Returns ranked file:line ranges with the matching lines.",
-            "inputSchema": {"type": "object", "required": ["query"], "properties": {
-                "query": {"type": "string"},
-                "focus_lines": {"type": "boolean", "description": "Prioritize source locations within each file for long or multiline reports."},
-                "limit": {"type": "integer", "description": "Max results (default 10)."},
-                "path": {"type": "string", "description": "Only files whose path starts with or contains this."},
-                "kind": {"type": "string", "enum": ["function", "method", "class", "struct", "interface", "trait", "enum", "type", "module", "macro"]},
-                "include_tests": {"type": "boolean", "description": "Default true (tests rank lower)."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false}
-        }),
-        json!({
-            "name": "context",
-            "title": "360° view of a symbol or file",
-            "description": "Everything about one symbol or file: its code, who calls it (with call-site lines), what it calls, subtypes, members, imports, importers and the tests that touch it. Large fixture trees are skipped until targeted (target one, or pass --include-fixtures). Target forms: `path/to/file.ts`, `file.ts:42`, `Class.method`, `Class::method`, or a bare name.",
-            "inputSchema": {"type": "object", "required": ["target"], "properties": {
-                "target": {"type": "string"},
-                "code_lines": {"type": "integer", "description": "Lines of source to include for a symbol (default 60, 0 for none)."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false}
-        }),
-        json!({
-            "name": "trace",
-            "title": "Trace call paths",
-            "description": "With `from` and `to`: the shortest call path between two symbols or files, each hop cited file:line (falls back to the file dependency path). With only `from`: the call tree below it (direction callees) or above it (direction callers).",
-            "inputSchema": {"type": "object", "required": ["from"], "properties": {
-                "from": {"type": "string"},
-                "to": {"type": "string"},
-                "direction": {"type": "string", "enum": ["callees", "callers"]},
-                "depth": {"type": "integer", "description": "Tree depth (default 3)."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false}
-        }),
-        json!({
-            "name": "impact",
-            "title": "Change impact (blast radius)",
-            "description": "What breaks if this changes. Give `target` (symbol or file, or a list) or `changed: true` to analyse the current git diff. Returns a risk level, direct and indirect callers with call sites, importing files, modules touched, and the tests to run. Fixture files in deferred trees are not analysed unless targeted; the result says so.",
-            "inputSchema": {"type": "object", "properties": {
-                "target": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
-                "changed": {"type": "boolean", "description": "Use the working-tree git diff (against `base`)."},
-                "base": {"type": "string", "description": "Git ref for `changed` (default HEAD)."},
-                "depth": {"type": "integer", "description": "Caller depth (default 3)."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false}
-        }),
-        json!({
-            "name": "db",
-            "title": "Database map",
-            "description": "Map the database: tables, columns, primary and foreign keys, indexes, and the code that queries each table (file:line). By default it reads schema sources in the repo: SQL migrations, Prisma, Drizzle, SQLAlchemy, Diesel and Django models. To inspect a live Postgres, MySQL or SQLite database, pass `url_env` (the NAME of an environment variable holding the connection string). The connection is strictly read-only and the string is never stored or shown. Pass `table` for one table's full detail.",
-            "inputSchema": {"type": "object", "properties": {
-                "table": {"type": "string", "description": "Focus on one table: columns, indexes, who references it, and where the code queries it."},
-                "url_env": {"type": "string", "description": "Name of an env var with the connection string, e.g. DATABASE_URL."},
-                "url": {"type": "string", "description": "Connection string (prefer url_env so secrets stay out of transcripts)."},
-                "root": root, "format": format
-            }},
-            "annotations": {"readOnlyHint": true, "openWorldHint": true}
-        }),
-    ];
-    if include_legacy {
-        for (old, new) in [
-            ("architecture_overview", "map"),
-            ("architecture_search", "search"),
-            ("architecture_path", "trace"),
-            ("architecture_impact", "impact"),
-            ("architecture_context_pack", "context"),
-            ("codebase_search", "search"),
-        ] {
-            tools.push(json!({
-                "name": old,
-                "description": format!("Deprecated alias of `{new}` (removed in repomap 2.0)."),
-                "inputSchema": {"type": "object", "additionalProperties": true}
-            }));
-        }
-    }
-    tools
-}
-
-/// README rows for each tool: (name, "ask it", "returns"). `repomap tools
-/// --markdown` renders the README table from these plus the registry above.
-pub const DOCS: &[(&str, &str, &str)] = &[
-    (
-        "map",
-        "\"Give me the lay of the land\" / `focus: \"src/server\"`",
-        "Modules, central files, key symbols, entry points; an outline with line numbers when focused",
-    ),
-    (
-        "search",
-        "`\"where are failed requests retried\"`, `\"parseConfig\"`",
-        "Ranked `file:line` ranges (functions, methods, classes) by keywords, names and meaning, with the matching lines",
-    ),
-    (
-        "context",
-        "`SessionStore.refresh`, `src/auth/token.ts`, `token.ts:42`",
-        "Code, callers (with call sites), callees, subtypes, members, imports, importers, tests",
-    ),
-    ("trace", "`from: handleRequest, to: db.query`", "Shortest call path, or the call tree above/below a symbol"),
-    ("impact", "`target: verifyToken` or `changed: true`", "Risk level, callers by depth, importing files, modules, tests to run"),
-    (
-        "db",
-        "`table: users`, or `url_env: DATABASE_URL` for a live database",
-        "Tables, keys, indexes, and the code (`file:line`) that queries each table",
-    ),
-];
-
-const NUMBERS: [&str; 10] = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-
-/// The README tool table, generated from the registry.
-pub fn markdown() -> String {
-    let defs = definitions(false);
-    let n = defs.len();
-    let mut o = format!(
-        "{} tools, each with an obvious job:\n\n| Tool | Ask it | Returns |\n|---|---|---|\n",
-        NUMBERS.get(n).copied().unwrap_or("Many")
-    );
-    for d in &defs {
-        let name = d["name"].as_str().unwrap_or("");
-        let (ask, ret) = DOCS.iter().find(|x| x.0 == name).map(|x| (x.1, x.2)).unwrap_or(("", ""));
-        o.push_str(&format!("| `{name}` | {ask} | {ret} |\n"));
-    }
-    o
-}
+pub use crate::registry::{definitions, markdown, DOCS};
 
 fn s<'a>(a: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|k| a.get(*k).and_then(|v| v.as_str())).filter(|v| !v.is_empty())
@@ -238,11 +86,11 @@ pub(crate) fn call_for(ws: &Workspace, name: &str, args: &Value, root: &std::pat
 /// `db` over a workspace: one answer per root, never a merged schema. Without
 /// a URL each repo's own schema (its migrations and models) is shown with the
 /// code that queries it, because separate repos usually mean separate
-/// databases. With `url` or `url_env` the one live database is shown to each
+/// databases. With `url_env` the one live database is shown to each
 /// repo, so the answer says which repo's code queries each table.
 fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Result<Output, String> {
     let url = match (s(args, &["url"]), s(args, &["url_env"])) {
-        (Some(u), _) => Some(u.to_string()),
+        (Some(_), _) => return Err("use url_env for live inspection".into()),
         (None, Some(var)) => Some(std::env::var(var).map_err(|_| format!("environment variable `{var}` is not set"))?),
         _ => None,
     };
@@ -253,7 +101,7 @@ fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Re
         if url.is_some() {
             "One live database, shown once per repo: each section lists the code in that repo that queries each table."
         } else {
-            "No `url` given, so each repo's own schema is shown; repos are not assumed to share a database."
+            "No `url_env` given, so each repo's own schema is shown; repos are not assumed to share a database."
         }
     );
     let mut repos = serde_json::Map::new();
@@ -303,18 +151,9 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
     .iter()
     .flat_map(|k| strings(args, &[k]))
     .collect();
-    let mut targets = targets;
-    // Edited files inside a deferred fixture tree must be indexed too.
-    let changed_mode = canonical(name) == Some("impact")
-        && (args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
-            || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false));
-    if changed_mode {
-        let base = repomap_core::index::check_ref(s(args, &["base", "git_base"]).unwrap_or("HEAD"))?;
-        for a in [vec!["diff", "--name-only", "--end-of-options", base], vec!["ls-files", "--others", "--exclude-standard"]] {
-            if let Some(out) = repomap_core::index::git_run(root, &a) {
-                targets.extend(out.lines().filter(|l| !l.is_empty()).map(str::to_string));
-            }
-        }
+    // A post-edit gate must not race the OS watcher debounce.
+    if name == "impact" && (args["changed"] == true || args.get("target").is_none()) || name == "context" && args.get("query").is_some() {
+        ws.invalidate(root);
     }
     let index = ws.get_with(root, &targets).map_err(|e| format!("indexing {} failed: {e}", root.display()))?;
     let index = &*index;
@@ -349,14 +188,23 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
             };
             // Keep the existing Value conversion for JSON, including the
             // numeric representation of f32 scores and object key order.
-            let result = if args.get("focus_lines").and_then(Value::as_bool) == Some(true) {
-                index.search_focused(query, &opts)
-            } else {
-                index.search(query, &opts)
-            };
+            let result = index.search(query, &opts);
             let text = if render == SearchRender::Json { String::new() } else { result.text() };
             let json = if render == SearchRender::Text { Value::Null } else { serde_json::to_value(result).unwrap_or(Value::Null) };
             Ok(Output { text, json })
+        }
+        "context" if args.get("query").is_some() => {
+            if args.get("target").is_some() {
+                return Err("provide either query or target".into());
+            }
+            let seen = serde_json::from_value::<Vec<repomap_core::surgery::Anchor>>(args.get("seen").cloned().unwrap_or(json!([])))
+                .map_err(|_| "invalid seen anchors")?;
+            out!(index.brief(
+                s(args, &["query"]).ok_or("expected query")?,
+                &seen,
+                n(args, &["tokens"]).unwrap_or(1600),
+                n(args, &["limit"]).unwrap_or(5)
+            )?)
         }
         "context" => {
             let target = match (s(args, &["target", "symbol", "node", "focus", "id", "file"]), s(args, &["path"]), n(args, &["line"])) {
@@ -384,15 +232,20 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
             let targets = strings(args, &["target", "targets", "symbol", "paths", "changed_paths", "files"]);
             let changed = args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
                 || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false);
-            if changed || targets.is_empty() {
-                out!(index.impact_changed(s(args, &["base", "git_base"]), &opts)?)
+            let r = if changed || targets.is_empty() {
+                index.impact_changed(s(args, &["base", "git_base"]), &opts)?
             } else {
-                out!(index.impact(&targets, &opts)?)
+                index.impact(&targets, &opts)?
+            };
+            if args["tests_only"] == true {
+                Ok(Output { text: r.tests.iter().map(|p| format!("{p}\n")).collect(), json: json!(r.tests) })
+            } else {
+                out!(r)
             }
         }
         "db" => {
             let url = match (s(args, &["url"]), s(args, &["url_env"])) {
-                (Some(u), _) => Some(u.to_string()),
+                (Some(_), _) => return Err("use url_env for live inspection".into()),
                 (None, Some(var)) => Some(std::env::var(var).map_err(|_| format!("environment variable `{var}` is not set"))?),
                 _ => None,
             };
@@ -449,7 +302,7 @@ mod tests {
             }
             let mode = SearchRender::mcp(&request);
             for run in [call_for, call_root] {
-                let out = run(&ws, "codebase_search", &request, root, mode).unwrap();
+                let out = run(&ws, "search", &request, root, mode).unwrap();
                 if format == Some("json") {
                     assert_eq!(out.json, both.json);
                     assert!(out.text.is_empty());
@@ -463,7 +316,21 @@ mod tests {
 
     #[test]
     fn every_tool_has_readme_docs() {
-        for d in definitions(false) {
+        assert_eq!(definitions().len(), 6);
+        assert!(definitions().iter().all(|t| t["annotations"]["readOnlyHint"] == true));
+        for removed in [
+            "architecture_overview",
+            "architecture_search",
+            "architecture_path",
+            "architecture_impact",
+            "architecture_context_pack",
+            "codebase_search",
+            "edit",
+        ] {
+            assert!(canonical(removed).is_none());
+        }
+
+        for d in definitions() {
             let name = d["name"].as_str().unwrap();
             assert!(DOCS.iter().any(|x| x.0 == name), "tool `{name}` has no row in DOCS");
             assert_eq!(canonical(name), Some(name), "tool `{name}` is not routed");

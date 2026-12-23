@@ -213,6 +213,15 @@ fn answer(g: &WorkspaceGraph, tool: &str, args: &Value) -> Option<Joined> {
                 g.impact(&targets, &opts)
             }
             .ok()?;
+            if args["tests_only"] == true {
+                let mut paths = std::collections::BTreeMap::new();
+                paths.insert(&r.home, &r.local.tests);
+                for (name, repo) in &r.repos {
+                    paths.insert(name, &repo.tests);
+                }
+                let text = paths.iter().flat_map(|(name, files)| files.iter().map(move |f| format!("{name}:{f}\n"))).collect();
+                return joined(text, &paths);
+            }
             joined(r.text(), &r)
         }
         _ => None,

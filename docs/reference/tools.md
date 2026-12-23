@@ -23,15 +23,17 @@ Hybrid search that fuses symbol-name matches with BM25 over AST chunks, using re
 | `path` | string | Only files whose path starts with or contains this |
 | `kind` | enum | `function`, `method`, `class`, `struct`, `interface`, `trait`, `enum`, `type`, `module`, `macro` |
 | `include_tests` | boolean | Default true (tests rank lower) |
-| `focus_lines` | boolean | Prioritize spans that match reported locations, calls and title terms within each file. Applies to multiline queries and queries over 128 bytes. Default false. Only affects this call, including on a shared index. |
 
 ## `context`
 
-A 360° view of one symbol or file.
+Pass either `query` for a [change brief](/guide/surgery) or `target` for a single symbol or file.
 
 | Arg | Type | |
 |---|---|---|
-| `target` | string, required | `path/to/file.ts`, `file.ts:42` (the symbol at that line), `Class.method`, `Class::method`, or a name |
+| `query` | string | Task description |
+| `tokens` | integer | Estimated brief budget in four-byte units, 64 to 65536 |
+| `seen` | array | Exact anchors for bodies already delivered |
+| `target` | string | `path/to/file.ts`, `file.ts:42` (the symbol at that line), `Class.method`, `Class::method`, or a name |
 | `code_lines` | integer | Source lines to include for a symbol (default 60, 0 for none) |
 
 For a symbol it returns the code, callers with call-site lines, callees, subtypes and implementations, members, and the tests that reach it within three calls. For a file it returns the outline, imports, importers, callers from other files and tests.
@@ -50,7 +52,8 @@ For a symbol it returns the code, callers with call-site lines, callees, subtype
 | Arg | Type | |
 |---|---|---|
 | `target` | string or string[] | Symbols or files to change |
-| `changed` | boolean | Use the working-tree `git diff` (and untracked files) instead. Changed lines are mapped to the symbols that contain them. |
+| `changed` | boolean | Compare indexed working files to the Git base and check structural changes. |
+| `tests_only` | boolean | Only selected test paths |
 | `base` | string | Git ref for `changed` (default `HEAD`), e.g. `main` |
 | `depth` | integer | Caller depth (default 3) |
 
@@ -64,10 +67,9 @@ Database map: tables, columns, primary and foreign keys, indexes, and the code t
 |---|---|---|
 | `table` | string | Focus on one table |
 | `url_env` | string | Name of an env var with a live connection string (Postgres, MySQL, SQLite), read-only |
-| `url` | string | Connection string. Prefer `url_env` so the secret never enters the transcript. |
 
 With no URL, repomap reads the repository's migrations, Prisma, Drizzle, SQLAlchemy and Diesel schema files, and Django models. See [Database map](/guide/database).
 
 ## Legacy names
 
-`architecture_*`, `codebase_search` and `find_related` are accepted. See the [migration guide](/guide/migrate).
+`architecture_*`, `codebase_search` and `find_related` were removed in 2.0. See the [migration guide](/guide/migrate).

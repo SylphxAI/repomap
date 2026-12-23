@@ -1,8 +1,11 @@
 //! Linking: import resolution, call resolution, file graph, PageRank and
 //! Louvain communities.
 
+mod aliases;
 mod bindings;
 mod communities;
+pub(crate) mod delta;
+mod interfaces;
 mod resolver;
 pub use communities::*;
 
@@ -12,6 +15,11 @@ use crate::parse::FileFacts;
 use std::collections::{HashMap, HashSet};
 
 pub fn link(index: &mut Index, facts: &[&FileFacts]) {
+    link_rows(index, facts, None);
+}
+fn link_rows(index: &mut Index, facts: &[&FileFacts], reuse: Option<delta::Reuse<'_>>) {
+    index.stats.relinked_graph_rows = facts.len() - index.stats.reused_graph_rows;
+    index.forwards = facts.iter().map(|f| delta::forwarding(f)).collect();
     let trace = std::env::var_os("REPOMAP_TRACE").is_some();
     let t = std::time::Instant::now();
     let lap = |what: &str| {
@@ -27,7 +35,11 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     let lexical = bindings::enabled();
     let mut imports = Vec::with_capacity(n);
     for (i, f) in facts.iter().enumerate() {
-        imports.push(bindings::Imports::resolve(&resolver, i as u32, f, lexical));
+        if reuse.as_ref().is_some_and(|d| d.clean[i]) && f.reexports.is_empty() {
+            imports.push(bindings::Imports::default());
+        } else {
+            imports.push(bindings::Imports::resolve(&resolver, i as u32, f, lexical));
+        }
     }
     drop(resolver);
 
@@ -35,32 +47,38 @@ pub fn link(index: &mut Index, facts: &[&FileFacts]) {
     // Keep the established name-based centrality and communities independent
     // of lexical filtering. A shadowed callback is evidence against a CALLS
     // edge, but changes to that scope must not reorder unrelated search hits.
-    let (broad, files) = edges(index, facts, &imports, None);
+    let (broad, files) = edges(index, facts, &imports, None, reuse.as_ref());
     set_file_edges(index, files);
     lap("calls");
     let ns = index.symbols.len();
-    let file_rank = pagerank(n, &index.file_edges);
-    let mut sym_rank = vec![0f32; ns];
-    for e in &broad {
-        let from_file = index.symbols[e.from as usize].file;
-        let to_file = index.symbols[e.to as usize].file;
-        let w = if from_file == to_file { 0.2 } else { 1.0 };
-        sym_rank[e.to as usize] += w * (file_rank[from_file as usize] + 1.0 / n.max(1) as f32);
-    }
-    for s in 0..ns {
-        sym_rank[s] += file_rank[index.symbols[s].file as usize] * 0.05;
-    }
+    if let Some(d) = reuse.as_ref().filter(|d| d.same_topology(&broad, &index.file_edges)) {
+        d.restore_ranking(index);
+    } else {
+        let file_rank = pagerank(n, &index.file_edges);
+        let mut sym_rank = vec![0f32; ns];
+        for e in &broad {
+            let from_file = index.symbols[e.from as usize].file;
+            let to_file = index.symbols[e.to as usize].file;
+            let w = if from_file == to_file { 0.2 } else { 1.0 };
+            sym_rank[e.to as usize] += w * (file_rank[from_file as usize] + 1.0 / n.max(1) as f32);
+        }
+        for s in 0..ns {
+            sym_rank[s] += file_rank[index.symbols[s].file as usize] * 0.05;
+        }
 
-    index.file_rank = file_rank;
-    index.sym_rank = sym_rank;
-    lap("rank");
-    (index.community, index.communities) = communities::communities(index);
+        index.file_rank = file_rank;
+        index.sym_rank = sym_rank;
+        lap("rank");
+        (index.community, index.communities) = communities::communities(index);
+    }
     lap("communities");
 
     // Expose only the refined edges to graph consumers. Reuse unaffected
-    // source rows verbatim. Index snapshots persist just the final graph.
-    let sym_edges = if lexical && facts.iter().any(|f| !f.bindings.is_empty()) {
-        let (symbols, files) = edges(index, facts, &imports, Some((&broad, &index.file_edges)));
+    // source rows verbatim. Retain the initial edges to detect rank changes.
+    let sym_edges = if lexical && facts.iter().any(|f| bindings::refines(index, f)) {
+        let (symbols, files) = edges(index, facts, &imports, Some((&broad, &index.file_edges)), reuse.as_ref());
+        let coarse = std::mem::take(&mut index.file_edges);
+        index.broad = Some((broad, coarse));
         set_file_edges(index, files);
         symbols
     } else {
@@ -95,11 +113,10 @@ fn edges(
     facts: &[&FileFacts],
     imports: &[bindings::Imports],
     mut prior: Option<(&[SymEdge], &[FileEdge])>,
+    reuse: Option<&delta::Reuse<'_>>,
 ) -> (Vec<SymEdge>, Vec<FileEdge>) {
     let n = index.files.len();
-    // 2. Resolve calls and aggregate one row of file edges at a time. File ids
-    // are dense, so a reusable row replaces two graph-wide hash tables. Only
-    // the touched destinations are sorted and reset for each source.
+    let refinement = prior.is_some().then(|| interfaces::Interfaces::new(index, facts));
     let mut sym_edges = Vec::with_capacity(prior.map_or(0, |p| p.0.len()));
     let mut file_edges = Vec::with_capacity(prior.map_or(0, |p| p.1.len()));
     let mut imported = vec![false; n];
@@ -115,11 +132,15 @@ fn edges(
             *syms = rest;
             let (src_files, rest) = files.split_at(nf);
             *files = rest;
-            if f.bindings.is_empty() {
+            if !bindings::refines(index, f) {
                 sym_edges.extend_from_slice(src_syms);
                 file_edges.extend_from_slice(src_files);
                 continue;
             }
+        }
+        if let Some(old) = reuse.filter(|d| d.clean[i]) {
+            old.copy_row(i, prior.is_some(), &mut sym_edges, &mut file_edges);
+            continue;
         }
         let entry = &index.files[i];
         let base = entry.sym_start;
@@ -171,6 +192,9 @@ fn edges(
             cands.extend(ids.iter().copied().filter(ok));
             if cands.is_empty() {
                 continue;
+            }
+            if let Some(methods) = &refinement {
+                methods.refine(index, i, c, bound.is_none(), &mut cands, &imported);
             }
             if bound.is_none() {
                 choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);

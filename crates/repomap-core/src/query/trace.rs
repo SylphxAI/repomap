@@ -58,6 +58,29 @@ impl Index {
                 note: None,
             });
         }
+        for &id in &sources {
+            let Some(refs) = crate::scip::references(self, id, 256) else { continue };
+            for r in refs.outgoing {
+                let Some(&file) = self.path_ix.get(&r.definition.file) else { continue };
+                let Some(to) = self.symbol_at(file, r.definition.line).filter(|i| targets.contains(i)) else { continue };
+                return Ok(TraceResult {
+                    deferred_files: self.deferred_files(),
+                    deferred_dirs: self.deferred_dirs(),
+                    from: from_label,
+                    to: Some(to_label),
+                    found: true,
+                    level: "reference",
+                    hops: vec![Hop {
+                        from: self.target_label(Target::Symbol(id)),
+                        to: self.target_label(Target::Symbol(to)),
+                        at: format!("{}:{}", r.site.at.file, r.site.at.line),
+                        via: "SCIP reference",
+                    }],
+                    tree: vec![],
+                    note: Some("Compiler reference. Call semantics unconfirmed.".into()),
+                });
+            }
+        }
         if let Some(path) = self.bfs_sym(&self.symbols_of(tt), &sources.iter().copied().collect(), false) {
             return Ok(TraceResult {
                 deferred_files: self.deferred_files(),

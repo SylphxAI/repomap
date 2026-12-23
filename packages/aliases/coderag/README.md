@@ -8,4 +8,4 @@ This package is a thin alias that installs `@sylphx/repomap` and runs it, so exi
 npx -y @sylphx/repomap setup
 ```
 
-Old tool names (`architecture_*`, `codebase_search`) are still accepted by the server.
+RepoMap 2.0 removes the old tool names. Use `map`, `search`, `context`, `trace`, `impact` and `db`.

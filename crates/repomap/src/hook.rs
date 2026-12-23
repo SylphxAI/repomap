@@ -20,14 +20,42 @@ pub fn run() {
         return;
     }
     let Ok(input) = serde_json::from_str::<Value>(&raw) else { return };
-    if let Some(text) = context_for(&input) {
+    let event = input["hook_event_name"].as_str().unwrap_or("PreToolUse");
+    let extra = match event {
+        "PreToolUse" => context_for(&input),
+        "SessionStart" | "UserPromptSubmit" | "PostToolUse" => lifecycle(event, &input),
+        _ => None,
+    };
+    if let Some(text) = extra {
         let out = json!({
             "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
+                "hookEventName": event,
                 "additionalContext": text,
             }
         });
         println!("{out}");
+    }
+}
+
+fn lifecycle(event: &str, input: &Value) -> Option<String> {
+    let cwd = Path::new(input["cwd"].as_str()?);
+    let root = repo_root(cwd)?.canonicalize().ok()?;
+    if root.parent().is_none() || dirs::home_dir().as_ref() == Some(&root) {
+        return None;
+    }
+    if event == "PostToolUse" && !matches!(input["tool_name"].as_str(), Some("Write" | "Edit" | "MultiEdit")) {
+        return None;
+    }
+    let idx = Index::build(&root, &BuildOptions::default()).ok()?;
+    match event {
+        "SessionStart" => {
+            let mut m = idx.map(&repomap_core::MapOptions { focus: None, limit: 32 });
+            m.fit_tokens(512);
+            Some(m.text())
+        }
+        "UserPromptSubmit" => Some(idx.brief(input["prompt"].as_str()?, &[], 800, 3).ok()?.text()),
+        "PostToolUse" => Some(idx.impact_changed(None, &Default::default()).ok()?.text().chars().take(3200).collect()),
+        _ => None,
     }
 }
 

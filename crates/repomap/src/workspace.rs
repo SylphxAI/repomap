@@ -99,6 +99,12 @@ impl Workspace {
         slot
     }
 
+    pub(crate) fn invalidate(&self, root: &Path) {
+        if let Ok(root) = root.canonicalize() {
+            self.slot(&root).lock().unwrap().dirty.store(true, Ordering::Release);
+        }
+    }
+
     pub fn get(&self, root: &Path) -> Result<Arc<Index>> {
         self.get_with(root, &[])
     }
@@ -148,7 +154,11 @@ impl Slot {
                 }
                 // Rebuild when files changed or the embedding model arrived.
                 let opts = BuildOptions { include: include.clone(), ..Default::default() };
-                if repomap_core::index::fingerprint(root, &opts).ok() == Some(e.index.fingerprint)
+                // A dirty mount must already revalidate membership and stamps in attach.
+                // Avoid a redundant complete walk before that pass.
+                let refresh_mount = dirty && opts.use_cache && std::env::var_os("REPOMAP_BASE").is_some();
+                if !refresh_mount
+                    && repomap_core::index::fingerprint(root, &opts).ok() == Some(e.index.fingerprint)
                     && e.index.model_id == repomap_core::semantic::model_id()
                 {
                     e.checked = Instant::now();
@@ -171,7 +181,7 @@ impl Slot {
             }
         }
         let opts = BuildOptions { include: include.clone(), ..Default::default() };
-        let mut index = Arc::new(Index::build(root, &opts)?);
+        let mut index = Arc::new(Index::refresh(root, &opts, self.entry.as_ref().map(|e| e.index.as_ref()))?);
         // A first call may already target a fixture tree: include and rebuild
         // (the per-file cache makes the second build cheap).
         let extra: Vec<String> =

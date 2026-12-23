@@ -60,7 +60,7 @@ impl App for Pinned {
     }
 
     fn tools(&self) -> Vec<Value> {
-        let mut defs = tools::definitions(false);
+        let mut defs = tools::definitions();
         for def in &mut defs {
             if let Some(props) = def["inputSchema"]["properties"].as_object_mut() {
                 for key in ["root", "workspace", "url", "url_env"] {

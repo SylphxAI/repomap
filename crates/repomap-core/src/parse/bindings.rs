@@ -22,6 +22,7 @@ struct Scope<'a> {
 
 #[derive(Default)]
 pub(super) struct Bindings<'a> {
+    modules: std::collections::HashSet<&'a str>,
     names: HashMap<&'a str, Vec<Scope<'a>>>,
 }
 
@@ -34,6 +35,15 @@ fn field<'a>(node: Node, name: &str, src: &'a str) -> Option<&'a str> {
 }
 
 impl<'a> Bindings<'a> {
+    pub(super) fn rust_modules(&mut self, root: Node, src: &'a str) {
+        let mut cursor = root.walk();
+        self.modules.extend(
+            root.named_children(&mut cursor)
+                .filter(|n| n.kind() == "mod_item" && n.child_by_field_name("body").is_none())
+                .filter_map(|n| field(n, "name", src)),
+        );
+    }
+
     fn insert(&mut self, key: &'a str, start: usize, end: usize, target: Target<'a>) {
         if !key.is_empty() && key.len() <= 120 {
             self.names.entry(key).or_default().push(Scope { start, end, target });
@@ -61,6 +71,17 @@ impl<'a> Bindings<'a> {
             Target::Import(spec, name) => Some((spec, name)),
             _ => None,
         }
+    }
+
+    pub(super) fn forwards(&self, imports: &[String]) -> Vec<super::ExportFact> {
+        let mut rows = Vec::new();
+        for &local in self.names.keys() {
+            let Some(Target::From(spec, name) | Target::Import(spec, name)) = self.lookup(local, 0) else { continue };
+            let Ok(i) = imports.binary_search_by(|s| s.as_str().cmp(spec)) else { continue };
+            rows.push(super::ExportFact { name: local.into(), original: (name != local).then(|| name.into()), import: Some(i as u32) });
+        }
+        rows.sort_by(|a, b| a.name.cmp(&b.name));
+        rows
     }
 
     pub(super) fn import(&mut self, lang: Lang, source: Node, src: &'a str) {
@@ -106,6 +127,17 @@ impl<'a> Bindings<'a> {
                 } else if stmt.kind() == "import_statement" {
                     let alias = if parent.kind() == "aliased_import" { field(parent, "alias", src) } else { None };
                     bind(alias.unwrap_or(spec), Target::Module(spec));
+                }
+            }
+            Lang::Rust if parent.kind() == "use_declaration" && parent.parent().is_some_and(|n| n.kind() == "source_file") => {
+                if spec.contains(['{', '*']) {
+                    return;
+                }
+                let (path, alias) = spec.split_once(" as ").map_or((spec, None), |(p, a)| (p, Some(a.trim())));
+                let Some((prefix, name)) = path.rsplit_once("::") else { return };
+                let first = prefix.split("::").next().unwrap_or_default();
+                if self.modules.contains(first) || matches!(first, "crate" | "super" | "self") {
+                    self.insert(alias.unwrap_or(name), 0, src.len(), Target::Import(spec, name));
                 }
             }
             Lang::Go => {

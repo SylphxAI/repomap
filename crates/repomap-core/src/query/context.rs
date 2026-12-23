@@ -170,7 +170,7 @@ impl Index {
                     if seen.insert(from) {
                         next.push(from);
                         let f = &self.files[self.symbols[from as usize].file as usize];
-                        if f.is_test && !out.contains(&f.path) {
+                        if self.test_target(f) && !out.contains(&f.path) {
                             out.push(f.path.clone());
                         }
                     }
@@ -188,7 +188,7 @@ impl Index {
         let mut out: Vec<String> = Vec::new();
         let mut push = |f: u32| {
             let file = &self.files[f as usize];
-            if file.is_test && !out.contains(&file.path) {
+            if self.test_target(file) && !out.contains(&file.path) {
                 out.push(file.path.clone());
             }
         };
