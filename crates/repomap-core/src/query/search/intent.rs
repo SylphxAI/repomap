@@ -72,7 +72,15 @@ fn request(query: &str) -> Option<&str> {
     if !(action(&tag) || verb.ends_with(':') && matches!(tag.as_str(), "feat" | "perf")) {
         return None;
     }
-    (body.split_whitespace().count() >= 2).then_some(body)
+    // Coordinated terms such as "read and write locks" often describe
+    // an API. With no direct object following the initial verb, keep the
+    // ordinary description ranking instead of assuming an edit request.
+    let mut words = body.split_whitespace();
+    let first = words.next()?;
+    if ["and", "or", "vs", "vs.", "versus"].iter().any(|w| first.eq_ignore_ascii_case(w)) {
+        return None;
+    }
+    words.next().map(|_| body)
 }
 
 struct Focus {
@@ -188,10 +196,22 @@ pub(super) fn rerank(index: &Index, query: &str, terms: &QueryTerms, ranked: &mu
     }
     let Some(body) = request(query) else { return };
     let Some(focus) = Focus::new(body) else { return };
-    let best = ranked.iter().map(|row| row.2).fold(0.0, f32::max);
+    // Preserve both leading files, including score ties. The second is
+    // often the caller or definition paired with the requested change.
+    let (mut best, mut second) = (0.0_f32, 0.0_f32);
+    for group in ranked.chunk_by(|a, b| a.0 == b.0) {
+        let peak = group.iter().map(|row| row.2).fold(0.0, f32::max);
+        if peak >= best {
+            second = best;
+            best = peak;
+        } else {
+            second = second.max(peak);
+        }
+    }
     if !best.is_finite() || best <= 0.0 {
         return;
     }
+    let floor = if second > 0.0 { second } else { best };
     let cutoff = 0.12 * best;
     for run in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
         let (file, first, peak) = &run[0];
@@ -223,11 +243,16 @@ pub(super) fn rerank(index: &Index, query: &str, terms: &QueryTerms, ranked: &mu
             1.0
         };
         for (i, (_, cand, value)) in run.iter_mut().enumerate() {
+            // Preserve every original top tie, including its span. The
+            // existing path and line tie-breakers then pick the same leader.
+            if *value >= floor {
+                continue;
+            }
             if i > 0 && peak > 0. && raw > 0. {
                 let share = (cand.score / raw).clamp(0., 1.);
                 *value = value.max(peak * share * 0.75_f32.powi(i as i32));
             }
-            *value *= multiplier;
+            *value = (*value * multiplier).min(floor.next_down());
         }
     }
 }
@@ -242,9 +267,18 @@ mod tests {
         {
             assert!(request(q).is_some(), "{q}");
         }
-        for q in
-            ["fix()", "support", "how can I add retry delays", "fix retries?", "fix class\ntrace", "use(x) in class", &"fix".repeat(45)]
-        {
+        for q in [
+            "remove and insert operations",
+            "add vs. replace semantics",
+            "use OR expressions",
+            "fix()",
+            "support",
+            "how can I add retry delays",
+            "fix retries?",
+            "fix class\ntrace",
+            "use(x) in class",
+            &"fix".repeat(45),
+        ] {
             assert!(request(q).is_none(), "{q}");
         }
     }
@@ -266,6 +300,21 @@ mod tests {
     }
 
     #[test]
+    fn protect_the_caller_and_definition_before_considering_other_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["caller.py", "service.py", "widget.py"] {
+            std::fs::write(dir.path().join(name), "def example(): pass\n").unwrap();
+        }
+        let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let row = |path: &str, score| (index.path_ix[path], Cand { start: 1, end: 1, sym: None, score, matched: vec![] }, score);
+        let q = "fix widget rendering";
+        let mut rows = [row("widget.py", 0.79), row("caller.py", 1.), row("service.py", 0.8)];
+        rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
+        assert_eq!((rows[1].2, rows[2].2), (1., 0.8));
+        assert!(rows[0].2 > 0.79 && rows[0].2 < 0.8);
+    }
+
+    #[test]
     fn deeper_locations_keep_their_own_metadata_and_follow_the_leader() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("widgets.py"), "def run(): pass\n").unwrap();
@@ -276,7 +325,11 @@ mod tests {
         rows[1].2 = 0.32;
         rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
         assert_eq!((rows[0].1.start, rows[1].1.start), (4, 6));
-        assert!(rows[0].2 >= 1.);
-        assert!((rows[1].2 / rows[0].2 - 0.6).abs() < 1e-6);
+        assert_eq!(rows[0].2, 1.);
+        assert!((0.6..1.).contains(&rows[1].2));
+        let mut ties = [row(2, 1.), row(5, 1.), row(3, 0.99)];
+        rerank(&index, q, &crate::qterms::analyze(q), &mut ties);
+        assert_eq!(ties[0].2, ties[1].2);
+        assert!(ties[2].2 < ties[1].2);
     }
 }
