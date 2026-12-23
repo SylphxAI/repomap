@@ -223,6 +223,15 @@ impl Index {
     fn explicit_methods(&self, query: &str) -> Vec<u32> {
         let words = query.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty()).take(96).collect::<Vec<_>>();
         let owners: HashSet<_> = words.iter().copied().filter(|w| w.starts_with(char::is_uppercase)).collect();
+        let qualified: HashSet<_> = query
+            .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '.'))
+            .map(|s| s.trim_matches('.'))
+            .filter(|w| w.contains('.'))
+            .take(96)
+            .collect();
+        let mut explicit = Vec::new();
+        let mut strength = 0;
+        let mut tied = false;
         let mut chosen = Vec::new();
         let mut checked = HashSet::new();
         for word in words {
@@ -241,23 +250,39 @@ impl Index {
                 if !s.kind.is_callable() {
                     continue;
                 }
+                if qualified.contains(s.qualified().as_str()) {
+                    explicit.push(id);
+                }
                 classes.insert(owner);
                 ids.push(id);
             }
-            if ids.is_empty() || ids.len() > 16 {
+            if classes.len() < 2 || ids.len() > 16 {
                 continue;
             }
-            if classes.len() == 1 {
-                let qualified = self.symbols[ids[0] as usize].qualified();
-                if !query.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '.')).any(|w| w.trim_matches('.') == qualified) {
-                    continue;
-                }
+            // A code-form token is stronger evidence than a verb shared with
+            // ordinary prose. Preserve fallback on ambiguous operations.
+            let rank = if word.contains('_')
+                || word.chars().skip(1).any(char::is_uppercase)
+                || query.contains(&format!("`{word}`"))
+                || query.contains(&format!("{word}("))
+            {
+                2
+            } else {
+                1
+            };
+            if rank > strength {
+                strength = rank;
+                tied = false;
+                chosen = ids;
+            } else if rank == strength {
+                tied = true;
             }
-            // Avoid guessing which shared operation the user intended.
-            if !chosen.is_empty() {
-                return Vec::new();
-            }
-            chosen = ids;
+        }
+        if !explicit.is_empty() {
+            return explicit;
+        }
+        if tied {
+            return Vec::new();
         }
         chosen
     }
@@ -273,7 +298,7 @@ mod tests {
         for owner in ["Base", "BlueProvider", "GreenProvider", "RedProvider"] {
             std::fs::write(
                 tmp.path().join(format!("{owner}.py")),
-                format!("class {owner}:\n    def deliver(self, item):\n        return item\n    def collect(self): pass\n"),
+                format!("class {owner}:\n    def deliver(self, item):\n        return item\n    def collect(self): pass\n    def delayed_send(self): pass\n"),
             )
             .unwrap();
         }
@@ -289,5 +314,11 @@ mod tests {
         assert!(index.explicit_methods("Both BlueProvider and GreenProvider deliver and collect").is_empty());
         assert_eq!(index.explicit_methods("Change BlueProvider.deliver.").len(), 1);
         assert!(index.explicit_methods("Skip AnotherBlueProvider.deliver").is_empty());
+        let query = "Change delayed_send on BlueProvider and RedProvider so we can collect failures";
+        assert_eq!(index.explicit_methods(query).len(), 2);
+        assert!(index.explicit_methods(query).iter().all(|&i| index.symbols[i as usize].name == "delayed_send"));
+        let selected = index.explicit_methods("Compare RedProvider.deliver with BlueProvider.collect");
+        let names: Vec<_> = selected.iter().map(|&i| index.symbols[i as usize].qualified()).collect();
+        assert_eq!(names, ["RedProvider.deliver", "BlueProvider.collect"]);
     }
 }
