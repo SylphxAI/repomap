@@ -31,6 +31,7 @@ pub struct Tune {
     pub dec: f32,
     /// Within-file evidence, applied to multi-line or long reports.
     pub lines: u8,
+    pub intent: u8,
     pub depth: f32,
     pub flatten: bool,
     /// Boost for query words in a file's name or folder.
@@ -60,6 +61,7 @@ impl Default for Tune {
             agg: 1.0,
             dec: 0.4,
             lines: 0,
+            intent: 0,
             depth: 0.0,
             flatten: false,
             pw: 1.5,
@@ -91,6 +93,7 @@ pub fn get() -> &'static Tune {
                     "lam" => t.lam = v,
                     "agg" => t.agg = v,
                     "dec" => t.dec = v,
+                    "intent" => t.intent = v as u8,
                     "lines" => t.lines = v as u8,
                     "depth" => t.depth = v,
                     "flatten" => t.flatten = v > 0.,
@@ -111,8 +114,10 @@ pub(crate) fn manual_search() -> bool {
     std::env::var("REPOMAP_TUNE").is_ok_and(|s| overrides_search(&s))
 }
 
-fn overrides_search(config: &str) -> bool {
-    config.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue" | "lines" | "depth" | "flatten")))
+pub(crate) fn overrides_search(config: &str) -> bool {
+    config
+        .split(',')
+        .any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue" | "intent" | "lines" | "depth" | "flatten")))
 }
 
 /// Reports often name the relevant file or contain a stack trace. Concise
@@ -146,7 +151,7 @@ mod tests {
 
     #[test]
     fn issue_only_experiments_keep_short_search_enabled() {
-        for config in ["issue=0", "issue=3", "issue=3,lines=1,depth=0.85", " issue = 2 ,issue=1"] {
+        for config in ["issue=0", "issue=3", "issue=3,lines=1,depth=0.85", "issue=3,intent=2", " issue = 2 ,issue=1"] {
             assert!(!overrides_search(config), "{config}");
         }
         for config in ["", "wd=2", "issue=1,k=10", "wf=0,issue=2", "issue", "issues=0"] {

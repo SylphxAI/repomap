@@ -14,14 +14,11 @@ const DEFAULT_MODE: u8 = 3;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };
-    config
-        .split(',')
-        .rev()
-        .filter_map(|pair| pair.split_once('='))
-        .find(|(name, _)| name.trim() == "issue")
-        .and_then(|(_, value)| value.trim().parse::<u8>().ok())
-        .filter(|&m| m <= 6)
-        .unwrap_or(0)
+    let Some((_, value)) = config.split(',').rev().filter_map(|pair| pair.split_once('=')).find(|(name, _)| name.trim() == "issue") else {
+        // Line and depth probes keep the graph profile unless explicitly disabled.
+        return if crate::tune::overrides_search(config) { 0 } else { DEFAULT_MODE };
+    };
+    value.trim().parse::<u8>().ok().filter(|&m| m <= 6).unwrap_or(0)
 }
 
 pub(super) fn rerank<T>(index: &Index, query: &str, terms: &QueryTerms, ranked: &mut [(u32, T, f32)]) {
@@ -392,6 +389,10 @@ mod tests {
     fn explicit_override_controls_experiments() {
         assert_eq!(mode(None), DEFAULT_MODE);
         assert_eq!(mode(Some("wd=2")), 0);
+        assert_eq!(mode(Some("wd=2,lines=1")), 0);
+        assert_eq!(mode(Some("lines=1")), DEFAULT_MODE);
+        assert_eq!(mode(Some("depth=0.8,flatten=1")), DEFAULT_MODE);
+        assert_eq!(mode(Some("lines=1,issue=0")), 0);
         assert_eq!(mode(Some("issue=1,wd=2,issue=3")), 3);
         assert_eq!(mode(Some("issue=3,lines=1")), 3);
         assert_eq!(mode(Some("lines=0,issue=6")), 6);

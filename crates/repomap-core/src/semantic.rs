@@ -267,8 +267,6 @@ mod tests {
         assert!(Dense::new(2).is_empty() && !d.is_empty());
     }
 
-    // Compare against the previous row-major kernel, including its exact
-    // partition at tied scores. Multiplication by the scale is the last step.
     #[test]
     fn unfiltered_blocks_match_masked_order_with_ties_holes_and_padding() {
         for rows in [1, 16, 37, 20_017] {
@@ -291,6 +289,8 @@ mod tests {
         }
     }
 
+    // Compare against the previous row-major kernel, including its exact
+    // partition at tied scores. Multiplication by the scale is the last step.
     #[test]
     fn tiled_scores_match_scalar_bits_and_cutoff() {
         for (rows, dims) in [(1, 1), (16, 10), (35, 256), (20_017, 17)] {

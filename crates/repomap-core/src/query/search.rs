@@ -1,6 +1,7 @@
 use super::*;
 mod exact;
 mod first;
+mod intent;
 mod issues;
 mod lines;
 mod parallel;
@@ -296,12 +297,14 @@ impl Index {
             // Spread results over files: each further chunk of a file counts less.
             for (i, c) in cs.into_iter().take(6).enumerate() {
                 let share = if i == 0 || s0 <= 0.0 { 1.0 } else { c.score / s0 };
-                ranked.push((file, c, fs * if t.flatten { share.sqrt() } else { share } * t.dec.powi(i as i32)));
+                ranked.push((file, c, fs * if t.flatten && share > 0.0 { share.sqrt() } else { share } * t.dec.powi(i as i32)));
             }
         }
         if model.is_some() && !symbolish {
             first::rerank(self, q, &words, &mut ranked, |c| c.sym);
         }
+        intent::rerank(self, q, &qt, &mut ranked, t.intent);
+        lines::rerank(self, q, &qt, &mut ranked, t.lines);
         // A method inside a small class can share its chunk, or even its
         // first line, with the class. Preserve the requested symbol's identity.
         if exact_symbols {
@@ -317,7 +320,6 @@ impl Index {
             }
         }
         issues::rerank(self, q, &qt, &mut ranked);
-        lines::rerank(self, q, &qt, &mut ranked, t.lines);
         top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()

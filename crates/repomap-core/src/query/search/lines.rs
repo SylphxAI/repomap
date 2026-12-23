@@ -96,6 +96,9 @@ pub(super) fn rerank(index: &Index, query: &str, terms: &QueryTerms, ranked: &mu
     if profile == 1 && positions.is_empty() {
         return;
     }
+    // A known repository-relative path wins over its shorter namesakes.
+    // Only unrecognized references need the suffix heuristic.
+    let targets: Vec<_> = positions.iter().map(|p| (p, index.path_ix.get(&p.path).copied())).collect();
     let names = (profile >= 2).then(|| Names::new(query, terms));
     let title = if profile >= 3 { query_words(&terms.head) } else { Vec::new() };
     let mut lines = Vec::new();
@@ -106,7 +109,13 @@ pub(super) fn rerank(index: &Index, query: &str, terms: &QueryTerms, ranked: &mu
         }
         let path = &index.files[rows[0].0 as usize].path;
         lines.clear();
-        lines.extend(positions.iter().filter(|p| p.matches(path)).map(|p| p.line));
+        lines.extend(targets.iter().filter_map(|(p, explicit)| {
+            let matches = match explicit {
+                Some(id) => *id == rows[0].0,
+                None => p.matches(path),
+            };
+            matches.then_some(p.line)
+        }));
         if profile == 1 && lines.is_empty() {
             continue;
         }
@@ -148,6 +157,26 @@ mod tests {
         assert_eq!(refs[1].line, 9);
         assert!(refs[2].matches("web/lib.js"));
         assert_eq!(refs[2].line, 50);
+    }
+
+    #[test]
+    fn qualified_position_only_promotes_the_named_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(tmp.path().join("pkg")).unwrap();
+        for name in ["api.py", "pkg/api.py"] {
+            std::fs::write(tmp.path().join(name), "def first(): pass\ndef second(): pass\n").unwrap();
+        }
+        let index = Index::build(tmp.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let mut rows = Vec::new();
+        for name in ["api.py", "pkg/api.py"] {
+            for start in [1, 2] {
+                let score = 1.0 / start as f32;
+                rows.push((index.path_ix[name], Cand { start, end: start, score, sym: None, matched: vec![] }, score));
+            }
+        }
+        let query = "Failure in request handling\nsee pkg/api.py:2";
+        rerank(&index, query, &crate::qterms::analyze(query), &mut rows, 1);
+        assert_eq!(rows.iter().map(|row| row.1.start).collect::<Vec<_>>(), [1, 2, 2, 1]);
     }
 
     #[test]
