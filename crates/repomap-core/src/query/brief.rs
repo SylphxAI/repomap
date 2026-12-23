@@ -118,7 +118,7 @@ impl Index {
             files.insert(file);
             ids.push(id);
             let f = &self.files[file as usize];
-            if f.is_test {
+            if self.test_target(f) {
                 tests.insert(f.path.clone());
             }
             for c in f.contracts.iter().filter(|c| (hit.start..=hit.end).contains(&c.line)) {
@@ -127,7 +127,7 @@ impl Index {
             for &edge in self.sym_in[id as usize].iter().take(12) {
                 let e = &self.sym_edges[edge as usize];
                 let caller = self.sym_ref(e.from);
-                if self.files[self.symbols[e.from as usize].file as usize].is_test {
+                if self.test_target(&self.files[self.symbols[e.from as usize].file as usize]) {
                     tests.insert(caller.file.clone());
                 }
                 let via = if e.kind == EdgeKind::Extends { "subtype" } else { "caller" };
@@ -143,7 +143,7 @@ impl Index {
             }
             for &edge in self.file_in[file as usize].iter().take(12) {
                 let f = &self.files[self.file_edges[edge as usize].from as usize];
-                if f.is_test {
+                if self.test_target(f) {
                     tests.insert(f.path.clone());
                 }
             }
@@ -159,7 +159,7 @@ impl Index {
                 for c in &f.contracts {
                     if contracts.contains(&c.key) {
                         evidence.push(format!("{} {} {}:{}", if c.defines { "defines" } else { "uses" }, c.key, f.path, c.line));
-                        if f.is_test {
+                        if self.test_target(f) {
                             tests.insert(f.path.clone());
                         }
                     }

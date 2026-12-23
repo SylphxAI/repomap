@@ -11,6 +11,7 @@ pub use context::*;
 mod trace;
 pub use trace::*;
 mod impact;
+mod tests;
 pub use impact::*;
 
 use crate::graph::parent_dir;

@@ -26,6 +26,8 @@ repomap hook                                         Claude Code PreToolUse hook
 repomap version
 ```
 
+Use `repomap impact --changed --tests-only --json` for candidate test files. In Python test directories, impact follows imports through helper modules to files with conventional test names or test functions. Custom discovery and dynamic imports can require additional tests. An empty list does not mean the change is safe.
+
 Use `repomap search "$(cat issue.txt)"` for a bug report. When the trimmed query spans multiple lines or exceeds 128 bytes, search automatically prioritizes reported locations, calls and title words within each file. A uniquely supported syntax node can narrow the displayed lines. The symbol still identifies the full declaration for edits.
 
 Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to index huge fixture trees (`tests/cases`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` with 1,000+ files, under 10% named like tests), which are deferred by default. A target or `--path` inside one indexes it on demand; results say how many files were not analysed.

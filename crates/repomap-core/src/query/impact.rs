@@ -80,7 +80,7 @@ impl Index {
         }
         let mut out = self.impact_of(&targets, opts);
         for d in &verification.diagnostics {
-            if crate::index::is_test_path(&d.file) {
+            if self.path_ix.get(&d.file).is_some_and(|&id| self.test_target(&self.files[id as usize])) {
                 out.tests.push(d.file.clone());
             }
         }
@@ -161,14 +161,7 @@ impl Index {
             }
         }
         importers.sort();
-        let mut tests: Vec<String> = affected_files
-            .iter()
-            .chain(target_files.iter())
-            .filter(|f| self.files[**f as usize].is_test)
-            .map(|f| self.files[*f as usize].path.clone())
-            .collect();
-        tests.sort();
-        tests.dedup();
+        let tests = self.test_consumers(affected_files.iter().chain(&target_files).copied());
         let mut modules: Vec<String> = affected_files
             .iter()
             .chain(target_files.iter())
