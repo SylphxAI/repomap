@@ -18,7 +18,7 @@ fn mode(config: Option<&str>) -> u8 {
         // Line and depth probes keep the graph profile unless explicitly disabled.
         return if crate::tune::overrides_search(config) { 0 } else { DEFAULT_MODE };
     };
-    value.trim().parse::<u8>().ok().filter(|&m| m <= 6).unwrap_or(0)
+    value.trim().parse::<u8>().ok().filter(|&m| m <= 11).unwrap_or(0)
 }
 
 pub(super) fn rerank<T>(index: &Index, query: &str, terms: &QueryTerms, ranked: &mut [(u32, T, f32)]) {
@@ -180,7 +180,7 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
         .filter(|(file, item)| item.score >= 0.25 * best && seed_candidate(&index.files[**file as usize]))
         .map(|(&file, item)| (file, item.score))
         .collect();
-    super::top(&mut seeds, 4, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    super::top(&mut seeds, if profile == 8 { 8 } else { 4 }, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     if seeds.len() < 2 {
         return;
     }
@@ -188,7 +188,8 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
     let focus = !wants_secondary(&words);
     let strength = match profile {
         2 => 0.15,
-        3..=6 => 0.45,
+        7 => 0.9,
+        3..=11 => 0.45,
         _ => 0.0,
     };
     if strength > 0.0 {
@@ -222,11 +223,20 @@ fn adjust<T>(index: &Index, terms: &QueryTerms, ranked: &mut [(u32, T, f32)], pr
             // signals below are separate experiments, never cascaded votes.
             match profile {
                 4 => item.multiplier *= package_factor(index, file, &seeds, item),
-                5 => {
+                5 | 7..=11 => {
                     // Prefer exact code terms, especially declarations also
                     // called or imported by a leading candidate.
                     let boost = if item.sources > 0 { 0.65 } else { 0.35 };
                     item.multiplier *= 1.0 + boost * item.named;
+                    if profile == 9 && item.sources > 0 {
+                        item.multiplier *= package_factor(index, file, &seeds, item);
+                    }
+                    if profile == 10 && item.sources > 0 && item.named > 0.0 {
+                        item.multiplier *= 1.0 + item.named;
+                    }
+                    if profile == 11 && item.sources >= 2 && item.named > 0.0 {
+                        item.multiplier *= 1.0 + 0.25 * item.sources as f32;
+                    }
                 }
                 6 if item.sources >= 2 => {
                     // Reward a bridge linking several high-scoring modules.
@@ -396,7 +406,7 @@ mod tests {
         assert_eq!(mode(Some("issue=1,wd=2,issue=3")), 3);
         assert_eq!(mode(Some("issue=3,lines=1")), 3);
         assert_eq!(mode(Some("lines=0,issue=6")), 6);
-        assert_eq!(mode(Some("issue=7")), 0);
+        assert_eq!(mode(Some("issue=12")), 0);
         assert_eq!(mode(Some("issue=99")), 0);
     }
 }
