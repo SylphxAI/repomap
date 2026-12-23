@@ -76,7 +76,7 @@ pub(crate) struct Profile {
 
 impl Default for Profile {
     fn default() -> Self {
-        Self { weights: Tune::default(), lines: 3, intent: 1, depth: 0.85, flatten: true }
+        Self { weights: Tune::default(), lines: 3, intent: 0, depth: 0.0, flatten: false }
     }
 }
 
@@ -192,8 +192,17 @@ mod tests {
     }
 
     #[test]
-    fn deeper_candidates_only_apply_to_reports() {
+    fn default_reports_preserve_file_slot_decay() {
         let t = Profile::default();
+        let long = profile(t, "failure\nsteps", true, 5, false);
+        assert_eq!(long.weights.dec, Tune::default().dec);
+        assert!(!long.flatten);
+        assert!(long.lines > 0);
+    }
+
+    #[test]
+    fn deeper_candidates_only_apply_to_reports() {
+        let t = Profile { depth: 0.85, flatten: true, ..Profile::default() };
         let short = profile(t, "find this", true, 5, false);
         let long = profile(t, "failure\nsteps", true, 5, false);
         assert_eq!(short.weights.dec, t.weights.dec);
