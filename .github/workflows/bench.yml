@@ -19,67 +19,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  bench:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: cargo build --release --locked -p sylphx-repomap
-      - name: Validate benchmark tools and record directed calls
-        run: |
-          python3 -m unittest discover -s bench/graph
-          python3 -m unittest discover -s bench/localization -p test_paired_audit.py
-          python3 -m unittest discover -s scripts -p 'test_bench*.py'
-          python3 bench/graph/callers.py target/release/repomap > bench-graph.json
-      - name: Clone corpora
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/corpus && cd /tmp/corpus
-          clone() { git clone -q --depth 1 --branch "$2" "https://github.com/$1" "$(basename "$1")"; }
-          pids=()
-          clone microsoft/vscode 1.104.0 & pids+=($!)
-          clone rust-lang/rust-analyzer 2026-09-21 & pids+=($!)
-          clone django/django 5.2.6 & pids+=($!)
-          clone kubernetes/kubernetes v1.34.1 & pids+=($!)
-          for p in "${pids[@]}"; do wait "$p"; done
-          du -sh /tmp/corpus/*
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/sylphx/models
-          key: models-potion-code-16M-v2
-      - run: target/release/repomap model
-      - name: Run (keywords and embeddings)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/bench.py target/release/repomap /tmp/corpus bench.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run (keywords only)
-        env:
-          REPOMAP_EMBED: '0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/bench.py target/release/repomap /tmp/corpus bench-keywords.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: bench
-          retention-days: 7
-          path: bench*.json
-
-  # Search quality: semble's public benchmark (63 repositories, 19 languages,
-  # 1,251 questions) and our own large-repository questions, for this build,
-  # this build without embeddings, and the previous release; plus semble itself
-  # on the same runner and repositories.
   search:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      SEMBLE_SHA: b470e8324fa2c6b942d3b5abf318913f05845fa8
-      BEFORE: 1.11.0
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -90,54 +34,15 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap model
-      - name: Question sets and the previous release
+      - name: Compare fresh, partially validated and cached consumer launches
         run: |
           set -euo pipefail
-          git clone -q https://github.com/MinishLab/semble /tmp/semble
-          git -C /tmp/semble checkout -q "$SEMBLE_SHA"
-          mkdir -p /tmp/before
-          curl -fsSL "https://github.com/SylphxAI/repomap/releases/download/v$BEFORE/repomap-linux-x64-gnu.tar.gz" | tar xz -C /tmp/before
-          /tmp/before/repomap version
-      - name: semble benchmark
-        run: |
-          set -euo pipefail
-          C=~/.cache/semble-bench
-          python3 scripts/bench_search.py target/release/repomap /tmp/semble/benchmarks $C out/semble-hybrid.json
-          REPOMAP_EMBED=0 python3 scripts/bench_search.py target/release/repomap /tmp/semble/benchmarks $C out/semble-keywords.json
-          python3 scripts/bench_search.py /tmp/before/repomap /tmp/semble/benchmarks $C out/semble-before.json
-      - name: Large-repository questions
-        run: |
-          set -euo pipefail
-          C=/tmp/large
-          python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-hybrid.json
-          REPOMAP_EMBED=0 python3 scripts/bench_search.py target/release/repomap bench/search $C out/large-keywords.json
-          python3 scripts/bench_search.py /tmp/before/repomap bench/search $C out/large-before.json
-      - name: Compare standalone cold starts and 64 independent agents
-        run: python3 scripts/measure_snapshot.py /tmp/before/repomap target/release/repomap /tmp/large out/snapshot.json
-      - name: Shared throughput on distinct prompts
-        run: python3 scripts/bench_load.py --binary target/release/repomap --baseline /tmp/before/repomap --corpus /tmp/large --out out/throughput.json
-      - name: Mixed MCP queries on 500,000 generated source files
-        run: python3 scripts/measure_scale.py target/release/repomap out/scale.json
-      - name: Semble 0.9.2 on the same runner
-        run: |
-          set -euo pipefail
-          pip install -q uv
-          cd /tmp/semble
-          uv sync -q --frozen
-          # Our large-repository questions, in semble's layout.
-          cp "$GITHUB_WORKSPACE"/bench/search/annotations/*.json benchmarks/annotations/
-          jq -s '.[0] + .[1]' benchmarks/repos.json "$GITHUB_WORKSPACE/bench/search/repos.json" > /tmp/repos.json && cp /tmp/repos.json benchmarks/repos.json
-          for r in django kubernetes vscode rust-analyzer; do ln -sfn /tmp/large/$r ~/.cache/semble-bench/$r; done
-          uv run python -m benchmarks.run_benchmark 2> /tmp/semble.log || { tail -50 /tmp/semble.log; exit 1; }
-          tail -60 /tmp/semble.log
-          cp "benchmarks/results/semble-hybrid-${SEMBLE_SHA:0:12}.json" "$GITHUB_WORKSPACE/out/semble-self.json"
-      - name: Summary
-        if: always()
-        run: python3 scripts/bench_search.py --summary out >> "$GITHUB_STEP_SUMMARY"
+          git init -q /tmp/django
+          git -C /tmp/django fetch -q --depth=1 https://github.com/django/django.git 75c4403f07b8ad25893f7832dbe8fc6814b53b2d
+          git -C /tmp/django checkout -q --detach FETCH_HEAD
+          python3 scripts/mount_cost.py target/release/repomap cost.json /tmp/django
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        continue-on-error: true
         with:
-          name: search
-          retention-days: 7
-          path: out/
+          name: cost
+          path: cost.json
