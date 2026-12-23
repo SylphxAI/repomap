@@ -153,67 +153,78 @@ impl Index {
             }
             out
         };
-        // The embedding scan is bandwidth-heavy. Overlap it with BM25
-        // using the same bounded pool as the tiles, with no extra threads.
-        let ((bm, fbm), dense) = if parallel.enabled() { rayon::join(lexical, semantic) } else { (lexical(), semantic()) };
-
-        // Symbol-name matches.
-        let mut sym_scores: Vec<(u32, f32)> = Vec::new();
-        let dotted = ql.contains('.');
-        let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
-        if !ql.is_empty() {
-            let score_symbol = |i: usize| {
-                let s = &self.symbols[i];
-                let lower;
-                let nl = if self.symbols.mapped() {
-                    lower = s.name.to_ascii_lowercase();
-                    &*lower
-                } else {
-                    self.names_lower[i].as_str()
+        let names = || {
+            // Symbol-name matches.
+            let mut sym_scores: Vec<(u32, f32)> = Vec::new();
+            let dotted = ql.contains('.');
+            let overlap = (qtoks.len() > 1).then(|| symbols::Overlap::new(&qtoks));
+            if !ql.is_empty() {
+                let score_symbol = |i: usize| {
+                    let s = &self.symbols[i];
+                    let lower;
+                    let nl = if self.symbols.mapped() {
+                        lower = s.name.to_ascii_lowercase();
+                        &*lower
+                    } else {
+                        self.names_lower[i].as_str()
+                    };
+                    let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
+                        3.0
+                    } else if single_word && nl.starts_with(&ql) && ql.len() >= 3 {
+                        2.0
+                    } else if single_word && ql.len() >= 4 && nl.contains(&ql) {
+                        1.5
+                    } else {
+                        overlap.as_ref().map_or(0.0, |terms| terms.score(&s.name, nl))
+                    };
+                    if score > 0.0 && path_ok(s.file) && kind_ok(Some(i as u32)) {
+                        sym_scores.push((i as u32, score + self.sym_rank[i] * 0.5));
+                    }
                 };
-                let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
-                    3.0
-                } else if single_word && nl.starts_with(&ql) && ql.len() >= 3 {
-                    2.0
-                } else if single_word && ql.len() >= 4 && nl.contains(&ql) {
-                    1.5
+                // Only a single word can match a name by arbitrary prefix
+                // or substring. Prose always needs two hits or exact equality.
+                if !single_word && self.symbols.len() >= 4096 {
+                    self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
+                } else if single_word && !dotted && ql.len() >= 3 && self.symbols.len() >= 4096 {
+                    self.bm25.word_symbols(self, &ql, &qtoks, score_symbol);
                 } else {
-                    overlap.as_ref().map_or(0.0, |terms| terms.score(&s.name, nl))
-                };
-                if score > 0.0 && path_ok(s.file) && kind_ok(Some(i as u32)) {
-                    sym_scores.push((i as u32, score + self.sym_rank[i] * 0.5));
+                    (0..self.symbols.len()).for_each(score_symbol);
                 }
-            };
-            // Only a single word can match a name by arbitrary prefix
-            // or substring. Prose always needs two hits or exact equality.
-            if !single_word && self.symbols.len() >= 4096 {
-                self.bm25.prose_symbols(self, &qtoks).into_iter().for_each(score_symbol);
-            } else if single_word && !dotted && ql.len() >= 3 && self.symbols.len() >= 4096 {
-                self.bm25.word_symbols(self, &ql, &qtoks, score_symbol);
-            } else {
-                (0..self.symbols.len()).for_each(score_symbol);
             }
-        }
-        top(&mut sym_scores, 60, |a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+            top(&mut sym_scores, 60, |a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
 
-        // Symbols named exactly by an identifier in the text; a name shared by
-        // many symbols says little and is skipped.
-        let mut id_syms: Vec<(u32, f32)> = Vec::new();
-        if t.wi > 0.0 && !qt.idents.is_empty() {
-            // Count across the whole index before applying filters. Retain
-            // only enough indices to detect names above the frequency cap.
-            let mut wanted: HashMap<String, Vec<u32>> = qt.idents.iter().map(|i| (i.to_ascii_lowercase(), Vec::new())).collect();
-            self.bm25.collect_identifiers(self, &mut wanted, t.symcap);
-            for ids in wanted.values().filter(|ids| ids.len() <= t.symcap) {
-                for &id in ids {
-                    let i = id as usize;
-                    if path_ok(self.symbols[i].file) && kind_ok(Some(id)) {
-                        id_syms.push((id, 1.0 / ids.len() as f32 + self.sym_rank[i] * 0.5));
+            // Symbols named exactly by an identifier in the text; a name shared by
+            // many symbols says little and is skipped.
+            let mut id_syms: Vec<(u32, f32)> = Vec::new();
+            if t.wi > 0.0 && !qt.idents.is_empty() {
+                // Count across the whole index before applying filters. Retain
+                // only enough indices to detect names above the frequency cap.
+                let mut wanted: HashMap<String, Vec<u32>> = qt.idents.iter().map(|i| (i.to_ascii_lowercase(), Vec::new())).collect();
+                self.bm25.collect_identifiers(self, &mut wanted, t.symcap);
+                for ids in wanted.values().filter(|ids| ids.len() <= t.symcap) {
+                    for &id in ids {
+                        let i = id as usize;
+                        if path_ok(self.symbols[i].file) && kind_ok(Some(id)) {
+                            id_syms.push((id, 1.0 / ids.len() as f32 + self.sym_rank[i] * 0.5));
+                        }
                     }
                 }
+                top(&mut id_syms, t.cand, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
             }
-            top(&mut id_syms, t.cand, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        }
+
+            (sym_scores, id_syms)
+        };
+        // Keep the three independent scans in the same bounded pool. Score
+        // locally when competing requests already supply parallelism.
+        let ((bm, fbm), dense, (sym_scores, id_syms)) = if parallel.enabled() && self.symbols.len() >= 65536 {
+            let ((bm, names), dense) = rayon::join(|| rayon::join(lexical, names), semantic);
+            (bm, dense, names)
+        } else if parallel.enabled() {
+            let (bm, dense) = rayon::join(lexical, semantic);
+            (bm, dense, names())
+        } else {
+            (lexical(), semantic(), names())
+        };
 
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
         // queries lean on the lexical lists, sentences on the embedding.
