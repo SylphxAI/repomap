@@ -184,6 +184,9 @@ fn map_budget_on_a_huge_focused_map_is_linear_and_exact() {
     m.fit_tokens(2000);
     // A rebuild per removed item (600k+ items over a ~30 MB text) would take minutes.
     assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+    let cut = m.budget.as_ref().unwrap();
+    assert_eq!(cut.outline_files, 20_000);
+    assert_eq!(cut.outline_symbols, 27 * 20_000);
     let got = estimate_tokens(&m.text());
     assert!(got <= 2000 && got as f64 >= 2000.0 * 0.95, "{got}");
 }
