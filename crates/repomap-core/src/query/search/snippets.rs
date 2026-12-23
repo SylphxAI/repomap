@@ -3,16 +3,19 @@ use super::*;
 /// Read each result file once. Keep only one file's lines at a time, and
 /// restore hits in rank order by writing through the original positions.
 pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String>, n: usize) {
+    let scorer = Scorer::new(terms);
     let mut order: Vec<_> = hits.iter_mut().collect();
     order.sort_unstable_by(|a, b| a.file.cmp(&b.file));
     for group in order.chunk_by_mut(|a, b| a.file == b.file) {
         let file = &group[0].file;
+        let skip = group.iter().map(|h| h.start.saturating_sub(1)).min().unwrap();
         let end = group.iter().map(|h| h.end).max().unwrap();
         let Ok(src) = std::fs::read_to_string(index.root.join(file)) else { continue };
-        let lines: Vec<_> = src.lines().take(end as usize).collect();
+        // Only materialize the span containing the hits, even near EOF.
+        let lines: Vec<_> = src.lines().take(end as usize).skip(skip as usize).collect();
         for h in group {
-            let from = h.start.saturating_sub(1) as usize;
-            let to = lines.len().min(h.end as usize);
+            let from = (h.start.saturating_sub(1) - skip) as usize;
+            let to = lines.len().min(h.end.saturating_sub(skip) as usize);
             if from >= to {
                 continue;
             }
@@ -20,21 +23,104 @@ pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String
             // with an empty line. Preserve a bare CR in the last source line.
             let body = &lines[from..to];
             let body = body.strip_suffix(&[""]).unwrap_or(body);
-            h.snippet = snippet(body, h.start, terms, n);
+            h.snippet = snippet(body, h.start, &scorer, n);
         }
     }
 }
 
+/// Score the tokens emitted by mcp_kit::search::tokenize without allocating
+/// an owned string for every token on every candidate line.
+struct Scorer<'a> {
+    terms: &'a HashSet<String>,
+    // Bit i indicates that a term of length i+1 has this first ASCII byte.
+    lengths: [u64; 128],
+}
+
+impl<'a> Scorer<'a> {
+    fn new(terms: &'a HashSet<String>) -> Self {
+        let mut lengths = [0u64; 128];
+        for term in terms {
+            if (2..=64).contains(&term.len()) && term.is_ascii() {
+                lengths[term.as_bytes()[0] as usize] |= 1 << (term.len() - 1);
+            }
+        }
+        Self { terms, lengths }
+    }
+
+    fn hit(&self, word: &[u8]) -> usize {
+        if word.len() < 2 || self.lengths[word[0].to_ascii_lowercase() as usize] & (1 << (word.len() - 1)) == 0 {
+            return 0;
+        }
+        let mut lower = [0u8; 64];
+        let key = &mut lower[..word.len()];
+        key.copy_from_slice(word);
+        key.make_ascii_lowercase();
+        usize::from(self.terms.contains(std::str::from_utf8(key).expect("ASCII identifier")))
+    }
+
+    fn ident(&self, word: &[u8]) -> usize {
+        if !(2..=64).contains(&word.len()) {
+            return 0;
+        }
+        let whole = self.hit(word);
+        let mut parts = 0;
+        let mut matches = 0;
+        for piece in word.split(|&b| b == b'_').filter(|p| !p.is_empty()) {
+            let mut start = 0;
+            for i in 1..piece.len() {
+                let (p, c) = (piece[i - 1], piece[i]);
+                let digit_change = p.is_ascii_digit() != c.is_ascii_digit();
+                let camel = c.is_ascii_uppercase()
+                    && (p.is_ascii_lowercase() || (p.is_ascii_uppercase() && piece.get(i + 1).is_some_and(u8::is_ascii_lowercase)));
+                if digit_change || camel {
+                    if !piece[start].is_ascii_digit() {
+                        matches += self.hit(&piece[start..i]);
+                    }
+                    parts += 1;
+                    start = i;
+                }
+            }
+            if piece.len() == word.len() && start == 0 {
+                return whole;
+            }
+            if !piece[start].is_ascii_digit() {
+                matches += self.hit(&piece[start..]);
+            }
+            parts += 1;
+        }
+        // A lone piece surrounded by underscores contributes only the whole
+        // identifier. Single letters and digits still count towards "multi".
+        whole + if parts > 1 { matches } else { 0 }
+    }
+
+    fn score(&self, line: &str) -> usize {
+        // Every byte of a non-ASCII character is a delimiter, just as
+        // tokenize treats the entire character as a delimiter.
+        line.as_bytes().split(|&b| b != b'_' && !b.is_ascii_alphanumeric()).map(|word| self.ident(word)).sum()
+    }
+}
+
 /// The first line plus the lines that best match the query terms.
-fn snippet(lines: &[&str], start: u32, terms: &HashSet<String>, n: usize) -> Vec<(u32, String)> {
+fn snippet(lines: &[&str], start: u32, scorer: &Scorer<'_>, n: usize) -> Vec<(u32, String)> {
+    if lines.is_empty() {
+        return Vec::new();
+    }
     let first = lines.iter().position(|l| !l.trim().is_empty()).unwrap_or(0);
-    let mut scored: Vec<(usize, usize)> = lines
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| *i != first)
-        .map(|(i, l)| (i, tokenize(l).iter().filter(|t| terms.contains(*t)).count()))
-        .filter(|(_, s)| *s > 0)
-        .collect();
+    if n <= 1 {
+        return vec![(start + first as u32, truncate(lines[first].trim_end(), 160))];
+    }
+    if lines.len() - first <= n || scorer.terms.is_empty() {
+        return lines
+            .iter()
+            .enumerate()
+            .skip(first)
+            .filter(|(i, l)| *i == first || !l.trim().is_empty())
+            .take(n)
+            .map(|(i, l)| (start + i as u32, truncate(l.trim_end(), 160)))
+            .collect();
+    }
+    let mut scored: Vec<(usize, usize)> =
+        lines.iter().enumerate().skip(first + 1).map(|(i, l)| (i, scorer.score(l))).filter(|(_, s)| *s > 0).collect();
     top(&mut scored, n.saturating_sub(1), |a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let mut pick: Vec<usize> = vec![first];
     pick.extend(scored.iter().take(n.saturating_sub(1)).map(|(i, _)| *i));
@@ -62,6 +148,63 @@ mod tests {
         SearchHit { file: file.to_owned(), start, end, symbol: None, score: 0., snippet: vec![], matched: vec![] }
     }
 
+    fn reference(lines: &[&str], start: u32, terms: &HashSet<String>, n: usize) -> Vec<(u32, String)> {
+        let first = lines.iter().position(|s| !s.trim().is_empty()).unwrap_or(0);
+        let mut scored: Vec<_> = lines
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| *i == first || !l.trim().is_empty())
+            .map(|(i, l)| {
+                let count = if i == first { usize::MAX } else { tokenize(l).iter().filter(|s| terms.contains(*s)).count() };
+                (i, count)
+            })
+            .collect();
+        scored.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        scored.truncate(n.max(1));
+        scored.sort_unstable();
+        scored.into_iter().map(|(i, _)| (start + i as u32, truncate(lines[i].trim_end(), 160))).collect()
+    }
+
+    #[test]
+    fn byte_scoring_agrees_with_tokenizer() {
+        let edge = "a".repeat(64);
+        let long = "Read".repeat(17);
+        let lines = [
+            "__ ___ _9 12 xx a_aa 11_aa _aa_ _aa__ aa12bb22 a_b",
+            "decodeHTTPResponseCode HTTP2Parser HTTP2XXYz URL_ID FooBar99 aBCD ParserHTTP",
+            "readRead_READ ReadRead readRead_1_read __read READ_ read_read Read12Read",
+            "讀取read値ﬁle_💡readFile 值_HTTPRead 𐐄HTTP中文HTTP1Read __HTTP__ read\r\n",
+            "0HTTP_X2_file_camelCase7fooBar AXYZb99 AAAaBB BCa BC_01",
+            &edge,
+            &long,
+        ];
+        let tokens: Vec<_> = lines.iter().flat_map(|line| tokenize(line)).collect();
+        for terms in std::iter::once(tokens.iter().cloned().collect()).chain(tokens.iter().map(|s| HashSet::from([s.clone()]))) {
+            let scorer = Scorer::new(&terms);
+            for line in lines {
+                let expected = tokenize(line).iter().filter(|t| terms.contains(*t)).count();
+                assert_eq!(scorer.score(line), expected, "{line:?} {terms:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn selection_matches_full_tokenization_and_stable_sort() {
+        let long = "讀Read ".repeat(120);
+        let body = ["", "  ", "讀", "readHTTPFile", "_read", "", "readRead", &long, " foo_bar ", "read_2_read", "\t", ""];
+        for terms in [HashSet::new(), tokenize("read File").into_iter().collect(), tokenize("foo bar HTTP").into_iter().collect()] {
+            let scorer = Scorer::new(&terms);
+            for i in 0..=body.len() {
+                for j in i..=body.len() {
+                    for n in [0, 1, 2, 4, 8, 20] {
+                        let lines = &body[i..j];
+                        assert_eq!(snippet(lines, 43, &scorer, n), reference(lines, 43, &terms, n));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn batched_reads_match_individual_windows_in_rank_order() {
         let root = tempfile::tempdir().unwrap();
@@ -83,7 +226,7 @@ mod tests {
                 .iter()
                 .map(|h| {
                     let body = index.read_lines(index.path_ix[&h.file], h.start, h.end).unwrap();
-                    snippet(&body.lines().collect::<Vec<_>>(), h.start, &terms, n)
+                    reference(&body.lines().collect::<Vec<_>>(), h.start, &terms, n)
                 })
                 .collect();
             fill(&index, &mut hits, &terms, n);

@@ -100,7 +100,10 @@ pub fn get() -> &'static Tune {
 /// queries give much less context, so put more weight on semantic retrieval.
 /// An explicit tuning configuration always selects the experiment verbatim.
 pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Tune {
-    profile(*get(), query, dense, chunks, std::env::var_os("REPOMAP_TUNE").is_some())
+    // Issue-only experiments leave short search parameters unchanged.
+    let manual = std::env::var("REPOMAP_TUNE")
+        .is_ok_and(|s| s.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue" | "evidence"))));
+    profile(*get(), query, dense, chunks, manual)
 }
 
 fn profile(t: Tune, query: &str, dense: bool, chunks: usize, manual: bool) -> Tune {

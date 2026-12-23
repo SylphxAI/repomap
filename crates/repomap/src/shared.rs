@@ -5,14 +5,18 @@ use crate::{tools, workspace::Workspace, Args};
 use anyhow::{bail, ensure, Context, Result};
 use mcp_kit::server::{App, Call, Info};
 use serde_json::Value;
+use std::fs::File;
 use std::io::{self, Write};
 use std::net::Shutdown;
+use std::os::fd::AsFd;
 use std::os::unix::{fs::MetadataExt, net::UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::net::UnixListener;
 use tokio::signal::unix::{signal, SignalKind};
 use tokio::sync::Semaphore;
+
+const CLIENT_LIMIT: usize = 64;
 
 struct Pinned {
     ws: Arc<Workspace>,
@@ -103,13 +107,17 @@ fn bridge(socket: &Path) -> Result<()> {
     );
     let reader = UnixStream::connect(socket)?;
     let mut writer = reader.try_clone()?;
+    // The bridge owns stdio and never interprets MCP frames. Relay directly
+    // through the descriptors, without stdout's line scans or buffering.
+    let input = File::from(io::stdin().as_fd().try_clone_to_owned()?);
+    let output = File::from(io::stdout().as_fd().try_clone_to_owned()?);
     // A blocking stdin read cannot be cancelled. The process exits when the
     // server disconnects even if the agent still holds stdin open.
     std::thread::spawn(move || {
-        let _ = relay(io::stdin().lock(), &mut writer);
+        let _ = relay(input, &mut writer);
         let _ = writer.shutdown(Shutdown::Write);
     });
-    relay(reader, io::stdout().lock())?;
+    relay(reader, output)?;
     Ok(())
 }
 
@@ -129,7 +137,7 @@ async fn listen(path: &Path, root: PathBuf) -> Result<()> {
     let listener = UnixListener::bind(path).context("cannot bind shared socket, use an unused path")?;
     let original = path.symlink_metadata()?;
     let ws = Arc::new(Workspace::default());
-    let permits = Arc::new(Semaphore::new(64));
+    let permits = Arc::new(Semaphore::new(CLIENT_LIMIT));
     eprintln!("Serving {} via {}", root.display(), path.display());
     let initial = ws.clone();
     let dir = root.clone();
@@ -180,12 +188,42 @@ pub(crate) fn run(command: &str, args: &Args) -> Result<()> {
     }
     let root = Path::new(root.context("pass --root DIR")?).canonicalize()?;
     ensure!(root.is_dir() && root.parent().is_some(), "expected a repository directory");
-    tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?.block_on(listen(&path, root))
+    // mcp-kit dispatches synchronous tool calls through spawn_blocking. Keep
+    // the socket workers free and queue excess calls before they allocate
+    // per-query buffers. Leave room for a request during model warmup even on
+    // a single CPU. Rayon separately controls parallelism within one search.
+    let cpus = std::thread::available_parallelism().map_or(2, usize::from);
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(cpus.clamp(2, CLIENT_LIMIT))
+        .enable_all()
+        .build()?
+        .block_on(listen(&path, root))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relay_forwards_each_fragment_before_eof() {
+        use std::io::Read;
+
+        let (mut sender, input) = UnixStream::pair().unwrap();
+        let (output, mut receiver) = UnixStream::pair().unwrap();
+        receiver.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let worker = std::thread::spawn(move || relay(input, io::BufWriter::new(output)));
+        for fragment in [b"part".as_slice(), b"ial\nnext\n"] {
+            sender.write_all(fragment).unwrap();
+            let mut read = vec![0; fragment.len()];
+            receiver.read_exact(&mut read).unwrap();
+            assert_eq!(read, fragment);
+        }
+        sender.shutdown(Shutdown::Write).unwrap();
+        worker.join().unwrap().unwrap();
+        assert_eq!(receiver.read(&mut [0]).unwrap(), 0);
+    }
+
     #[test]
     fn cleanup_preserves_a_replacement() {
         let dir = tempfile::tempdir().unwrap();

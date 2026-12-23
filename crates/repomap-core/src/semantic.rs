@@ -140,6 +140,18 @@ impl Dense {
     /// The `limit` chunks most similar to the unit vector `query` among those
     /// `keep` accepts, best first.
     pub fn search(&self, query: &[f32], limit: usize, keep: impl Fn(u32) -> bool + Sync) -> Vec<(u32, f32)> {
+        self.search_with_parallelism(query, limit, self.s.len() > 20_000 && rayon::current_num_threads() > 1, keep)
+    }
+
+    /// The hybrid query planner decides whether there are idle workers.
+    /// Both paths visit rows in the same order before selecting the cutoff.
+    pub(crate) fn search_with_parallelism(
+        &self,
+        query: &[f32],
+        limit: usize,
+        parallel: bool,
+        keep: impl Fn(u32) -> bool + Sync,
+    ) -> Vec<(u32, f32)> {
         if query.len() != self.dims || self.dims == 0 || limit == 0 {
             return Vec::new();
         }
@@ -167,10 +179,19 @@ impl Dense {
             })
         };
         let tiles = 0..self.s.len().div_ceil(LANES);
-        let mut scored: Vec<(u32, f32)> = if self.s.len() > 20_000 {
+        let mut scored: Vec<(u32, f32)> = if parallel {
             tiles.into_par_iter().with_min_len(64).flat_map_iter(score).collect()
         } else {
-            tiles.flat_map(score).collect()
+            // A query without filters usually scores every row. Reserve once
+            // after seeing a full tile while keeping sparse filters cheap.
+            let mut scores = Vec::new();
+            for tile in tiles {
+                scores.extend(score(tile));
+                if tile == 0 && scores.len() == LANES {
+                    scores.reserve_exact(self.s.len() - LANES);
+                }
+            }
+            scores
         };
         let limit = limit.min(scored.len());
         if limit == 0 {
@@ -178,7 +199,8 @@ impl Dense {
         }
         scored.select_nth_unstable_by(limit - 1, |a, b| b.1.total_cmp(&a.1));
         scored.truncate(limit);
-        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        // Unique row IDs break every tie, so an in-place sort is sufficient.
+        scored.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         scored
     }
 }
@@ -233,9 +255,14 @@ mod tests {
                 }
                 reference.truncate(k);
                 reference.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-                let hits = d.search(&query, bound, keep);
                 let bits = |(id, score): (u32, f32)| (id, score.to_bits());
-                assert!(hits.into_iter().map(bits).eq(reference.into_iter().map(bits)), "rows={rows}, limit={bound}");
+                for parallel in [false, true] {
+                    let hits = d.search_with_parallelism(&query, bound, parallel, keep);
+                    assert!(
+                        hits.into_iter().map(bits).eq(reference.iter().copied().map(bits)),
+                        "rows={rows}, limit={bound}, parallel={parallel}"
+                    );
+                }
             }
             assert!(d.search(&query, 10, |_| false).is_empty());
             assert!(d.search(&[], 10, |_| true).is_empty());

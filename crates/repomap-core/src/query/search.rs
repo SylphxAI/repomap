@@ -1,5 +1,9 @@
 use super::*;
 mod exact;
+mod first;
+mod issues;
+mod multiextra;
+mod parallel;
 mod snippets;
 mod symbols;
 
@@ -76,6 +80,7 @@ impl Index {
 
         let q = query.trim();
         let model = crate::semantic::model().filter(|_| !self.dense.is_empty());
+        let parallel = parallel::Request::enter(model.is_some() && self.bm25.chunks.len() > 20_000);
         let t = crate::tune::for_query(q, model.is_some(), self.bm25.chunks.len());
         let ql = q.to_ascii_lowercase();
         let qtoks: Vec<String> = tokenize(q);
@@ -109,7 +114,7 @@ impl Index {
                 }
                 for (text, w) in lists {
                     let Some(qv) = m.embed(text) else { continue };
-                    let hits = self.dense.search(&qv, t.cand, |c| {
+                    let hits = self.dense.search_with_parallelism(&qv, t.cand, parallel.enabled(), |c| {
                         if unfiltered {
                             return true;
                         }
@@ -123,11 +128,7 @@ impl Index {
         };
         // The embedding scan is bandwidth-heavy. Overlap it with BM25
         // using the same bounded pool as the tiles, with no extra threads.
-        let ((bm, fbm), dense) = if self.bm25.chunks.len() > 20_000 && model.is_some() && rayon::current_num_threads() > 1 {
-            rayon::join(lexical, semantic)
-        } else {
-            (lexical(), semantic())
-        };
+        let ((bm, fbm), dense) = if parallel.enabled() { rayon::join(lexical, semantic) } else { (lexical(), semantic()) };
 
         // Symbol-name matches.
         let mut sym_scores: Vec<(u32, f32)> = Vec::new();
@@ -302,6 +303,9 @@ impl Index {
                 ranked.push((file, c, fs * share * t.dec.powi(i as i32)));
             }
         }
+        if model.is_some() && !symbolish {
+            first::rerank(self, q, &words, &mut ranked, |c| c.sym);
+        }
         // A method inside a small class can share its chunk, or even its
         // first line, with the class. Preserve the requested symbol's identity.
         if exact_symbols {
@@ -316,6 +320,8 @@ impl Index {
                 ranked.push((s.file, c, best + k.recip()));
             }
         }
+        issues::rerank(self, q, &qt, &mut ranked);
+        multiextra::rerank(self, q, &qt, &mention, &id_syms, &mut ranked);
         top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
