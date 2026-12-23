@@ -1,6 +1,6 @@
 [ci]
 standard = "5-gate"
-classes = ["release", "pages"]
+classes = ["publisher_setup", "release", "pages"]
 money_catalogue_workflows = ["money-catalogue.yml"]
 money_access_refusal_workflows = ["money-access-refusal.yml"]
 formal = "lean4"

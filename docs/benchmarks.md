@@ -71,7 +71,7 @@ semble's README also lists results from its authors' machine: CodeRankEmbed (a 1
   - Take the top 10 results of the MCP `search` tool.
   - A target file counts as found at the rank of the first result in that file whose lines overlap the target's lines, if the target gives any.
   - NDCG@10 is averaged per repository, then per language, then over the languages.
-- **Runs.** The [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) tested four configurations on one GitHub-hosted `ubuntu-latest` runner.
+- **Runs.** The [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/ci.yml) tested four configurations on one GitHub-hosted `ubuntu-latest` runner.
   - repomap at `0f8bdad`
   - The same revision with `REPOMAP_EMBED=0` (keywords only)
   - repomap 1.2.2, an older release baseline
@@ -157,11 +157,11 @@ Published file-level numbers on SWE-bench **Lite** (300 instances, a different s
 
 Even plain BM25 scores higher there than on our run, which shows that the two subsets and setups differ: read these numbers next to each other only as context.
 
-Method: [`bench/localization`](https://github.com/SylphxAI/repomap/tree/main/bench/localization), run by the [`bench-localization` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench-localization.yml) on `ubuntu-latest` runners in 10 shards. BM25 is `rank_bm25` over the tracked text files, with identifiers split at camelCase and underscores. semble is at commit `2449784`. repomap ran with frozen defaults selected only on the disjoint tuning split above, never on Verified.
+Method: [`bench/localization`](https://github.com/SylphxAI/repomap/tree/main/bench/localization), run by the [`bench-localization` workflow](https://github.com/SylphxAI/repomap/actions/workflows/ci.yml) on `ubuntu-latest` runners in 10 shards. BM25 is `rank_bm25` over the tracked text files, with identifiers split at camelCase and underscores. semble is at commit `2449784`. repomap ran with frozen defaults selected only on the disjoint tuning split above, never on Verified.
 
 ## Indexing speed
 
-Measured by [`scripts/bench.py`](https://github.com/SylphxAI/repomap/blob/main/scripts/bench.py) in the [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/bench.yml) on a standard GitHub-hosted `ubuntu-latest` runner. Anyone can re-run it.
+Measured by [`scripts/bench.py`](https://github.com/SylphxAI/repomap/blob/main/scripts/bench.py) in the [`bench` workflow](https://github.com/SylphxAI/repomap/actions/workflows/ci.yml) on a standard GitHub-hosted `ubuntu-latest` runner. Anyone can re-run it.
 
 <!-- BENCH:START -->
 Run [36781120651](https://github.com/SylphxAI/repomap/actions/runs/36781120651) (frozen search defaults, `0f8bdad`, 4 vCPU `ubuntu-latest`), with embeddings and with `REPOMAP_EMBED=0`:
