@@ -1,5 +1,6 @@
 use super::*;
 mod exact;
+mod probe;
 mod first;
 mod intent;
 mod issues;
@@ -369,6 +370,7 @@ impl Index {
             })
             .collect();
         sites::refine(self, q, &mut hits);
+        probe::measure(self, q, &qt, &mut hits);
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }
