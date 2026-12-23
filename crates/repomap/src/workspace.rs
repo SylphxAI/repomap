@@ -177,7 +177,7 @@ impl Slot {
             }
         }
         let opts = BuildOptions { include: include.clone(), ..Default::default() };
-        let mut index = Arc::new(Index::build(root, &opts)?);
+        let mut index = Arc::new(Index::refresh(root, &opts, self.entry.as_ref().map(|e| e.index.as_ref()))?);
         // A first call may already target a fixture tree: include and rebuild
         // (the per-file cache makes the second build cheap).
         let extra: Vec<String> =

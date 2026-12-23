@@ -30,6 +30,14 @@ Supply the exact `anchor` object and a string `replacement` in the request. The 
 
 A brief estimates one token per four UTF-8 bytes. It can omit bodies to fit. The `seen` field indicates exact prior delivery. History evidence uses up to 128 non-merge commits reachable from the indexed revision. Contract links use literal strings and can be ambiguous. Treat them as leads. The changed gate compares indexed files with Git SHA-1 blobs. It checks a subset of fixed positional signatures in Python, TypeScript, Go and Rust, possible removed calls and literal contracts. Diagnostics cause a nonzero CLI exit in full review mode. Skips, deferred files, dynamic calls and indirect dependencies still need compilation and tests. Test selection returns paths, grouped by repo for workspaces. An empty result warrants the normal suite.
 
+## Interpret search ranges
+
+For an edit request or issue report, a uniquely matching line can narrow a hit to its enclosing syntax node. The hit's `start` and `end` are inclusive. The nested `symbol.line` and `symbol.end` still describe the complete declaration. Only a verified declaration anchor from a brief can authorize a replacement. An exact statement is an inspection target. It can differ from the lines ultimately changed.
+
+Calls with a known argument count prefer compatible fixed signatures when overloads exist. Unknown signatures remain candidates. Project aliases support JSON comments, trailing commas, a local relative `extends` chain and indexed base URL targets. Runtime module loaders, arbitrary package inheritance and type inference remain outside this resolver.
+
+On unfiltered searches over at least 196,608 fully embedded 256-dimensional chunks, the engine shortlists candidates by sign agreement and reranks them with the original dot product. This can change nearest-neighbor recall. Filtered searches still score eligible vectors directly. The lexical stage skips near-universal terms on large collections when a more selective term is present.
+
 ## Mount a base
 
 ```sh
@@ -38,7 +46,7 @@ export REPOMAP_BASE=/trusted/repomap-store/ADDRESS.rmb
 repomap search "refresh token expiry"
 ```
 
-Use the returned snapshot path and pin its full address from your own trusted build. The store must be outside the checkout, private and read-only to consumers. Never alter or truncate mounted files. Keep snapshots as private as source code. Use matching binaries, embedding settings and a little-endian host. Local validation receipts use Unix file identity and change timestamps after the first byte check. The base stays immutable after edits. Changed files are parsed again and the derived graph and search data are reassembled. Use separate processes for separate base mounts. Unset `REPOMAP_BASE` for local indexing.
+Use the returned snapshot path and pin its full address from your own trusted build. The store must be outside the checkout, private and read-only to consumers. Never alter or truncate mounted files. Keep snapshots as private as source code. Use matching binaries, embedding settings and a little-endian host. Local validation receipts use Unix file identity and change timestamps after the first byte check. The base stays immutable after edits. The loader overlaps metadata decoding, model startup and filesystem traversal. It loads symbol pages on demand and delays navigation data until needed. For unchanged declaration slots and forwarding imports, mounted overlays and resident refreshes relink only dirty source rows. The engine can reuse ranking when the dependency topology stays fixed. Membership, configuration or namespace changes can still require a full link. Search tables and adjacency lists are reassembled. Inspect `relinked_graph_rows`, `reused_graph_rows` and `reused_ranking` in index JSON. Regenerate snapshots from earlier development builds. Use separate processes for separate base mounts. Unset `REPOMAP_BASE` for local indexing.
 
 ## Embed in an agent harness
 

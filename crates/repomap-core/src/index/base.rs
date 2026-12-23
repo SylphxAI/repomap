@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 8] = b"RMAP2V01";
+const MAGIC: &[u8; 8] = b"RMAP2V02";
 #[derive(Serialize, Deserialize)]
 struct Header {
     schema: u32,
@@ -17,6 +17,7 @@ struct Header {
     postings: usize,
     vectors: usize,
     metadata: usize,
+    pages: usize,
 }
 
 impl Index {
@@ -31,6 +32,8 @@ impl Index {
             decode_entries(&std::fs::read(cache_dir(&self.root).join("facts.bin"))?, self.model_id).context("missing parsed facts")?;
         let postings = self.bm25.pack()?;
         let vectors = self.dense.raw();
+        self.bm25.prepare_names(self);
+        let pages = self.symbols.pack(self)?;
         let meta = postcard::to_stdvec(self)?;
         let header = Header {
             schema: CACHE_VERSION,
@@ -39,6 +42,7 @@ impl Index {
             postings: postings.len(),
             vectors: vectors.len(),
             metadata: meta.len(),
+            pages: pages.len(),
         };
         let mut prefix = MAGIC.to_vec();
         prefix.extend(postcard::to_stdvec(&header)?);
@@ -50,7 +54,7 @@ impl Index {
             hasher.update(b);
             Ok(())
         };
-        for section in [prefix.as_slice(), postings.as_slice(), vectors, meta.as_slice()] {
+        for section in [prefix.as_slice(), postings.as_slice(), vectors, meta.as_slice(), pages.as_slice()] {
             write(section)?;
         }
         for f in &self.files {
@@ -96,15 +100,25 @@ fn mapped(path: &Path, receipt: Option<&Path>) -> Result<Arc<Mmap>> {
     Ok(Arc::new(map))
 }
 
-pub(super) fn load(
-    root: &Path,
-    path: &Path,
-    candidates: &[Candidate],
-    deferred: Vec<DeferredDir>,
-    start: Instant,
-    model: &'static str,
-    fp: u64,
-) -> Result<Index> {
+pub(super) fn load(root: &Path, path: &Path, opts: &BuildOptions, start: Instant, loading: std::thread::JoinHandle<()>) -> Result<Index> {
+    std::thread::scope(|scope| {
+        let walking = scope.spawn(|| walk(root).map(|v| defer_fixtures(v, opts)));
+        let mounted = open(root, path)?;
+        let (candidates, deferred) = walking.join().map_err(|_| anyhow::anyhow!("walk failed"))??;
+        loading.join().map_err(|_| anyhow::anyhow!("model load failed"))?;
+        mounted.attach(root, &candidates, deferred, start)
+    })
+}
+
+struct Mounted {
+    base: Index,
+    map: Arc<Mmap>,
+    receipt: PathBuf,
+    model: String,
+    facts: usize,
+}
+
+fn open(root: &Path, path: &Path) -> Result<Mounted> {
     ensure!(cfg!(target_endian = "little") && std::env::var_os("REPOMAP_BINDINGS").is_none(), "unsupported snapshot configuration");
     ensure!(!path.canonicalize()?.starts_with(root), "base must reside outside the checkout");
     let key = path.file_name().and_then(|s| s.to_str()).context("missing snapshot address")?;
@@ -112,10 +126,8 @@ pub(super) fn load(
     let cache = cache_dir(root).join(key);
     let map = mapped(path, Some(&cache.join("verified")))?;
     let receipt = cache.join("tree");
-    let stamp = tree_stamp(candidates);
-    let unchanged = cfg!(unix) && std::fs::read(&receipt).is_ok_and(|r| r == stamp);
     let (h, tail) = postcard::take_from_bytes::<Header>(&map[8..])?;
-    ensure!(h.schema == CACHE_VERSION && h.model == model, "snapshot schema or embedding model mismatch");
+    ensure!(h.schema == CACHE_VERSION, "snapshot schema or embedding model mismatch");
     let mut offset = (map.len() - tail.len()).next_multiple_of(8);
     let mut take = |n: usize| -> Result<std::ops::Range<usize>> {
         let begin = offset;
@@ -125,76 +137,105 @@ pub(super) fn load(
     let postings = take(h.postings)?;
     let vectors = take(h.vectors)?;
     let mut base = postcard::from_bytes::<Index>(&map[take(h.metadata)?])?;
-    let mut records = HashMap::new();
-    for (i, f) in base.files.iter().enumerate() {
-        let len = u32::from_le_bytes(map[take(4)?].try_into()?) as usize;
-        records.insert(f.path.as_str(), (i, take(len)?));
-    }
-    ensure!(offset == map.len(), "unexpected trailing data");
-    let walk_ms = start.elapsed().as_millis();
-    // The working tree, including new and deleted files, owns membership.
-    // Never trust stamps from another machine or Git's assumption of cleanliness.
-    let checked = candidates
-        .par_iter()
-        .map(|c| -> Result<_> {
-            if unchanged {
-                return Ok(records.get(c.path.as_str()).map(|(_, span)| Ok(span.clone())));
-            }
-            let bytes = std::fs::read(&c.abs)?;
-            let src = String::from_utf8_lossy(&bytes);
-            if looks_generated(&src) {
-                return Ok(None);
-            }
-            if let Some((i, span)) = records.get(c.path.as_str()) {
-                if base.files[*i].digest == crate::surgery::digest(&src) {
-                    return Ok(Some(Ok(span.clone())));
+    base.symbols = super::pages::Symbols::mount(map.clone(), take(h.pages)?, base.sym_rank.len())?;
+    base.root = root.to_owned();
+    base.path_ix = base.files.iter().enumerate().map(|(i, f)| (f.path.clone(), i as u32)).collect();
+    base.bm25.mount(map.clone(), postings, h.terms)?;
+    base.dense.mount(map.clone(), vectors)?;
+    Ok(Mounted { base, map, receipt, model: h.model, facts: offset })
+}
+
+impl Mounted {
+    fn attach(self, root: &Path, candidates: &[Candidate], deferred: Vec<DeferredDir>, start: Instant) -> Result<Index> {
+        let Self { base, map, receipt, model: required, facts: mut offset } = self;
+        let mut base = base;
+        let model = crate::semantic::model_id();
+        ensure!(model == required, "snapshot schema or embedding model mismatch");
+        let fp = fingerprint_of(candidates);
+        let stamp = tree_stamp(candidates);
+        let unchanged = cfg!(unix) && std::fs::read(&receipt).is_ok_and(|r| r == stamp);
+        if unchanged {
+            let elapsed = start.elapsed().as_millis();
+            base.model_id = model;
+            base.deferred = deferred;
+            base.fingerprint = fp;
+            base.stats = Stats {
+                walk_ms: elapsed,
+                total_ms: elapsed,
+                files_seen: candidates.len(),
+                files_cached: base.files.len(),
+                ..Default::default()
+            };
+            return Ok(base);
+        }
+        let mut take = |n: usize| -> Result<std::ops::Range<usize>> {
+            let begin = offset;
+            offset = begin.checked_add(n).filter(|&i| i <= map.len()).context("truncated snapshot")?;
+            Ok(begin..offset)
+        };
+        let mut records = HashMap::new();
+        for (i, f) in base.files.iter().enumerate() {
+            let len = u32::from_le_bytes(map[take(4)?].try_into()?) as usize;
+            records.insert(f.path.as_str(), (i, take(len)?));
+        }
+        ensure!(offset == map.len(), "unexpected trailing data");
+        let walk_ms = start.elapsed().as_millis();
+        // The working tree, including new and deleted files, owns membership.
+        // Never trust stamps from another machine or Git's assumption of cleanliness.
+        let checked = candidates
+            .par_iter()
+            .map(|c| -> Result<_> {
+                let bytes = std::fs::read(&c.abs)?;
+                let src = String::from_utf8_lossy(&bytes);
+                if looks_generated(&src) {
+                    return Ok(None);
                 }
-            }
-            Ok(Some(Err(Box::new(parse::extract(&c.path, c.lang, &src)))))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let mut stats = Stats { walk_ms, files_seen: candidates.len(), ..Default::default() };
-    stats.files_cached = checked.iter().filter(|r| matches!(r, Some(Ok(_)))).count();
-    stats.files_parsed = checked.iter().filter(|r| matches!(r, Some(Err(_)))).count();
-    stats.parse_ms = start.elapsed().as_millis() - walk_ms;
-    let mut index = if stats.files_parsed == 0 && stats.files_cached == base.files.len() {
-        if !unchanged {
-            let _ = snapshot::publish(&receipt, &stamp, false, false);
-        }
-        base.root = root.to_owned();
-        base.path_ix = base.files.iter().enumerate().map(|(i, f)| (f.path.clone(), i as u32)).collect();
-        for (i, s) in base.symbols.iter().enumerate() {
-            base.by_name.entry(s.name.clone()).or_default().push(i as u32);
-            base.names_lower.push(s.name.to_ascii_lowercase());
-        }
-        base.bm25.mount(map.clone(), postings, h.terms)?;
-        base.dense.mount(map, vectors)?;
-        base
-    } else {
-        drop(records);
-        drop(base);
-        let kept = candidates
-            .iter()
-            .zip(checked)
-            .filter_map(|(c, row)| Some((c, row?)))
-            .map(|(c, row)| -> Result<_> {
-                let facts = match row {
-                    Ok(span) => postcard::from_bytes(&map[span])?,
-                    Err(f) => *f,
-                };
-                Ok((c, CacheEntry { mtime: c.mtime, size: c.size, facts }))
+                if let Some((i, span)) = records.get(c.path.as_str()) {
+                    if base.files[*i].digest == crate::surgery::digest(&src) {
+                        return Ok(Some(Ok(span.clone())));
+                    }
+                }
+                Ok(Some(Err(Box::new(parse::extract(&c.path, c.lang, &src)))))
             })
             .collect::<Result<Vec<_>>>()?;
-        assemble_with_snapshot(root.to_owned(), kept, None)
-    };
-    index.model_id = model;
-    index.deferred = deferred;
-    index.fingerprint = fp;
-    index.git = git_info(root);
-    stats.total_ms = start.elapsed().as_millis();
-    stats.graph_ms = stats.total_ms - stats.parse_ms - walk_ms;
-    index.stats = stats;
-    Ok(index)
+        let mut stats = Stats { walk_ms, files_seen: candidates.len(), ..Default::default() };
+        stats.files_cached = checked.iter().filter(|r| matches!(r, Some(Ok(_)))).count();
+        stats.files_parsed = checked.iter().filter(|r| matches!(r, Some(Err(_)))).count();
+        stats.parse_ms = start.elapsed().as_millis() - walk_ms;
+        let mut index = if stats.files_parsed == 0 && stats.files_cached == base.files.len() {
+            let _ = snapshot::publish(&receipt, &stamp, false, false);
+            base
+        } else {
+            drop(records);
+
+            let kept = candidates
+                .iter()
+                .zip(checked)
+                .filter_map(|(c, row)| Some((c, row?)))
+                .map(|(c, row)| -> Result<_> {
+                    let facts = match row {
+                        Ok(span) => postcard::from_bytes(&map[span])?,
+                        Err(f) => *f,
+                    };
+                    Ok((c, CacheEntry { mtime: c.mtime, size: c.size, facts }))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            assemble_with_snapshot(root.to_owned(), kept, None, Some(&base))
+        };
+        index.model_id = model;
+        index.deferred = deferred;
+        index.fingerprint = fp;
+        if !index.symbols.mapped() {
+            index.git = git_info(root);
+        }
+        stats.total_ms = start.elapsed().as_millis();
+        stats.graph_ms = stats.total_ms - stats.parse_ms - walk_ms;
+        stats.reused_ranking = index.stats.reused_ranking;
+        stats.reused_graph_rows = index.stats.reused_graph_rows;
+        stats.relinked_graph_rows = index.stats.relinked_graph_rows;
+        index.stats = stats;
+        Ok(index)
+    }
 }
 
 /// Checkout-local receipt only, never sent to another host. Unix file stamps

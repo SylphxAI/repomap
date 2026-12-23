@@ -6,9 +6,8 @@ use crate::index::{FileEntry, Index, Role};
 use crate::qterms::{path_mention, QueryTerms};
 use std::collections::HashMap;
 
-// Retain the previous file order by default. Opt-in profile 4 adds exact
-// declaration evidence and discounts unrelated static bundles.
-const DEFAULT_MODE: u8 = 3;
+// Combine declaration ownership and graph support on long reports.
+const DEFAULT_MODE: u8 = 4;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };
@@ -123,14 +122,19 @@ fn propagate(index: &Index, seed: u32, weight: f32, candidates: &mut HashMap<u32
 /// Exact, case-sensitive declarations in the issue. Use the strongest
 /// mention per file so a stack trace repeating a name adds no extra votes.
 fn declarations(index: &Index, terms: &QueryTerms, candidates: &mut HashMap<u32, Evidence>) {
-    for name in &terms.idents {
-        let Some(ids) = index.by_name.get(name) else { continue };
+    let title_calls = terms
+        .head
+        .match_indices('(')
+        .filter_map(|(pos, _)| terms.head[..pos].rsplit(|c: char| !c.is_alphanumeric() && c != '_').next())
+        .filter(|s| s.len() >= 3);
+    for name in terms.idents.iter().map(String::as_str).chain(title_calls) {
+        let Some(ids) = index.named(name) else { continue };
         if ids.is_empty() || ids.len() > 4 {
             continue;
         }
         let in_title = terms.head.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == name);
         let weight = (if in_title { 1.0 } else { 0.5 }) / ids.len() as f32;
-        for &id in ids {
+        for &id in ids.iter() {
             if let Some(item) = candidates.get_mut(&index.symbols[id as usize].file) {
                 item.named = item.named.max(weight);
             }

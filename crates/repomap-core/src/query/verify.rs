@@ -4,7 +4,7 @@ use super::*;
 use crate::index::command;
 use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
-use tree_sitter::{Node, Parser, Tree};
+use tree_sitter::{Parser, Tree};
 
 #[derive(Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Diagnostic {
@@ -28,26 +28,7 @@ fn tree(language: Lang, src: &str) -> Option<Tree> {
     p.parse(src, None)
 }
 
-fn fixed_arity(args: Node, src: &str, definition: bool) -> Option<usize> {
-    let mut n = 0;
-    let mut cursor = args.walk();
-    for child in args.named_children(&mut cursor).filter(|c| !c.is_extra()) {
-        let value = src.get(child.byte_range())?;
-        if matches!(child.kind(), "keyword_argument" | "spread_element" | "list_splat" | "dictionary_splat" | "variadic_argument")
-            || definition && (value.contains(['=', '?', '*']) || value.contains("...") || child.kind().contains("separator"))
-        {
-            return None;
-        }
-        if definition && (child.kind() == "self_parameter" || (n == 0 && matches!(value, "self" | "cls"))) {
-            continue;
-        }
-        if definition && child.kind() == "parameter_declaration" && value.contains(',') {
-            return None;
-        }
-        n += 1;
-    }
-    Some(n)
-}
+use crate::parse::arity::fixed_arity;
 
 fn signature(t: &Tree, src: &str, span: std::ops::Range<usize>) -> Option<usize> {
     let node = t.root_node().named_descendant_for_byte_range(span.start, span.end)?;

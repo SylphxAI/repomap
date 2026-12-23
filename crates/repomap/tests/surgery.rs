@@ -88,6 +88,12 @@ fn portable_base_equals_live_and_never_changes() {
     let search = ["search", "charge number", "--json"];
     assert_eq!(read(mounted().args(search)), read(cli(&copy).args(search)));
     assert_eq!(read(mounted().args(["index", "--json"]))["parsed"], 0);
+    fs::write(copy.join("a.ts"), "export function charge(n: number) { return n+1; } function other() { return '🍇'; }\n").unwrap();
+    let delta = read(mounted().args(["index", "--json"]));
+    assert_eq!(delta["relinked_graph_rows"], 1, "{delta}");
+    assert_eq!(delta["reused_graph_rows"], 1);
+    assert_eq!(delta["reused_ranking"], true);
+    assert_eq!(read(mounted().args(search)), read(cli(&copy).args(search)));
     fs::write(copy.join("a.ts"), "export function refund() {}").unwrap();
     fs::remove_file(copy.join("a.test.ts")).unwrap();
     fs::write(copy.join("new.ts"), "export function caller() { refund(); }").unwrap();

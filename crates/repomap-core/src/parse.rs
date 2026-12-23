@@ -64,6 +64,7 @@ impl Kind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SymbolFact {
+    pub arity: Option<usize>,
     pub bytes: std::ops::Range<usize>,
     pub name: String,
     pub kind: Kind,
@@ -80,6 +81,7 @@ pub struct SymbolFact {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallFact {
+    pub arity: Option<usize>,
     pub name: String,
     pub line: u32,
     /// Enclosing symbol index in the same file (None = top level).
@@ -460,6 +462,7 @@ void prototype(int arg);
     }
 }
 
+pub(crate) mod arity;
 mod bindings;
 mod reexports;
 mod syntax;

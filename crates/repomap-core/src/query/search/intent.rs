@@ -56,7 +56,7 @@ fn action(verb: &str) -> bool {
     )
 }
 
-fn request(query: &str) -> Option<&str> {
+pub(super) fn request(query: &str) -> Option<&str> {
     if query.len() > 128 || query.contains(['?', '\r', '\n']) {
         return None;
     }

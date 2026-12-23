@@ -292,6 +292,9 @@ fn index_cmd(args: &Args) -> Result<()> {
         "walk_ms": s.walk_ms,
         "parse_ms": s.parse_ms,
         "graph_ms": s.graph_ms,
+        "reused_ranking": s.reused_ranking,
+        "reused_graph_rows": s.reused_graph_rows,
+        "relinked_graph_rows": s.relinked_graph_rows,
         "total_ms": s.total_ms,
     });
     if args.on("json") {

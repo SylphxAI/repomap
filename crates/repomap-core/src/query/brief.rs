@@ -52,7 +52,42 @@ impl Index {
         }
         let budget = tokens * 4;
         let limit = limit.clamp(1, 16);
-        let results = self.search(query, &SearchOptions { limit: limit * 3, snippet_lines: 0, ..Default::default() });
+        let query = query.trim();
+        let exact = self
+            .named(query.rsplit('.').next().unwrap_or_default())
+            .map(|matches| {
+                matches
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        let sym = &self.symbols[id as usize];
+                        sym.name == query || sym.qualified() == query
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let direct = !exact.is_empty() && exact.len() <= 16;
+        let hits = if direct {
+            exact
+                .into_iter()
+                .map(|id| {
+                    let s = &self.symbols[id as usize];
+                    search::SearchHit {
+                        id: Some(id),
+                        scip: crate::scip::references(self, id, 4),
+                        file: self.files[s.file as usize].path.clone(),
+                        start: s.start,
+                        end: s.end,
+                        symbol: Some(self.sym_ref(id)),
+                        score: 1.0,
+                        snippet: Vec::new(),
+                        matched: Vec::new(),
+                    }
+                })
+                .collect()
+        } else {
+            self.search(query, &SearchOptions { limit: limit * 3, snippet_lines: 0, ..Default::default() }).hits
+        };
         let mut brief = Brief { deferred_files: self.deferred_files(), ..Default::default() };
         let mut evidence = Vec::new();
         let mut tests = BTreeSet::new();
@@ -60,9 +95,9 @@ impl Index {
         let mut ids = Vec::new();
         let mut contracts = BTreeSet::new();
         let history = self.history.get_or_init(|| crate::index::history(self));
-        for hit in results.hits {
+        for hit in hits {
             let file = self.path_ix[&hit.file];
-            if files.contains(&file) {
+            if !direct && files.contains(&file) {
                 continue;
             }
             let Some(id) = hit.id else {

@@ -11,6 +11,7 @@ fn bucket(term: &str) -> usize {
     term.bytes().fold(0usize, |h, b| h.wrapping_mul(131).wrapping_add(b as usize)) % BUCKETS
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Postings {
     ids: Vec<Vec<u32>>,
     // For a query containing whitespace, exact and qualified equality
@@ -130,6 +131,22 @@ fn identifiers(lists: Option<&Postings>, names: &[String], wanted: &mut HashMap<
 impl Bm25 {
     pub(crate) fn collect_identifiers(&self, index: &Index, wanted: &mut HashMap<String, Vec<u32>>, cap: usize) {
         // Reuse an existing prose index. A first short query need not build one.
+        if index.symbols.mapped()
+            && wanted.keys().all(|k| (2..=64).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        {
+            if let Some(lists) = self.symbol_postings.get() {
+                for (name, ids) in wanted {
+                    ids.extend(
+                        lists.ids[bucket(name)]
+                            .iter()
+                            .copied()
+                            .filter(|&id| index.symbols[id as usize].name.eq_ignore_ascii_case(name))
+                            .take(cap.saturating_add(1)),
+                    );
+                }
+                return;
+            }
+        }
         identifiers(self.symbol_postings.get(), &index.names_lower, wanted, cap);
     }
 
@@ -140,14 +157,26 @@ impl Bm25 {
     }
 
     pub(crate) fn prose_symbols(&self, index: &Index, terms: &[String]) -> Vec<usize> {
-        let lists = self.symbol_postings.get_or_init(|| {
+        self.prepare_names(index);
+        self.symbol_postings.get().unwrap().candidates(index.symbols.len(), terms)
+    }
+    pub(crate) fn prepare_names(&self, index: &Index) {
+        if self.symbol_postings.get().is_some() {
+            return;
+        }
+        self.symbol_postings.get_or_init(|| {
             let mut lists = Postings::new();
             for (name, ids) in &index.by_name {
                 lists.add(name, ids, |id| index.symbols[id as usize].owner.as_ref().is_some_and(|o| o.contains(char::is_whitespace)));
             }
+            // The serialized snapshot must not depend on HashMap iteration.
+            for rows in &mut lists.ids {
+                rows.sort_unstable();
+            }
+            lists.spaced.sort_unstable();
             lists
         });
-        lists.candidates(index.symbols.len(), terms)
+        self.name_trigrams.get_or_init(|| index.names_lower.iter().map(|n| trigrams(n)).collect());
     }
 }
 
@@ -303,5 +332,32 @@ mod tests {
             });
             assert_eq!(actual, expected, "{query}");
         }
+    }
+}
+
+pub(super) mod cache {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::OnceLock;
+    pub fn serialize<T: Serialize, S: Serializer>(field: &OnceLock<T>, s: S) -> Result<S::Ok, S::Error> {
+        field.get().serialize(s)
+    }
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<OnceLock<T>, D::Error> {
+        Ok(Option::<T>::deserialize(d)?.map(OnceLock::from).unwrap_or_default())
+    }
+}
+
+impl Index {
+    // A mounted search can resolve exact identifiers without deserializing
+    // the call graph. Unindexed spellings use the complete name dictionary.
+    pub(crate) fn named(&self, name: &str) -> Option<std::borrow::Cow<'_, [u32]>> {
+        use std::borrow::Cow;
+        if self.symbols.mapped() && (2..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+            if let Some(p) = self.bm25.symbol_postings.get() {
+                let key = bucket(&name.to_ascii_lowercase());
+                let ids = p.ids[key].iter().copied().filter(|&i| self.symbols[i as usize].name == name).collect::<Vec<_>>();
+                return (!ids.is_empty()).then_some(Cow::Owned(ids));
+            }
+        }
+        self.by_name.get(name).map(|v| Cow::Borrowed(v.as_slice()))
     }
 }

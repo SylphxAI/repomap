@@ -30,9 +30,9 @@ pub struct Bm25 {
     file_len: Vec<u32>,
     avg_file_len: f32,
     files_with_chunks: u32,
-    #[serde(skip)]
+    #[serde(with = "symbols::cache")]
     symbol_postings: std::sync::OnceLock<symbols::Postings>,
-    #[serde(skip)]
+    #[serde(with = "symbols::cache")]
     name_trigrams: std::sync::OnceLock<Box<[u64]>>,
 }
 
@@ -122,6 +122,10 @@ impl Bm25 {
 
     /// Keep the `cap` terms that weigh most (weight times idf).
     pub fn cap_terms(&self, mut terms: Vec<(String, f32)>, cap: usize) -> Vec<(String, f32)> {
+        // Ubiquitous tokens carry practically no discriminating evidence.
+        if self.chunks.len() >= 100_000 && terms.iter().any(|(t, _)| self.list(t).is_some_and(|l| l.len() < self.chunks.len() / 2)) {
+            terms.retain(|(t, _)| self.list(t).is_none_or(|l| l.len() < self.chunks.len() - self.chunks.len() / 100));
+        }
         if cap == 0 || terms.len() <= cap {
             return terms;
         }

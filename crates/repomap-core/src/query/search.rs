@@ -5,6 +5,7 @@ mod intent;
 mod issues;
 mod lines;
 mod parallel;
+mod sites;
 mod snippets;
 mod symbols;
 
@@ -163,7 +164,13 @@ impl Index {
         if !ql.is_empty() {
             let score_symbol = |i: usize| {
                 let s = &self.symbols[i];
-                let nl = self.names_lower[i].as_str();
+                let lower;
+                let nl = if self.symbols.mapped() {
+                    lower = s.name.to_ascii_lowercase();
+                    &*lower
+                } else {
+                    self.names_lower[i].as_str()
+                };
                 let score = if nl == ql || (dotted && symbols::qualified(s.owner.as_deref(), nl, &ql)) {
                     3.0
                 } else if single_word && nl.starts_with(&ql) && ql.len() >= 3 {
@@ -361,6 +368,7 @@ impl Index {
                 }
             })
             .collect();
+        sites::refine(self, q, &mut hits);
         if opts.snippet_lines > 0 {
             snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
         }

@@ -10,13 +10,13 @@ use std::sync::LazyLock;
 
 type Row = (u32, Cand, f32);
 
-struct Location {
+pub(super) struct Location {
     path: String,
-    line: u32,
+    pub(super) line: u32,
 }
 
 impl Location {
-    fn matches(&self, path: &str) -> bool {
+    pub(super) fn matches(&self, path: &str) -> bool {
         // Checkout paths and URLs may have a prefix. Require a component
         // boundary so that e.g. "notpkg/api.py" cannot match "pkg/api.py".
         let (long, short) = if self.path.len() >= path.len() { (self.path.as_str(), path) } else { (path, self.path.as_str()) };
@@ -24,7 +24,7 @@ impl Location {
     }
 }
 
-fn locations(query: &str) -> Vec<Location> {
+pub(super) fn locations(query: &str) -> Vec<Location> {
     static POSITION: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:File ["']([^"'\r\n]+)["'],\s*line\s+|([a-zA-Z0-9_./@+\\-]+\.[a-zA-Z0-9]+)(?::|#L))([0-9]+)\b"#).unwrap()
     });

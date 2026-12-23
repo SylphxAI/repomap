@@ -4,9 +4,11 @@ use super::*;
 /// slot stable and limit the contribution of high-degree import hubs.
 pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &SearchOptions, q: &str) {
     let limit = opts.limit;
-    let joint = q.contains(char::is_whitespace) && opts.kind.is_none();
+    let report = q.len() > 128 || q.contains(['\n', '\r']);
+    let edit = report || intent::request(q).is_some();
+    let joint = (edit || idx.bm25.chunks.len() > 65_536) && q.contains(char::is_whitespace) && opts.kind.is_none();
     let cmp = |a: &(u32, Cand, f32), b: &(u32, Cand, f32)| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start));
-    top(ranked, limit.saturating_mul(6).max(32), cmp);
+    top(ranked, if joint { limit.saturating_mul(5).max(32) } else { limit.saturating_add(8) }, cmp);
     let mut seen = HashSet::new();
     ranked.retain_mut(|(file, c, _)| {
         if opts.kind.is_none() {
@@ -40,7 +42,9 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
     used.insert(ranked[0].0);
     for (file, _, score) in &mut ranked[1..] {
         if !used.insert(*file) {
-            *score *= 0.82;
+            if edit {
+                *score *= if report { 0.58 } else { 0.82 };
+            }
         } else if let Some(s) = support.get(file) {
             *score = (*score + 0.13 * s.min(peak)).min(peak);
         }
@@ -63,8 +67,8 @@ pub(super) fn locate(idx: &Index, file: u32, c: &Cand, q: &str) -> Option<u32> {
     let mut names = q.split(|ch: char| !ch.is_alphanumeric() && ch != '_').filter(|s| s.len() >= 3);
     let mut found = None;
     for name in names.by_ref().take(128) {
-        if let Some(ids) = idx.by_name.get(name).filter(|v| v.len() <= 64) {
-            for &child in ids {
+        if let Some(ids) = idx.named(name).filter(|v| v.len() <= 64) {
+            for &child in ids.iter() {
                 if idx.symbols[child as usize].parent == Some(id) {
                     if found.is_some_and(|old| old != child) {
                         return Some(id);

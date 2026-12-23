@@ -1,5 +1,6 @@
 use super::*;
 struct RawDef {
+    arity: Option<usize>,
     kind: Kind,
     name: String,
     start_byte: usize,
@@ -130,6 +131,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 bindings.function(lang, node, src);
             }
             defs.push(RawDef {
+                arity: node.child_by_field_name("parameters").and_then(|args| arity::fixed_arity(args, src, true)),
                 kind,
                 name,
                 start_byte: node.start_byte(),
@@ -180,6 +182,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let sig_line = sig_line.lines().next().unwrap_or("").trim();
         let signature: String = sig_line.chars().take(160).collect();
         symbols.push(SymbolFact {
+            arity: d.arity,
             bytes: d.start_byte..d.end_byte,
             name: d.name.clone(),
             kind,
@@ -226,7 +229,8 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 facts.bindings.push(binding);
             }
         }
-        call_facts.push(CallFact { name, line: line_of(line_starts, byte), from: from.map(|i| i as u32), heritage, qual, member });
+        let arity = if heritage { None } else { arity::call(tree.root_node(), byte, src) };
+        call_facts.push(CallFact { arity, name, line: line_of(line_starts, byte), from: from.map(|i| i as u32), heritage, qual, member });
     }
     facts.symbols = symbols;
     facts.calls = call_facts;

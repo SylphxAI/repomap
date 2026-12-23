@@ -2,7 +2,7 @@
 //! (potion-code-16M-v2, through `mcp_kit::embed`). The model is used when it is
 //! installed and `REPOMAP_EMBED` is not `0`; otherwise search is keyword-only.
 
-use mcp_kit::embed::{self, Model, Spec, Vec8};
+use mcp_kit::embed::{self, Spec, Vec8};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -39,7 +39,7 @@ pub fn model() -> Option<&'static Model> {
         NEXT_CHECK.store(now + 1000, Ordering::Relaxed);
         return None;
     }
-    let loaded = match Model::load(&SPEC) {
+    let loaded = match Model::load() {
         Ok(m) => Some(m),
         Err(e) => {
             eprintln!("repomap: cannot load the embedding model ({e:#}); search is keyword-only.");
@@ -85,6 +85,7 @@ pub fn chunk_text(path: &str, body: &str) -> String {
 
 // Score independent rows in parallel lanes. This keeps the addition order
 // *within* each row identical to embed::cosine_q (including rounding).
+mod coarse;
 const LANES: usize = u16::BITS as usize;
 type Column = [i8; LANES];
 
@@ -120,6 +121,7 @@ pub struct Dense {
     mapped: Option<(std::sync::Arc<memmap2::Mmap>, std::ops::Range<usize>)>,
     s: Vec<f32>,
     present: usize,
+    codes: Vec<[u64; 4]>,
 }
 
 impl Dense {
@@ -128,7 +130,14 @@ impl Dense {
     }
 
     pub fn with_capacity(dims: usize, rows: usize) -> Dense {
-        Dense { dims, mapped: None, q: Vec::with_capacity(rows.div_ceil(LANES) * dims), s: Vec::with_capacity(rows), present: 0 }
+        Dense {
+            dims,
+            mapped: None,
+            q: Vec::with_capacity(rows.div_ceil(LANES) * dims),
+            s: Vec::with_capacity(rows),
+            present: 0,
+            codes: coarse::allocate(rows, dims),
+        }
     }
 
     fn columns(&self) -> &[Column] {
@@ -150,6 +159,7 @@ impl Dense {
             self.q = self.columns().to_vec();
             self.mapped = None;
         }
+        coarse::push(&mut self.codes, v);
         let lane = self.s.len() % LANES;
         let start = self.s.len() / LANES * self.dims;
         if lane == 0 {
@@ -188,6 +198,11 @@ impl Dense {
     ) -> Vec<(u32, f32)> {
         if query.len() != self.dims || self.dims == 0 || limit == 0 {
             return Vec::new();
+        }
+        if unfiltered {
+            if let Some(rows) = self.shortlist(query, limit, parallel) {
+                return rows;
+            }
         }
         let score = |tile: usize| {
             let first = tile * LANES;
@@ -354,3 +369,6 @@ mod tests {
         }
     }
 }
+
+mod reader;
+pub use reader::Model;
