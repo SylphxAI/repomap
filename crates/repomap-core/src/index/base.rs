@@ -159,7 +159,7 @@ pub(super) fn load(root: &Path, path: &Path, opts: &BuildOptions, start: Instant
         // Overlap the two independent validations on a transferred base.
         // Do not retain source bytes or accept the sender's filesystem stamps.
         let walking = scope.spawn(|| -> Result<_> {
-            let (rows, deferred) = defer_fixtures(inventory::candidates(root)?, opts);
+            let (rows, deferred) = defer_fixtures(inventory::load(root, fresh)?, opts);
             let hashes = if fresh { Some(source_digests(&rows)?) } else { None };
             Ok((rows, deferred, hashes))
         });
@@ -308,19 +308,21 @@ impl Mounted {
         } else {
             drop(records);
 
-            let kept = candidates
-                .iter()
+            // Indexed parallel iterators preserve candidate order, hence file IDs.
+            let decoded = candidates
+                .par_iter()
+                .with_min_len(128)
                 .zip(checked)
-                .filter_map(|(c, row)| Some((c, row?)))
                 .map(|(c, row)| -> Result<_> {
+                    let Some(row) = row else { return Ok(None) };
                     let facts = match row {
                         Ok(span) => postcard::from_bytes(&map[span])?,
                         Err(f) => *f,
                     };
-                    Ok((c, CacheEntry { mtime: c.mtime, size: c.size, facts }))
+                    Ok(Some((c, CacheEntry { mtime: c.mtime, size: c.size, facts })))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            assemble_with_snapshot(root.to_owned(), kept, None, Some(&base.prior_edges()?))
+            assemble_with_snapshot(root.to_owned(), decoded.into_iter().flatten().collect(), None, Some(&base.prior_edges()?))
         };
         index.model_id = model;
         index.deferred = deferred;

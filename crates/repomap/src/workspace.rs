@@ -154,7 +154,11 @@ impl Slot {
                 }
                 // Rebuild when files changed or the embedding model arrived.
                 let opts = BuildOptions { include: include.clone(), ..Default::default() };
-                if repomap_core::index::fingerprint(root, &opts).ok() == Some(e.index.fingerprint)
+                // A dirty mount must already revalidate membership and stamps in attach.
+                // Avoid a redundant complete walk before that pass.
+                let refresh_mount = dirty && opts.use_cache && std::env::var_os("REPOMAP_BASE").is_some();
+                if !refresh_mount
+                    && repomap_core::index::fingerprint(root, &opts).ok() == Some(e.index.fingerprint)
                     && e.index.model_id == repomap_core::semantic::model_id()
                 {
                     e.checked = Instant::now();

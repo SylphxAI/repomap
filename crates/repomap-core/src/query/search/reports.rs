@@ -18,8 +18,7 @@ pub(super) fn rerank(index: &Index, q: &str, qt: &QueryTerms, rows: &mut [(u32, 
     if rows.len() < 2 {
         return;
     }
-    let head = lexical(index, &qt.head);
-    let body = lexical(index, q);
+    let (head, body) = rayon::join(|| lexical(index, &qt.head), || lexical(index, q));
 
     let title = query_words(&qt.head);
     let ids: HashSet<_> = qt
@@ -99,6 +98,7 @@ pub(super) fn rerank(index: &Index, q: &str, qt: &QueryTerms, rows: &mut [(u32, 
         *score = high * ((value - peak) * 0.5).exp() * (*score / prior);
     }
     rows[..n].sort_by(|a, b| b.2.total_cmp(&a.2));
+    neighborhood::refine(index, q, &qt.head, &title, &mut rows[..n]);
     let tail = rows[n - 1].2;
     for (_, _, score) in &mut rows[n..] {
         *score = score.min(tail);

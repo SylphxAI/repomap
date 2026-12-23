@@ -10,9 +10,10 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
     let cmp = |a: &(u32, Cand, f32), b: &(u32, Cand, f32)| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start));
     top(ranked, if joint { limit.saturating_mul(5).max(32) } else { limit.saturating_add(8) }, cmp);
     let mut seen = HashSet::new();
+    let mut children = std::cell::OnceCell::new();
     ranked.retain_mut(|(file, c, _)| {
         if opts.kind.is_none() {
-            c.sym = locate(idx, *file, c, q);
+            c.sym = locate(idx, *file, c, q, &mut children);
         }
         c.sym.is_none_or(|id| seen.insert(id))
     });
@@ -52,13 +53,16 @@ pub(super) fn select(idx: &Index, ranked: &mut Vec<(u32, Cand, f32)>, opts: &Sea
     ranked[1..].sort_unstable_by(cmp);
     if let Some(body) = intent::request(q) {
         super::callers::expand(idx, body, opts, ranked);
+        if opts.path.is_none() && limit > 5 {
+            super::neighborhood::siblings(idx, ranked);
+        }
     }
     ranked.truncate(limit);
 }
 
 /// Prefer exact nested units when the query names a member of a chunked
 /// container. Never narrow to an arbitrary child on a tie.
-pub(super) fn locate(idx: &Index, file: u32, c: &Cand, q: &str) -> Option<u32> {
+fn locate(idx: &Index, file: u32, c: &Cand, q: &str, children: &mut std::cell::OnceCell<HashMap<u32, Option<u32>>>) -> Option<u32> {
     let Some(id) = c.sym else {
         let a = idx.symbol_at(file, c.start)?;
         return (idx.symbols[a as usize].end >= c.end).then_some(a);
@@ -67,19 +71,21 @@ pub(super) fn locate(idx: &Index, file: u32, c: &Cand, q: &str) -> Option<u32> {
     if !parent.kind.is_container() || parent.name.eq_ignore_ascii_case(q) || parent.qualified().eq_ignore_ascii_case(q) {
         return Some(id);
     }
-    let mut names = q.split(|ch: char| !ch.is_alphanumeric() && ch != '_').filter(|s| s.len() >= 3);
-    let mut found = None;
-    for name in names.by_ref().take(128) {
-        if let Some(ids) = idx.named(name).filter(|v| v.len() <= 64) {
-            for &child in ids.iter() {
-                if idx.symbols[child as usize].parent == Some(id) {
-                    if found.is_some_and(|old| old != child) {
-                        return Some(id);
+    let table = children.get_or_init(|| {
+        let mut found = HashMap::<u32, Option<u32>>::new();
+        for name in q.split(|ch: char| !ch.is_alphanumeric() && ch != '_').filter(|s| s.len() >= 3).take(128) {
+            if let Some(ids) = idx.named(name).filter(|v| v.len() <= 64) {
+                for &child in ids.iter() {
+                    if let Some(owner) = idx.symbols[child as usize].parent {
+                        let slot = found.entry(owner).or_insert(Some(child));
+                        if slot.is_some_and(|v| v != child) {
+                            *slot = None;
+                        }
                     }
-                    found = Some(child);
                 }
             }
         }
-    }
-    found.or(Some(id))
+        found
+    });
+    table.get(&id).copied().flatten().or(Some(id))
 }

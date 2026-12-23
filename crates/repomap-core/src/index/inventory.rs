@@ -165,6 +165,13 @@ impl Inventory {
 }
 
 pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
+    load(root, false)
+}
+
+/// A new consumer can answer from a single complete canonical walk. Defer
+/// the second walk to the following invocation. A pending observation is
+/// never a source of truth, even on a pristine checkout.
+pub(super) fn load(root: &Path, first: bool) -> Result<Vec<Candidate>> {
     if !cfg!(unix) {
         return walk(root);
     }
@@ -176,11 +183,21 @@ pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
     let trace = Trace::default();
     let rows = walk::scan(root, Some(&trace))?;
     if let Some(inv) = Inventory::record(root, trace) {
-        // Refuse to publish a mixed-generation walk. Repeat once when
-        // recording a new receipt, including empty and deferred candidates.
-        let second = Trace::default();
-        let fresh = walk::scan(root, Some(&second))?;
-        if let Some(checked) = Inventory::record(root, second) {
+        let pending = file.with_extension("pending");
+        if first {
+            let _ = snapshot::publish(&pending, &inv, false, false);
+            return Ok(rows);
+        }
+        let earlier = fs::read(&pending).ok().and_then(|b| postcard::from_bytes::<Inventory>(&b).ok()).filter(|v| v.root == root);
+        let (inv, checked, fresh) = if let Some(earlier) = earlier {
+            let _ = fs::remove_file(&pending);
+            (earlier, Some(inv), rows)
+        } else {
+            let second = Trace::default();
+            let fresh = walk::scan(root, Some(&second))?;
+            (inv, Inventory::record(root, second), fresh)
+        };
+        if let Some(checked) = checked {
             let same = |a: &[Entry], b: &[Entry]| {
                 let set: HashMap<_, _> = a.iter().map(|d| (&d.path, (d.stamp, d.device))).collect();
                 a.len() == b.len() && b.iter().all(|d| set.get(&d.path) == Some(&(d.stamp, d.device)))
@@ -201,6 +218,21 @@ pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
 #[cfg(all(unix, test))]
 mod tests {
     use super::*;
+    #[test]
+    fn never_trust_a_provisional_inventory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::write(root.join("old.rs"), "fn old() {}").unwrap();
+        assert_eq!(load(&root, true).unwrap().len(), 1);
+        fs::write(root.join(".repomapignore"), "old.rs\n").unwrap();
+        fs::write(root.join("new.rs"), "fn new() {}").unwrap();
+        for _ in 0..3 {
+            let rows = load(&root, false).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].path, "new.rs");
+        }
+    }
+
     #[test]
     fn membership_and_policy_revalidate_local_receipts() {
         let tmp = tempfile::tempdir().unwrap();
