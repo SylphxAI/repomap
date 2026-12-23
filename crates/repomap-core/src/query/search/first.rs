@@ -37,11 +37,14 @@ impl<'a> Intent<'a> {
                     | "tutorial"
                     | "usage"
                     | "markdown"
+                    | "mdx"
                     | "adoc"
                     | "rst"
                     | "txt"
             )
-        }) || query.split_whitespace().any(|w| w.trim_matches('`').to_ascii_lowercase().ends_with(".md"));
+        }) || query
+            .split_whitespace()
+            .any(|w| w.trim_matches('`').rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("md")));
         Some(Self { words, names, prose })
     }
 
@@ -49,13 +52,14 @@ impl<'a> Intent<'a> {
         let file = path.rsplit('/').next().unwrap_or(path);
         // Root-level README files have no docs directory to set their
         // role. They often describe every feature without defining one.
-        if let Some((_, ext)) = file.rsplit_once('.') {
-            if matches!(ext.to_ascii_lowercase().as_str(), "md" | "mdx" | "rst" | "adoc" | "txt") {
-                return if !self.prose && role == Role::Core { -0.45 } else { 0.0 };
-            }
-        }
         if role != Role::Core {
             return 0.0;
+        }
+        if file
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ["md", "mdx", "rst", "adoc", "txt"].iter().any(|suffix| ext.eq_ignore_ascii_case(suffix)))
+        {
+            return if self.prose { 0.0 } else { -0.45 };
         }
         let stem = file.split('.').next().unwrap_or(file);
         let exact = self.words.iter().any(|word| stem.trim_matches('_').eq_ignore_ascii_case(word));
@@ -89,7 +93,11 @@ pub(super) fn rerank<C>(index: &Index, query: &str, words: &[String], rows: &mut
         Ok("1") => 1.0,
         Ok("2") => 1.5,
         Ok("3") => 0.7,
-        _ => return,
+        Ok("0" | "off" | "false") => return,
+        // The same cutoff distinguishes the two reciprocal-rank profiles.
+        // More candidates make coincidental filename matches more likely.
+        _ if index.bm25.chunks.len() > 20_000 => 0.7,
+        _ => 1.0,
     };
     let Some(intent) = Intent::new(query, words) else { return };
     let best = rows.iter().map(|r| r.2).fold(0.0, f32::max);
@@ -98,10 +106,13 @@ pub(super) fn rerank<C>(index: &Index, query: &str, words: &[String], rows: &mut
     let mut last = None;
     let mut path = 0.0;
     for (file, chunk, score) in rows {
-        let info = &index.files[*file as usize];
-        if *score < best * 0.5 {
+        // Apply any demotion to all of that file's subsequent chunks.
+        // Otherwise a weaker paragraph in the same document can jump
+        // ahead of the stronger paragraph that received the penalty.
+        if *score < best * 0.5 && last != Some(*file) {
             continue;
         }
+        let info = &index.files[*file as usize];
         if last != Some(*file) {
             last = Some(*file);
             path = intent.path(&info.path, info.role);

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 // Explicit profiles keep other tuning experiments independent. The mode
 // selects no adjustment, source focus, or one of two graph strengths.
-const DEFAULT_MODE: u8 = 0;
+const DEFAULT_MODE: u8 = 3;
 
 fn mode(config: Option<&str>) -> u8 {
     let Some(config) = config else { return DEFAULT_MODE };

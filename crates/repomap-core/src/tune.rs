@@ -102,7 +102,7 @@ pub fn get() -> &'static Tune {
 pub(crate) fn for_query(query: &str, dense: bool, chunks: usize) -> Tune {
     // Issue-only experiments leave short search parameters unchanged.
     let manual = std::env::var("REPOMAP_TUNE")
-        .is_ok_and(|s| s.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue" | "evidence"))));
+        .is_ok_and(|s| s.split(',').any(|kv| !matches!(kv.split_once('=').map(|(key, _)| key.trim()), Some("issue"))));
     profile(*get(), query, dense, chunks, manual)
 }
 

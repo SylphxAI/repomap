@@ -2,7 +2,6 @@ use super::*;
 mod exact;
 mod first;
 mod issues;
-mod multiextra;
 mod parallel;
 mod snippets;
 mod symbols;
@@ -240,11 +239,12 @@ impl Index {
         // even when none of their chunks made a list.
         let mut mention: HashMap<u32, f32> = HashMap::new();
         if t.mw > 0.0 && !qt.paths.is_empty() {
+            let mentions = crate::qterms::Mentions::new(&qt.paths);
             for (i, f) in self.files.iter().enumerate() {
                 if !path_ok(i as u32) {
                     continue;
                 }
-                let m = crate::qterms::path_mention(&f.path, &qt.paths);
+                let m = mentions.score(&f.path);
                 if m > 0.0 {
                     mention.insert(i as u32, m);
                 }
@@ -261,7 +261,8 @@ impl Index {
                 by_file.entry(f).or_default().push(Cand { start: c.start, end: c.end, sym: c.symbol, score: 0.0, matched: Vec::new() });
             }
         }
-        let words: Vec<String> = query_words(q);
+        let words = words_from_tokens(&qtoks);
+        let path_words = (!symbolish && !words.is_empty()).then(|| PathWords::new(&words));
         // In short descriptions, reward a top chunk covering more of the
         // distinct query terms. Keep the adjustment bounded to 4% and
         // leave identifiers and multi-line report scoring alone.
@@ -285,8 +286,8 @@ impl Index {
             };
             // A file whose name or folder says what the query asks for
             // ("session handling" -> sessions.py) gets lifted.
-            if !words.is_empty() && !symbolish {
-                fs += max * t.pw * path_match(&f.path, &words);
+            if let Some(matcher) = &path_words {
+                fs += max * t.pw * matcher.score(&f.path);
             }
             if let Some(m) = mention.get(&file) {
                 fs += max * t.mw * m;
@@ -321,7 +322,6 @@ impl Index {
             }
         }
         issues::rerank(self, q, &qt, &mut ranked);
-        multiextra::rerank(self, q, &qt, &mention, &id_syms, &mut ranked);
         top(&mut ranked, opts.limit, |a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)));
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
@@ -391,14 +391,16 @@ const STOPWORDS: &[&str] = &[
 
 /// Lowercased query words of 3+ letters that are not stopwords.
 fn query_words(q: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for w in tokenize(q) {
-        if w.len() >= 3 && !STOPWORDS.contains(&w.as_str()) && !out.contains(&w) {
-            out.push(w);
-        }
-    }
-    out
+    words_from_tokens(&tokenize(q))
 }
+
+fn words_from_tokens(tokens: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    tokens.iter().filter(|w| w.len() >= 3 && !STOPWORDS.contains(&w.as_str()) && seen.insert(w.as_str())).cloned().collect()
+}
+
+mod paths;
+use paths::PathWords;
 
 /// Share of query words found in a file's name or parent folder; a word and a
 /// name part match when one starts with the other and the shorter has 3+
@@ -433,20 +435,20 @@ fn path_match(path: &str, words: &[String]) -> f32 {
 /// Tests, examples, docs, compatibility shims and re-export files rank lower.
 fn path_penalty(f: &crate::index::FileEntry) -> f32 {
     use crate::index::Role;
-    let p = f.path.to_ascii_lowercase();
-    let name = p.rsplit('/').next().unwrap_or(&p);
+    let p = f.path.as_str();
+    let name = p.rsplit('/').next().unwrap_or(p);
     let mut w = match f.role {
         Role::Core => 1.0,
         Role::Test => 0.3,
         Role::Example | Role::Doc | Role::Bench => 0.3,
     };
-    if p.split('/').any(|s| matches!(s, "compat" | "_compat" | "legacy")) {
+    if p.split('/').any(|s| s.eq_ignore_ascii_case("compat") || s.eq_ignore_ascii_case("_compat") || s.eq_ignore_ascii_case("legacy")) {
         w *= 0.3;
     }
-    if matches!(name, "__init__.py" | "package-info.java") {
+    if name.eq_ignore_ascii_case("__init__.py") || name.eq_ignore_ascii_case("package-info.java") {
         w *= 0.5;
     }
-    if name.ends_with(".d.ts") {
+    if name.as_bytes().last_chunk::<5>().is_some_and(|ext| ext.eq_ignore_ascii_case(b".d.ts")) {
         w *= 0.7;
     }
     if f.lang.is_none() {

@@ -55,6 +55,11 @@ the same OS account. It ignores MCP client roots and workspace configuration,
 rejects requests for other roots and does not allow live database connections.
 The ordinary stdio server remains available for multi-repo and live DB queries.
 
+The 64-connection limit counts sessions. The server queues excess tool calls
+based on the CPUs available to it. A single search on a large index can use
+multiple workers. When large searches overlap, each new search runs its scans
+on the thread handling that request.
+
 ## Search and calls
 
 Search promotes a single matching declaration for names such as
@@ -65,13 +70,24 @@ can receive up to 4% extra weight for matching more terms in one chunk.
 A single line of up to 128 UTF-8 bytes uses a separate hybrid ranking
 profile. With up to 20,000 chunks it favors the query embedding. Larger
 indexes use a flatter reciprocal-rank curve to combine multiple sources
-of evidence. Multiline reports retain the issue profile.
+of evidence. A close match to a filename, ordered name parts or the
+spelling of a declaration can break a tie. Set `REPOMAP_FIRST=0` to turn
+off these adjustments.
+
+On longer or multiline reports, search keeps the first result and uses
+imports and calls among matching files to reorder other candidates. It
+reduces the weight of auxiliary files unless the report names them or asks
+for related material. This uses only files already selected by the query.
+`REPOMAP_TUNE=issue=0` disables this adjustment. The experimental profiles
+`issue=1`, `issue=2` and `issue=3` respectively apply the auxiliary-file
+rule alone, add a smaller graph boost, or use the default graph boost.
 
 For Python, JS, TS and Go, call tracing uses static imports and local bindings.
 Search centrality and module clustering keep the broader name-based graph.
 A change to a parameter binding can therefore affect callers without changing
 the rank of unrelated search results.
-Dynamic dispatch, conditional reassignments and re-exports can still produce
+JavaScript and TypeScript also follow explicit re-exports through intermediate
+modules. Dynamic dispatch, conditional reassignments and ambiguous exports can produce
 missing or incorrect edges. `REPOMAP_BINDINGS=0` switches to the previous
 name-based heuristic for diagnosis. Explicit Protobuf imports and Go
 `go_package` identities link workspace repositories at file level.
@@ -81,9 +97,11 @@ name-based heuristic for diagnosis. Explicit Protobuf imports and Go
 Long-lived servers use filesystem notifications to recheck files on the next
 request. An on-demand scan after 1.5 seconds covers missed notifications.
 A change can require rebuilding the graph. Cache format v10 invalidates older
-facts on the next build. On repositories with 100 or more indexed files,
-repomap also saves a graph snapshot alongside its facts. Set
-`REPOMAP_GRAPH_CACHE=0` to skip the snapshot. `index --no-cache` skips both.
+facts on the next build. With at least 100 candidate files, repomap also
+caches a graph snapshot by default. Set `REPOMAP_GRAPH_CACHE=1` to enable
+snapshots on smaller repositories or `REPOMAP_GRAPH_CACHE=0` to skip them.
+Setting `REPOMAP_BINDINGS` to any value disables graph snapshots.
+`index --no-cache` skips both caches.
 Keep cache directories private, since they contain derived repository data.
 
 ## Star reminder
