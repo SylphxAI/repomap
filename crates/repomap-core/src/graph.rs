@@ -194,6 +194,14 @@ fn edges(
             if cands.is_empty() {
                 continue;
             }
+            if let Some(ty) = c.receiver_type.as_deref().filter(|_| bound.is_none()) {
+                prefer(&mut cands, |s| {
+                    let symbol = &index.symbols[*s as usize];
+                    let target = symbol.file as usize;
+                    let visible = target == i || imported[target] || (same_package && parent_dir(&index.files[target].path) == dir);
+                    visible && index.files[target].lang == entry.lang && symbol.owner.as_deref() == Some(ty)
+                });
+            }
             // A fixed argument count can distinguish overloads. If a
             // definition has defaults, splats or unknown form, retain it.
             if let Some(n) = c.arity.filter(|_| cands.len() > 1) {

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 16;
+const CACHE_VERSION: u32 = 17;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
     pub contracts: Vec<crate::contracts::Contract>,

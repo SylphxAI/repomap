@@ -81,6 +81,8 @@ pub struct SymbolFact {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallFact {
+    /// A simple, explicitly typed receiver parameter at its first use.
+    pub receiver_type: Option<Box<str>>,
     pub arity: Option<usize>,
     pub name: String,
     pub line: u32,
@@ -464,6 +466,7 @@ void prototype(int arg);
 
 pub(crate) mod arity;
 mod bindings;
+mod receiver;
 mod reexports;
 mod syntax;
 use syntax::parse_code;
