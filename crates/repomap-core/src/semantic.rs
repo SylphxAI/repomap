@@ -89,7 +89,9 @@ mod coarse;
 const LANES: usize = u16::BITS as usize;
 type Column = [i8; LANES];
 
-fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
+mod lanes;
+use lanes::dot_tile;
+fn portable(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     let mut dots = [0.0; LANES];
     // Expose two independent column loads per iteration so ARM64 can
     // vectorize across rows without reassociating either addition.
@@ -204,6 +206,7 @@ impl Dense {
                 return rows;
             }
         }
+        let columns = self.columns();
         let score = |tile: usize| {
             let first = tile * LANES;
             let scales = &self.s[first..self.s.len().min(first + LANES)];
@@ -215,7 +218,7 @@ impl Dense {
             }
             // Path and kind filters can exclude entire tiles. Leave those
             // columns untouched, including the last tile's unused lanes.
-            let dots = if mask == 0 { [0.0; LANES] } else { dot_tile(query, &self.columns()[tile * self.dims..(tile + 1) * self.dims]) };
+            let dots = if mask == 0 { [0.0; LANES] } else { dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]) };
             // Visit accepted rows in chunk order. The score-only partition
             // below can depend on input order when scores tie at the cutoff.
             std::iter::from_fn(move || {
@@ -235,7 +238,7 @@ impl Dense {
                 let block = |tile: usize| {
                     let first = tile * LANES;
                     let scales = &self.s[first..self.s.len().min(first + LANES)];
-                    let dots = dot_tile(query, &self.columns()[tile * self.dims..(tile + 1) * self.dims]);
+                    let dots = dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]);
                     let mut rows = [(u32::MAX, 0.0); LANES];
                     for (lane, &scale) in scales.iter().enumerate() {
                         if scale != 0.0 {
