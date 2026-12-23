@@ -629,7 +629,7 @@ jobs:
     env:
       SEMBLE_SHA: b470e8324fa2c6b942d3b5abf318913f05845fa8
     needs: [build, plan, build-baseline]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.plan.result == 'success' && needs.build-baseline.result != 'failure' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.plan.result == 'success' && (needs.build-baseline.result == 'success' || (needs.plan.outputs.baseline_ref == '' && needs.build-baseline.result == 'skipped')) }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
