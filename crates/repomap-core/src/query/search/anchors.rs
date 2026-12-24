@@ -5,7 +5,7 @@ use super::*;
 use crate::index::Role;
 use crate::qterms::QueryTerms;
 
-type Row = (u32, Cand, f32);
+type Row<'a> = (u32, Cand<'a>, f32);
 
 #[derive(Clone, Copy)]
 struct Anchor {
@@ -101,7 +101,7 @@ pub(super) fn refine(index: &Index, q: &str, terms: &QueryTerms, rows: &mut Vec<
         }
         let id = anchor.id;
         let s = &index.symbols[id as usize];
-        let candidate = || Cand { start: s.start, end: s.end, sym: Some(id), score: 0., matched: vec![] };
+        let candidate = || Cand { start: s.start, end: s.end, sym: Some(id), score: 0., matched: &[] };
         let floor = high * if anchor.qualified { 0.45 } else { 0.20 };
         let Some(&pos) = positions.get(&file) else {
             if anchor.qualified || (linked && anchor.title) {
@@ -147,10 +147,10 @@ mod tests {
         (dir, index)
     }
 
-    fn row(index: &Index, name: &str, score: f32) -> Row {
+    fn row(index: &Index, name: &str, score: f32) -> Row<'static> {
         let id = exact::definition(index, name, |_, _| true).unwrap();
         let s = &index.symbols[id as usize];
-        (s.file, Cand { start: s.start, end: s.end, sym: Some(id), score, matched: vec![] }, score)
+        (s.file, Cand { start: s.start, end: s.end, sym: Some(id), score, matched: &[] }, score)
     }
 
     #[test]
