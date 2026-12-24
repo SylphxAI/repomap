@@ -1,0 +1,233 @@
+{
+  "ambiguous": {
+    "n": 50,
+    "packages": 21,
+    "rg": {
+      "solve": 0,
+      "first": 0,
+      "invalid": 0,
+      "visible": 50,
+      "auto": 0,
+      "error": 0,
+      "empty": 0,
+      "calls": 100,
+      "prompt": 23920,
+      "output": 200,
+      "tokens": 24120
+    },
+    "vs_rg": {
+      "wtl": [
+        35,
+        15,
+        0
+      ],
+      "delta_pp": [
+        70.0,
+        52.17,
+        86.27
+      ],
+      "saved_pct": [
+        59.0,
+        48.77,
+        67.9
+      ]
+    },
+    "trace": {
+      "solve": 10,
+      "first": 10,
+      "invalid": 0,
+      "visible": 22,
+      "auto": 10,
+      "error": 0,
+      "empty": 16,
+      "calls": 74,
+      "prompt": 10866,
+      "output": 148,
+      "tokens": 11014
+    },
+    "vs_trace": {
+      "wtl": [
+        26,
+        23,
+        1
+      ],
+      "delta_pp": [
+        50.0,
+        33.33,
+        66.67
+      ],
+      "saved_pct": [
+        10.21,
+        -39.43,
+        42.91
+      ]
+    },
+    "impact": {
+      "solve": 35,
+      "first": 35,
+      "invalid": 0,
+      "visible": 42,
+      "auto": 35,
+      "error": 0,
+      "empty": 3,
+      "calls": 62,
+      "prompt": 9765,
+      "output": 124,
+      "tokens": 9889
+    }
+  },
+  "simple": {
+    "n": 27,
+    "packages": 27,
+    "rg": {
+      "solve": 27,
+      "first": 27,
+      "invalid": 0,
+      "visible": 27,
+      "auto": 27,
+      "error": 0,
+      "empty": 0,
+      "calls": 27,
+      "prompt": 4121,
+      "output": 54,
+      "tokens": 4175
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        23,
+        4
+      ],
+      "delta_pp": [
+        -14.81,
+        -29.63,
+        -3.7
+      ],
+      "saved_pct": [
+        3.74,
+        0.46,
+        8.32
+      ]
+    },
+    "trace": {
+      "solve": 18,
+      "first": 18,
+      "invalid": 0,
+      "visible": 18,
+      "auto": 18,
+      "error": 0,
+      "empty": 2,
+      "calls": 34,
+      "prompt": 4500,
+      "output": 68,
+      "tokens": 4568
+    },
+    "vs_trace": {
+      "wtl": [
+        7,
+        18,
+        2
+      ],
+      "delta_pp": [
+        18.52,
+        -3.7,
+        40.74
+      ],
+      "saved_pct": [
+        12.02,
+        1.6,
+        22.15
+      ]
+    },
+    "impact": {
+      "solve": 23,
+      "first": 23,
+      "invalid": 0,
+      "visible": 23,
+      "auto": 23,
+      "error": 0,
+      "empty": 4,
+      "calls": 27,
+      "prompt": 3965,
+      "output": 54,
+      "tokens": 4019
+    }
+  },
+  "pooled": {
+    "n": 77,
+    "packages": 29,
+    "rg": {
+      "solve": 27,
+      "first": 27,
+      "invalid": 0,
+      "visible": 77,
+      "auto": 27,
+      "error": 0,
+      "empty": 0,
+      "calls": 127,
+      "prompt": 28041,
+      "output": 254,
+      "tokens": 28295
+    },
+    "vs_rg": {
+      "wtl": [
+        35,
+        38,
+        4
+      ],
+      "delta_pp": [
+        40.26,
+        23.19,
+        54.26
+      ],
+      "saved_pct": [
+        50.85,
+        41.81,
+        58.31
+      ]
+    },
+    "trace": {
+      "solve": 28,
+      "first": 28,
+      "invalid": 0,
+      "visible": 40,
+      "auto": 28,
+      "error": 0,
+      "empty": 18,
+      "calls": 108,
+      "prompt": 15366,
+      "output": 216,
+      "tokens": 15582
+    },
+    "vs_trace": {
+      "wtl": [
+        33,
+        41,
+        3
+      ],
+      "delta_pp": [
+        38.96,
+        24.59,
+        51.9
+      ],
+      "saved_pct": [
+        10.74,
+        -24.66,
+        35.04
+      ]
+    },
+    "impact": {
+      "solve": 58,
+      "first": 58,
+      "invalid": 0,
+      "visible": 65,
+      "auto": 58,
+      "error": 0,
+      "empty": 7,
+      "calls": 89,
+      "prompt": 13730,
+      "output": 178,
+      "tokens": 13908
+    }
+  }
+}
