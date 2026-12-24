@@ -1,0 +1,23 @@
+aa8828974271294f3f75705483c35717c7dc36a8
+git version 2.56.1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Python 3.11.18
+numpy==2.2.6
+scipy==1.15.3
+b95a9db0ce07ef4dc5e3df57fcc996ce2fbe9795e90c31822bb4b28091c0a4d6  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+088f607e731e1011bba6dc9e4db59e42fc0525600522f8eac25fc93f8b86f7f9  diffusion.py
+ff75c7a8032131949995b3c09949bb003ef7a57e635e9167930a688dc603c928  cohesion.py
+a9ed51a7aa6872985daab36a7d3acf595b45435f6b101d9875c49120ae90bc0a  views.py
+cb43f0f0c2afc82c1e36a5d1d2bb5f705df1499cdd25e367251c5aa5b8d638a1  run.py
+86f82a711379ecda2d44e20c658dcd6b6737016a0f7e077ffe12b8c3b5b79995  native.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+36e583a08d522cbfd8da9fe3dc29b53d65872934968f9f0655a0698b49df1bfc  out/model.json
+3fb08ade1fcec861595885deb9d0a69f3d71da1c88ec1ec312493515b74ea28e  out/summary.json
