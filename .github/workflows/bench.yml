@@ -1,4 +1,4 @@
-name: Open issue training transfer
+name: Frozen Python development transfer
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -27,29 +27,21 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install --only-binary=:all: -r requirements.txt
-          export ENCODER_DIR="$RUNNER_TEMP/encoder"
-          echo "ENCODER_DIR=$ENCODER_DIR" >> "$GITHUB_ENV"
-          mkdir "$ENCODER_DIR"
-          base=https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a
-          for file in tokenizer.json onnx/model_quint8_avx2.onnx; do
-            curl -q --proto '=https' --proto-redir '=https' --retry 2 -fsSL "$base/$file" -o "$ENCODER_DIR/${file##*/}"
-          done
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked
           mkdir out
           { git rev-parse HEAD; git version; rustc -Vv; python -V; python -m pip freeze; sha256sum target/release/repomap-features ../../scripts/dev_localization.tsv; } > out/refs.log
-      - name: Fit on public training issues and score on disjoint open DEV
+      - name: Score frozen model on Python DEV
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B run.py target/release/repomap-features out
-          sha256sum issue/manifest.jsonl out/model.json out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B python_transfer.py target/release/repomap-features out
+          sha256sum python_dev/manifest.jsonl results/51542324247/model.json out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
-            validation/train/out/model.json
             validation/train/out/summary.json
             validation/train/out/refs.log

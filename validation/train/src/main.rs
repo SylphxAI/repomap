@@ -151,30 +151,14 @@ fn collect(index: &Index, query: &str) -> Value {
         .enumerate()
         .map(|(i, f)| {
             let lines = if i < DETAILED { lines::candidates(index, f, &q) } else { vec![] };
-            let excerpt = f
-                .hits
-                .iter()
-                .take(3)
-                .map(|(_, hit)| {
-                    let mut lines = vec![hit.symbol.as_ref().map_or_else(String::new, |s| s.name.clone())];
-                    lines.extend(hit.snippet.iter().take(4).map(|(_, line)| line.chars().take(192).collect()));
-                    lines.join(" ")
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            json!({"excerpt":excerpt, "path": f.hits[0].1.file, "x": file_features(index, &files, i, &q), "lines": lines})
+            json!({"path": f.hits[0].1.file, "x": file_features(index, &files, i, &q), "lines": lines})
         })
         .collect::<Vec<_>>();
     let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();
-    let positions = result
-        .hits
-        .iter()
-        .take(10)
-        .map(|h| {
-            let Ok(body) = index.verified_source(index.path_ix[&h.file]) else { return Vec::new() };
-            positions::select(h, &body.lines().collect::<Vec<_>>(), query)
-        })
-        .collect::<Vec<_>>();
+    let positions = result.hits.iter().take(10).map(|h| {
+        let Ok(body) = index.verified_source(index.path_ix[&h.file]) else {return Vec::new()};
+        positions::select(h, &body.lines().collect::<Vec<_>>(), query)
+    }).collect::<Vec<_>>();
     json!({"files": rows, "raw": spans, "positions":positions})
 }
 
