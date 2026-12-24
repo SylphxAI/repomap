@@ -30,8 +30,12 @@ model use separately per query.
 
 ## Replay boundary
 
-The custodian retains the private frame, sealed manifest (including upstream
-Git pins), bare objects and anonymized observations outside version control.
+The private frame, sealed manifest (including upstream Git pins), bare objects
+and anonymized observations were outside version control in ephemeral storage.
+**Correction, December 24:** that storage was recycled after both rescoring
+checks. The aggregate, code and hashes survive; the private files are no longer
+available here. Neither replay nor independent rescoring from this branch alone
+is possible. The instructions below document the original verification only.
 Manifest digest in `SEAL.json`. Do not publish those private inputs. Full
 replay uses a separate fresh directory with the sealed manifest and numbered
 bare stores, then `python3 -B compare.py ROOT PRIOR CANDIDATE MODEL_CACHE`;
