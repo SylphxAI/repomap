@@ -1,5 +1,6 @@
 //! One editor, one grammar. Only the syntax tree is reusable; a local
 //! change can affect bindings and call resolution throughout the file.
+use super::{definitions, line_starts, FileFacts, Lang, Mode};
 use std::sync::Mutex;
 use tree_sitter::{InputEdit, Parser, Point, Tree};
 
@@ -56,10 +57,18 @@ fn point(prefix: &str) -> Point {
     Point::new(row, column)
 }
 
+// A held graph edit does not produce search chunks, site maps, contracts or a
+// cache record. Keep the actual definition and binding passes identical.
+pub(crate) fn graph_facts(lang: Option<Lang>, src: &str, buffer: Option<&BufferTree>) -> FileFacts {
+    let starts = line_starts(src);
+    let mut facts = FileFacts { lang, lines: starts.len() as u32, ..Default::default() };
+    definitions(lang, src, &starts, &mut facts, Mode::Graph(buffer));
+    facts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{lang::Lang, parse::graph_facts};
 
     #[test]
     fn replacements_match_fresh_facts() {

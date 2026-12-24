@@ -35,6 +35,12 @@ pub fn definitions() -> Vec<Value> {
             "description": "Give query for a budgeted task brief with exact AST targets, callers, contracts and tests. Or give target for one symbol or file and get its code, who calls it (with call-site lines), what it calls, subtypes, members, imports, importers and the tests that touch it. Large fixture trees are skipped until targeted (target one, or pass --include-fixtures). Target forms: `path/to/file.ts`, `file.ts:42`, `Class.method`, `Class::method`, or a bare name.",
             "inputSchema": {"type": "object", "oneOf":[{"required":["target"]},{"required":["query"]}], "properties": {
                 "query":{"type":"string","description":"Task or bug report."},
+                "live":{"type":"boolean","description":"With query, return ranked hits from a fixed single-repo base instead of a brief. Observed disk edits rebuild the base."},
+                "limit":{"type":"integer","description":"Live hits: 1 to 100, default 10."},
+                "buffer":{"type":"object","required":["path","source"],"description":"Live only. Replace one file for this call only.","properties":{
+                    "path":{"type":"string","description":"Repository-relative file path."},
+                    "source":{"type":"string","description":"Complete UTF-8 source, not a patch."}
+                }},
                 "tokens":{"type":"integer","minimum":64,"maximum":65536,"description":"Estimated brief budget at 4 bytes per token, default 1600."},
                 "seen":{"type":"array","items":{"type":"object"},"description":"Previously delivered targets[].anchor objects whose bodies you have read."},
                 "target": {"type": "string"},

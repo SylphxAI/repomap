@@ -46,14 +46,9 @@ impl App for Repomap {
     }
 
     fn call(&self, name: &str, args: &Value, call: &Call) -> Result<String, String> {
+        // Warm on first use: a live-only session must never build the full
+        // graph or load its embedding model just because a client connected.
         self.answer(name, args, call)
-    }
-
-    /// Index the project as soon as the client connects, so the first call is fast.
-    fn warm(&self, call: &Call) {
-        if let Ok(root) = self.root(&Value::Null, call) {
-            let _ = self.ws.get(&root);
-        }
     }
 }
 

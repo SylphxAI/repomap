@@ -27,6 +27,31 @@ pub(super) fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
                 a.insert("kind".into(), json!(v));
             }
         }
+        "context" if args.on("live") || args.flag("buffer").is_some() => {
+            let query = args.flag("query").unwrap_or_default();
+            if !args.on("live") || query.trim().is_empty() || !p.is_empty() {
+                bail!("usage: repomap context --live --query TASK [--buffer RELPATH]");
+            }
+            if ["workspace", "seen", "tokens"].iter().any(|k| args.flag(k).is_some()) {
+                bail!("live context accepts one repository and --limit, not --workspace, --seen or --tokens");
+            }
+            if args.flag("limit").is_some() && args.num("limit").is_none() {
+                bail!("--limit needs a positive integer");
+            }
+            a.insert("live".into(), json!(true));
+            a.insert("query".into(), json!(query));
+            if let Some(path) = args.flag("buffer") {
+                if path.starts_with("--") || !tools::valid_buffer_path(path) {
+                    bail!("--buffer requires a repository-relative path");
+                }
+                let input = std::io::Read::take(std::io::stdin().lock(), 1_000_001);
+                let source = std::io::read_to_string(input)?;
+                if source.len() > 1_000_000 {
+                    bail!("expected text of at most 1 MB");
+                }
+                a.insert("buffer".into(), json!({"path":path,"source":source}));
+            }
+        }
         "context" if args.on("query") => {
             if !p.is_empty() {
                 bail!("choose a target or --query");
