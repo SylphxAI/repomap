@@ -170,7 +170,7 @@ def summarize():
     for arm in ['physical',*ARMS]:
         rows = [e for e in events if 'verdict' in e and e['arm']==arm]
         uses = [e.get('usage') for e in calls] if arm=='physical' else [e['tokens'] for e in rows]
-        print(arm, 'tokens',dict(sum((collections.Counter(u) for u in uses),collections.Counter())) if all(uses) else 'incomplete')
+        print(arm, 'tokens',{k:sum(u[k] for u in uses) for k in ('prompt_tokens','completion_tokens','total_tokens')} if all(uses) else 'incomplete')
         if rows:
             print('n',len(rows),'passed ids',[e['id'] for e in rows if e['verdict']=='pass'],
                   'retrieved',sum(e['retrieved'] for e in rows),'outcomes',dict(collections.Counter(e['verdict'] for e in rows)))

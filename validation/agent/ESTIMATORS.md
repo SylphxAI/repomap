@@ -8,3 +8,16 @@ This companion to [service repairs](README.md) uses the same server, binaries, s
 4. Report pass and full-definition retrieval counts, charged input, output and total usage across all tickets. Reduction = 1 − candidate / control aggregate. Charge query to every branch; physical usage counts it once. Flag missing usage instead of estimating. Small related synthetic cases, one local model/seed schedule, no statistical or generality claims. Inspect misses alongside cost: missing context can look cheap.
 
 From `validation/agent`, with setup per README and idle server, run `python3 -u estimators.py .local/estimators` and `python3 estimators.py .local/estimators --summary`. `MODEL_FILE` may point to the served GGUF for hashing. Use a fresh directory or resume only after the previous writer exits. Keep raw.jsonl and manifest.json regardless of outcome.
+
+## Observed results
+
+Protocol pushed as `8dbd2fc` before model calls. All 48 attempts retained. Replay the summary via `python3 estimators.py estimator-receipts --summary`. The manifest identifies the original runner: its final summary raised a TypeError adding nested cache metadata **after** all verdicts were persisted. Only the summary aggregation was corrected; no reruns. The 60 HTTP calls reported 16,546 input and 828 output tokens (17,374 total), none missing.
+
+| Workflow | Full definition | Passed | Input | Output | Total |
+|---|---:|---:|---:|---:|---:|
+| rg whole reads | 8/12 | 1/12 | 5858 | 260 | 6118 |
+| rg windows | 8/12 | 1/12 | 4113 | 262 | 4375 |
+| prior symbols | 10/12 | 1/12 | 4555 | 258 | 4813 |
+| candidate symbols | 10/12 | 1/12 | 4555 | 258 | 4813 |
+
+Candidate used 22.2% fewer input tokens (21.3% fewer total) than whole reads, but 10.7% **more** input (10.0% more total) than windows. Both RepoMap builds produced identical repair prompts and answers, passing ticket 2 only; both rg workflows passed ticket 4 only. No solve-rate gain or candidate-specific saving. The two additional retrieved definitions did not produce passing fixes. All four modules are 55 lines and share structure. Underscore identifiers remain intact for fixed-string rg; invented compound identifiers can miss even if individual words occur. No inference about more flexible grep agents, unrestricted editing, or graph improvements.

@@ -1,0 +1,118 @@
+{
+  "refs": {
+    "prior": "f1ae924b00324149ce53b9a07256b5a65618d17b",
+    "candidate": "3a07d1cc9998318fe45db3f47f40586594bd0499"
+  },
+  "binaries": {
+    "prior": "7189017e44367d820476db78a8b59beec3e3fc9a7ebd42bcdb66675754101ea9",
+    "candidate": "119534914e37fa6dcdae78d71cf33ab43495d8e9080590d1cf788b4e3fcbcf0a",
+    "rg": "a1c942be0be0c5637ac5a080dcad4b05e9fc9d61aef36b119bad86a4c68f2987",
+    "windows": "a1c942be0be0c5637ac5a080dcad4b05e9fc9d61aef36b119bad86a4c68f2987"
+  },
+  "scripts": {
+    "serve.sh": "da5f7dd614b33a9ee146a8a216cdba05154fa9286febd20c587d9404a7482332",
+    "issues.py": "16d17c73962f11e3fe58589238ba1a1134a7c7852335d9fe7b9259231c1aa05d",
+    "trials.py": "faebcbaea156a3039dafec7684488dbc26f338fa100857744b4fefafff8b7378",
+    "judge.py": "1cba270d7042b9309f54685c16adb3ad0f4b6824fd128d27823e881af8da60ca",
+    "estimators.py": "48b2729f4248cea2bca4afb62e43350b1654e1aad0ed962e0751a9cabd7dae76",
+    "policies.py": "9be5a5347658c7ea85f730bf162aece71596940ba87a933a83ec6ab86eb0bd56"
+  },
+  "model": "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046",
+  "python": "3.11.2 (main, Oct  7 2026, 12:35:07) [GCC 12.2.0]",
+  "tickets": [
+    {
+      "id": 0,
+      "issue": "In weight_fee, charge each package for every started 100 grams, one cent per block.",
+      "target": "postage.py",
+      "function": "weight_fee",
+      "style": "api"
+    },
+    {
+      "id": 1,
+      "issue": "Postage handling should cost two cents per package with a minimum of five cents, not an extra five.",
+      "target": "postage.py",
+      "function": "handling_fee",
+      "style": "symptom"
+    },
+    {
+      "id": 2,
+      "issue": "The postage report bulk_rate flag should include shipments of exactly ten packages as well as larger ones.",
+      "target": "postage.py",
+      "function": "bulk_rate",
+      "style": "report"
+    },
+    {
+      "id": 3,
+      "issue": "Parking time should never appear negative. Deduct the first fifteen free minutes only.",
+      "target": "parking.py",
+      "function": "billable_time",
+      "style": "symptom"
+    },
+    {
+      "id": 4,
+      "issue": "On the parking report, permit_discount is three cents per permit but cannot exceed twelve cents.",
+      "target": "parking.py",
+      "function": "permit_discount",
+      "style": "report"
+    },
+    {
+      "id": 5,
+      "issue": "overnight_rate must only apply after 720 minutes, not at exactly 720.",
+      "target": "parking.py",
+      "function": "overnight_rate",
+      "style": "api"
+    },
+    {
+      "id": 6,
+      "issue": "The hosting report compute_fee must bill each instance at four cents per hour.",
+      "target": "hosting.py",
+      "function": "compute_fee",
+      "style": "report"
+    },
+    {
+      "id": 7,
+      "issue": "support_fee should include a final partial day. Charge one cent per started 24 hours.",
+      "target": "hosting.py",
+      "function": "support_fee",
+      "style": "api"
+    },
+    {
+      "id": 8,
+      "issue": "Reserved hosting requires both at least four instances and at least 24 hours.",
+      "target": "hosting.py",
+      "function": "reserved_rate",
+      "style": "symptom"
+    },
+    {
+      "id": 9,
+      "issue": "ticket_cost charges full price to students. Adults cost eight credits and students pay half that.",
+      "target": "theater.py",
+      "function": "ticket_cost",
+      "style": "api"
+    },
+    {
+      "id": 10,
+      "issue": "Count students as well as adults toward the theater group minimum of twelve people.",
+      "target": "theater.py",
+      "function": "group_rate",
+      "style": "symptom"
+    },
+    {
+      "id": 11,
+      "issue": "The theater report empty_seats should subtract both ticket counts from 100, preserving negatives for overbooking.",
+      "target": "theater.py",
+      "function": "empty_seats",
+      "style": "report"
+    }
+  ],
+  "server": {
+    "vocab_type": 2,
+    "n_vocab": 151936,
+    "n_ctx": 4096,
+    "n_ctx_train": 32768,
+    "n_embd": 1536,
+    "n_params": 1777088000,
+    "size": 1111370240,
+    "ftype": "Q4_K - Medium"
+  }
+}
