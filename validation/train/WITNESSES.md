@@ -25,3 +25,7 @@ python -B witnesses_data.py "$out" >screen.json
 ```
 
 Can shard by index. `_any` = any fresh offers; `_extra` = additional complete cases if allowed perfect selection among native top 10 and k offers, `_beyond` = subset thereof where at least one target is outside the entire native pool. `_swap` = realized complete with two swaps (or fewer if not available or filling vacant places). `_won`, `_lost` are paired vs native. `pool` means all targets present among distinct paths in 100 raw native results; `next` uses the next distinct native paths after the first ten.
+
+## Screen verdict: reject
+
+[Counts](witnesses/screen.json), six training projects, 1,922 reports. Five offers from examples enable at most 62 additional completions vs 72 from test paths and 117 from the next native choices. On the 661 multi cases those counts are 25, 32, 54. Swaps with examples lose 69 complete and win 24 (net −45); on multi lose 33 and win 9. Both the opportunity and fixed-policy tests failed. No DEV or benchmark follow-up.
