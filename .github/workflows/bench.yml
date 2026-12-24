@@ -1,4 +1,4 @@
-name: Ancestor intent on development data
+name: Contrastive static test slices on Python DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -36,14 +36,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Measure marginal evidence from Git subjects
+      - name: Project test coverage without execution
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B intent_eval.py target/release/repomap-features out
-          sha256sum intent_eval.py intent.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B slice_eval.py target/release/repomap-features out
+          sha256sum slice.py slice_eval.py intent_eval.py intent.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
