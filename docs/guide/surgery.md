@@ -87,6 +87,18 @@ This fixture has no tests, so the last command returns `[]`. Run your ordinary s
 
 The checker compares indexed files to Git SHA-1 blobs. It covers some fixed positional signatures in Python, TypeScript, Go and Rust, possible removed calls and literal contracts. Check skipped and deferred files. Dynamic calls and indirect dependencies still need compilation and tests.
 
+## Review a Python signature change on main
+
+The full `impact --changed` review also checks direct calls to edited, undecorated Python module functions, including calls through imports. For example, rename `count` to `quantity` in `subtotal`. A call to `subtotal(9, count=2)` now gets an unexpected keyword diagnostic, while `subtotal(9, 2)` still binds. The review checks current arguments against both the base and edited signatures, not argument types or the old caller text. It accounts for defaults, `/`, `*`, variadic parameters and explicit keywords without running project code.
+
+In `--json`, inspect `verification`:
+
+- `diagnostics` includes new `binding` and `arity` failures. Each resolved Python site has a file, line and one-based UTF-8 byte column. The detail names the function, conflict and definition location. The full CLI returns 1 for diagnostics.
+- `python_calls` lists other checked sites: `valid` against the edited signature, or `preexisting` if the same arguments would fail both signatures. This doesn't assert that the call existed at the base revision.
+- `incomplete` identifies skipped evidence such as unpacked arguments, ambiguous names, indirect references and decorated signatures. It prevents a low-risk verdict but isn't itself a confirmed break. Empty optional lists are omitted.
+
+Exit 0 isn't proof of compatibility. Check skipped and deferred coverage. Resolution uses indexed paths and lexical names, not runtime import paths, control flow, monkey-patching or dynamic dispatch. Methods and nested definitions aren't covered by this binding comparison. Graph callers are leads, not a list of failures.
+
 ## Mount a base
 
 For independent agents, [publish a shared snapshot](/guide/snapshots) and mount the same file in each checkout. Use the same embedding settings on both ends.
