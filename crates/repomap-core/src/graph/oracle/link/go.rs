@@ -175,7 +175,7 @@ mod tests {
         let mut files = Vec::new();
         let mut symbols = Vec::new();
         for &(path, src) in sources {
-            let facts = crate::parse::graph_facts(Lang::Go, src, &mut Vec::new());
+            let facts = crate::parse::oracle_facts(Lang::Go, src, &mut Vec::new());
             let base = symbols.len();
             symbols.extend(facts.symbols.iter().map(|s| s.name.clone()));
             files.push(Unit { path: path.into(), family: "go", facts, base, impls: vec![] });
