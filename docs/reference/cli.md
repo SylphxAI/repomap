@@ -8,7 +8,7 @@ repomap setup [--client a,b] [--claude-hooks] [--dry-run] [--remove]
 repomap serve [dir] [--port 7878] [--host 127.0.0.1] [--no-open]
 repomap export [dir] [--out repomap.html] [--json]    self-contained HTML (or graph JSON)
 repomap map [focus-dir] [-C root] [--limit N] [--tokens N] [--json]
-repomap search <query…> [--path P] [--kind K] [--limit N] [--json]
+repomap search <query…> [--path P] [--kind K] [--limit N] [--tokens N] [--json]
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
@@ -32,6 +32,8 @@ repomap version
 Use `repomap impact --changed --tests-only --json` for candidate test files. In Python test directories, impact follows imports through helper modules to files with conventional test names or test functions. Custom discovery and dynamic imports can require additional tests. An empty list does not mean the change is safe.
 
 Use `repomap search "$(cat issue.txt)"` for a bug report. When the trimmed query spans multiple lines or exceeds 128 bytes, search automatically prioritizes reported locations, calls and title words within each file. A uniquely supported syntax node can narrow the displayed lines. The symbol still identifies the full declaration for edits.
+
+For a small reading budget, use `repomap search "$(cat issue.txt)" --tokens 256`. In a single repository this prints numbered source lines in hit order, keeping the declaration and lines near the strongest match when a body is too long. Line gaps indicate omissions. Use `--limit 1` to spend the budget on the first hit. The cap is four UTF-8 bytes per estimated token, including headings. `--json` and MCP search are unchanged.
 
 Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to index huge fixture trees (`tests/cases`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` with 1,000+ files, under 10% named like tests), which are deferred by default. A target or `--path` inside one indexes it on demand; results say how many files were not analysed.
 

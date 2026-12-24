@@ -1,5 +1,7 @@
 //! Tool dispatch shared by the MCP server and the HTTP API.
 
+mod excerpts;
+
 use crate::workspace::Workspace;
 use repomap_core::query::Direction;
 use repomap_core::{ContextOptions, ImpactOptions, MapOptions, SearchOptions, TraceOptions};
@@ -40,13 +42,14 @@ pub struct Output {
     pub json: Value,
 }
 
-/// MCP returns one representation. Keep the full output for CLI, HTTP
-/// and workspace joins, where callers can inspect either field.
+/// MCP and budgeted CLI search return one representation. Other callers
+/// (including workspace joins) can inspect either field.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SearchRender {
     Both,
     Text,
     Json,
+    Excerpts(usize),
 }
 
 impl SearchRender {
@@ -69,6 +72,9 @@ pub(crate) fn call_for(ws: &Workspace, name: &str, args: &Value, root: &std::pat
     let roots = crate::roots::named_roots(args, root);
     if roots.len() < 2 {
         return call_root(ws, name, args, root, render);
+    }
+    if matches!(render, SearchRender::Excerpts(_)) {
+        return Err("search --tokens requires a single repository".into());
     }
     let tool = canonical(name).unwrap_or(name);
     crate::roots::join(
@@ -179,13 +185,19 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
         }
         "search" => {
             let query = s(args, &["query", "q", "text"]).ok_or("`query` is required")?;
-            let opts = SearchOptions {
+            let mut opts = SearchOptions {
                 limit: n(args, &["limit"]).unwrap_or(10).clamp(1, 100),
                 path: s(args, &["path", "path_filter"]).map(String::from),
                 kind: s(args, &["kind"]).map(String::from),
                 snippet_lines: if args.get("include_content").and_then(|v| v.as_bool()) == Some(false) { 0 } else { 4 },
                 include_tests: args.get("include_tests").and_then(|v| v.as_bool()).unwrap_or(true),
             };
+            if let SearchRender::Excerpts(tokens) = render {
+                // The normal snippet selector gives us the first line and the best body match.
+                opts.snippet_lines = 2;
+                let text = excerpts::render(index, &index.search(query, &opts), tokens)?;
+                return Ok(Output { text, json: Value::Null });
+            }
             // Keep the existing Value conversion for JSON, including the
             // numeric representation of f32 scores and object key order.
             let result = index.search(query, &opts);
