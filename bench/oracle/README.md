@@ -89,3 +89,27 @@ for `[project, target, relation, false positives, false negatives]` and
 These scores apply only to the scoped compiler queries above, not all
 languages or all possible projects. The language fixtures and scale corpus
 are not included in the accuracy scores.
+
+### Ordinary startup and shared memory
+
+See [measurement definitions and baseline build](baseline.md). We compared
+`f1ae924` with `7046548` (the release binary above). The second run fixed CPU
+affinity and moved the temporary workspace to memory to limit I/O variation.
+
+```sh
+python3 -B bench/oracle/baseline.py /tmp/repomap-base "$bin" --pairs 10 --files 2048 > /tmp/paired-disk.json
+TMPDIR=/dev/shm taskset -c 10-13 python3 -B bench/oracle/baseline.py /tmp/repomap-base "$bin" --pairs 16 --files 2048 > /tmp/paired-tmpfs.json
+```
+
+Median changes within pairs (negative means lower). Both files include all
+samples. Neither run flushed the OS page cache.
+
+| Run | Cold first map | Publish | Mounted first map | Four workers' PSS | Snapshot bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Disk](receipts/paired-disk.json) | +1.31% | +1.65% | −39.96% | −52.13% | unchanged |
+| [Pinned, tmpfs](receipts/paired-tmpfs.json) | −0.48% | −8.75% | −50.90% | −52.79% | unchanged |
+
+Only the controlled run passed all five no-increase checks. Cold startup
+results are mixed, not evidence of a guaranteed speedup. The snapshot stayed
+at 21,933,714 bytes. These measurements cover the existing map path, not
+the private graph built by `impact --oracle`.
