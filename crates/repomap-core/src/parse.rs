@@ -166,13 +166,10 @@ const WINDOW: u32 = 60;
 
 pub(crate) fn git_blob(src: &str) -> String {
     use sha1::Digest;
-    sha1::Sha1::new()
-        .chain_update(format!("blob {}\0", src.len()))
-        .chain_update(src)
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    let mut blob = sha1::Sha1::new();
+    blob.update(format!("blob {}\0", src.len()));
+    blob.update(src);
+    format!("{:x}", blob.finalize())
 }
 
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
