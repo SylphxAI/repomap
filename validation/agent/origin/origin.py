@@ -22,21 +22,21 @@ FILES = '320e7468a0dad4e8fe020d6374d523757613f93e409ba1cd56b6d31c2f123841'
 PANEL = '1a2cc5b4ba8e4ea28dd1216037187cb00b534a2231ff40d165a0e2b12af6e618'
 
 
-def start(work):
+def start(work,select=frame.select,panel_sha=PANEL,source='corpus.go',mode='origin'):
     env=dict(os.environ,CGO_ENABLED='0',GOPROXY='off',GOTOOLCHAIN='local',GOENV='off',GOWORK='off',GOFLAGS='')
-    sp.run(['go','build','-o',work/'grade','corpus.go'],check=True,env=env)
+    sp.run(['go','build','-o',work/'grade',source],check=True,env=env)
     judges={}
     tasks={}
     for g in frame.GROUPS:
         (work/g).mkdir()
-        p=judges[g]=sp.Popen([work/'grade',work/g,g],stdin=sp.PIPE,stdout=sp.PIPE,env=env)
+        p=judges[g]=sp.Popen([work/'grade',work/g,g,mode],stdin=sp.PIPE,stdout=sp.PIPE,env=env)
         tasks[g]=[]
         while True:
             t=json.loads(p.stdout.readline())
             if t is None: break
             tasks[g].append(t)
-    panel,meta=frame.select(tasks,work)
-    assert meta['frame_sha']==FRAME and meta['files_sha']==FILES and meta['sample_sha']==PANEL
+    panel,meta=select(tasks,work)
+    assert meta['frame_sha']==FRAME and meta['files_sha']==FILES and meta['sample_sha']==panel_sha
     return judges,panel,dict(meta,model=x.MODEL)
 
 

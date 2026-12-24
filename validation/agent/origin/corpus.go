@@ -442,15 +442,27 @@ func compilePatch(t Task, src Source, edits []int, arguments []string) Check {
 }
 
 func check(t Task, src Source, edits []int, arguments []string) Check {
+	return grade(t, src, edits, arguments, false)
+}
+
+// Route tasks use a uniform tag. The client grades the requested value
+// separately; this part checks shape, applies it, then checks sites and types.
+var routeTag = regexp.MustCompile(`^(DEBUG|INFO|WARN|ERROR):(net|fs|db|ui)$`)
+
+func grade(t Task, src Source, edits []int, arguments []string, route bool) Check {
 	if len(arguments) != len(edits) {
-		return Check{Msg: "expected one caller name per edit"}
+		return Check{Msg: "expected one string per edit"}
 	}
 	seen := map[int]bool{}
 	for k, i := range edits {
 		if i < 0 || i >= len(t.Sites) || seen[i] {
 			return Check{Msg: "invalid or duplicate site"}
 		}
-		if arguments[k] != t.Sites[i].argument() {
+		if route {
+			if arguments[k] != arguments[0] || !routeTag.MatchString(arguments[k]) {
+				return Check{Msg: "invalid tag"}
+			}
+		} else if arguments[k] != t.Sites[i].argument() {
 			return Check{Msg: "incorrect caller name"}
 		}
 		seen[i] = true
@@ -484,8 +496,12 @@ func main() {
 	if runtime.Version() != "go1.27.4" || runtime.GOARCH != "amd64" || runtime.GOOS != "linux" || os.Getenv("CGO_ENABLED") != "0" || os.Getenv("GOPROXY") != "off" {
 		log.Fatal("expected Go 1.27.4 linux/amd64, CGO_ENABLED=0 GOPROXY=off")
 	}
-	if os.Getenv("GOTOOLCHAIN") != "local" || len(os.Args) != 3 || !filepath.IsAbs(os.Args[1]) {
+	if os.Getenv("GOTOOLCHAIN") != "local" || (len(os.Args) != 3 && len(os.Args) != 4) || !filepath.IsAbs(os.Args[1]) {
 		log.Fatal("expected GOTOOLCHAIN=local, absolute empty work directory and study")
+	}
+	route := len(os.Args) == 4 && os.Args[3] == "route"
+	if len(os.Args) == 4 && !route && os.Args[3] != "origin" {
+		log.Fatal("invalid mode")
 	}
 	work, err := os.OpenRoot(os.Args[1])
 	must(err)
@@ -538,6 +554,6 @@ func main() {
 		if !ok {
 			log.Fatal("unknown task")
 		}
-		must(out.Encode(check(t, sources[t.Package], job.Edits, job.Arguments)))
+		must(out.Encode(grade(t, sources[t.Package], job.Edits, job.Arguments, route)))
 	}
 }

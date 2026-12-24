@@ -186,3 +186,24 @@ func TestControls(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteGrade(t *testing.T) {
+	src := Source{"a.go": "package sample; type X int;func(X) Log(){}", "b.go": "package sample;func g(x X){ x.Log(); x.Log() }"}
+	panel, c := analyze("sample", src, true)
+	if !c.Pass || len(panel) != 1 {
+		t.Fatal(c)
+	}
+	task := panel[0]
+	args := []string{"INFO:net", "INFO:net"}
+	if !grade(task, src, task.Hits, args, true).Pass || check(task, src, task.Hits, args).Pass {
+		t.Fatal("mode")
+	}
+	if strings.Count(patched(task, src, task.Hits, args)["b.go"], `x.Log("INFO:net")`) != 2 {
+		t.Fatal("wrong patch")
+	}
+	for _, bad := range [][]string{{"INFO:net", "WARN:net"}, {"hello", "hello"}, {"g", "g"}, nil} {
+		if grade(task, src, task.Hits, bad, true).Pass {
+			t.Fatal(bad)
+		}
+	}
+}
