@@ -40,6 +40,14 @@ impl Postings {
         }
     }
 
+    // Buckets include subwords. An exact name must have the same entire
+    // ASCII-folded mask, so skip unrelated rows before decoding mounted
+    // symbols. The caller still checks the name for mask collisions and case.
+    fn exact_candidates<'a>(&'a self, lower: &str, masks: Option<&'a [u64]>) -> impl Iterator<Item = u32> + 'a {
+        let required = trigrams(lower);
+        self.ids[bucket(lower)].iter().copied().filter(move |&id| masks.is_none_or(|m| m[id as usize] == required))
+    }
+
     fn candidates(&self, n: usize, terms: &[String]) -> Vec<usize> {
         let mut out = Vec::new();
         let mut hits = vec![0u8; n];
@@ -137,11 +145,11 @@ impl Bm25 {
             && wanted.keys().all(|k| (2..=64).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
         {
             if let Some(lists) = self.symbol_postings.get() {
+                let masks = self.name_trigrams.get().map(Box::as_ref);
                 for (name, ids) in wanted {
                     ids.extend(
-                        lists.ids[bucket(name)]
-                            .iter()
-                            .copied()
+                        lists
+                            .exact_candidates(name, masks)
                             .filter(|&id| index.symbols[id as usize].name.eq_ignore_ascii_case(name))
                             .take(cap.saturating_add(1)),
                     );
@@ -198,6 +206,31 @@ impl Bm25 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_masks_skip_subwords_before_symbol_access() {
+        let names = ["readFile", "read", "read_file", "READ", "file_read", "read"];
+        let mut p = Postings::new();
+        for (i, name) in names.iter().enumerate() {
+            p.add(name, &[i as u32], |_| false);
+        }
+        let masks = names.map(|n| trigrams(&n.to_ascii_lowercase()));
+        assert_eq!(p.exact_candidates("read", None).count(), names.len());
+        let candidates = || p.exact_candidates("read", Some(&masks));
+        assert_eq!(candidates().collect::<Vec<_>>(), [1, 3, 5]);
+        assert_eq!(candidates().filter(|&i| names[i as usize] == "read").collect::<Vec<_>>(), [1, 5]);
+        assert_eq!(candidates().filter(|&i| names[i as usize].eq_ignore_ascii_case("read")).take(2).collect::<Vec<_>>(), [1, 3]);
+    }
+
+    #[test]
+    fn exact_masks_leave_collisions_for_verification() {
+        // Both two-byte names hash to the same bucket and have no trigrams.
+        let mut p = Postings::new();
+        p.add("o1", &[0], |_| false);
+        p.add("0n", &[1], |_| false);
+        let masks = [trigrams("o1"), trigrams("0n")];
+        assert_eq!(p.exact_candidates("o1", Some(&masks)).collect::<Vec<_>>(), [0, 1]);
+    }
 
     #[test]
     fn exact_identifiers_match_full_scan_across_collisions_and_caps() {
@@ -368,8 +401,9 @@ impl Index {
         use std::borrow::Cow;
         if self.symbols.mapped() && (2..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
             if let Some(p) = self.bm25.symbol_postings.get() {
-                let key = bucket(&name.to_ascii_lowercase());
-                let ids = p.ids[key].iter().copied().filter(|&i| self.symbols[i as usize].name == name).collect::<Vec<_>>();
+                let masks = self.bm25.name_trigrams.get().map(Box::as_ref);
+                let ids: Vec<_> =
+                    p.exact_candidates(&name.to_ascii_lowercase(), masks).filter(|&i| self.symbols[i as usize].name == name).collect();
                 return (!ids.is_empty()).then_some(Cow::Owned(ids));
             }
         }
