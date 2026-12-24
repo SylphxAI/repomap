@@ -1,0 +1,35 @@
+6b4a0cc813eded5f24d997f610f370e0fea67bca
+git version 2.56.1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: x86_64-unknown-linux-gnu
+release: 1.101.0
+LLVM version: 23.1.8
+Python 3.11.18
+filelock==4.7.0
+fsspec==2026.9.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+scipy==1.15.3
+sympy==1.14.0
+torch==2.8.0+cpu
+typing_extensions==4.16.0
+5cbaa27b7f2bc2a3a25043c140b2de9190bb46c8e82543ad3544a79c5c565715  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+52e8d5f52a6ef9ca1015f95a34d911b15a6cdd7fc294e86b2ee010ddb65c5158  scripts_eval.py
+7936b022a777f16f68aad373a3711c2975ebb53eed6f81a87bf494b197d96f45  scripts_join.py
+a9ed51a7aa6872985daab36a7d3acf595b45435f6b101d9875c49120ae90bc0a  views.py
+0e1ec9f6681a5f587c1958ba6f10b9358df5bb1693a4ac2d924835108c862826  issue/reports.py
+85690e1ea7839a0c3840f0712d8ca6848ff60ace7952e3553fdf61ae71fc2d04  issue/manifest.jsonl
+11e78a6a21686c7403584afd6af5e5e417e94042dd28a87e4573448213a0d80c  python_dev/panel.py
+8a3e59e7b7ae9bf09996b7b5e2ce9b1835f26e7970ba8c09fcf565bb26ab27b2  intent_eval.py
+c934bf465bd70c68fef3da801157b32fb6f18759485daea6491209039e22ca44  run.py
+86f82a711379ecda2d44e20c658dcd6b6737016a0f7e077ffe12b8c3b5b79995  native.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+230bd41aa0a1ad93f303ceac560a95088baa2b8de5437087c025f96ce4805c20  out/summary.json
