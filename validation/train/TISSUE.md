@@ -13,3 +13,7 @@ In addition `torch==2.8.0+cpu` from the official CPU index. Run `python -B -m un
 ## Training result and frozen transfer
 
 [Screen](tissue/screen.json) passed **against lexical comparators**, not the product. 1138/1922 complete vs lexical 951, file 1017 and skipping tests 1029. Multi 191/661 vs 117, 139 and 140. `*_wins` / `*_losses` compare terms vs the named arm. Same training queries as the currents screen, different pool. This doesn't imply a five-point gain over native. Refit with `python -B tissue_fit.py freeze data --out tissue`; track unpickled numeric arrays for reproducible CI prediction. Transfer uses `story_model.blend` on the terms logits as specified, **not** raw order (secondary). No DEV fitting. Dispatch `bench.yml` on this revision.
+
+## Open transfer — rejected
+
+[CI 51651081146](https://github.com/SylphxAI/repomap/actions/runs/51651081146) at `18c5225`, [aggregates](results/51651081146/summary.json). The specified combination of native and learned ranks had 3 gains and 3 losses on reports, 61→61/82; Python 6 gains and 7 losses, 141→140/182. Multi 25→25/43 and 20→22/40. Poor shift to subjects (222→187/514, multi 66→33/292). Raw learned order 59, 134, 172 complete. The lexical advance did not produce incremental gains over hybrid retrieval. No blind evaluation.
