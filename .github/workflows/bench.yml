@@ -19,18 +19,18 @@ jobs:
           python3 -m unittest discover -s scripts -p test_dev_localization.py
           build() {
             git worktree add --detach "$RUNNER_TEMP/$1" "$2"
-            (cd "$RUNNER_TEMP/$1" && cargo build --locked --release --target-dir "$GITHUB_WORKSPACE/target" --bin repomap)
+            (cd "$RUNNER_TEMP/$1" && touch crates/{repomap,repomap-core}/src/*.rs && cargo build --locked --release --target-dir "$GITHUB_WORKSPACE/target" --bin repomap)
             cp target/release/repomap "$1"
             echo "$1 $2" >> refs.log
             sha256sum "$1" >> refs.log
           }
-          build baseline f1ae924b00324149ce53b9a07256b5a65618d17b
-          build current ae58e907f0903689d9ab3810a67a72fe50999c48
-          build source 3aca359f5f715d0cd5d230d7a7ee818e7bfa8b4b
+          build current 4b5ef6b10d6895f3d39a045fc3d90d1e5b0df8ed
+          build usage 7956de848d531874b4ec1841969ed136059926b5
+          ! cmp -s current usage || exit 1
       - name: Compare held-fixed DEV reports
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/dev_localization.py --bin baseline=baseline --bin current=current --bin source=source > dev.jsonl
+        run: python3 scripts/dev_localization.py --bin current=current --bin usage=usage > dev.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dev

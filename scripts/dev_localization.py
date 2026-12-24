@@ -6,7 +6,7 @@ Python 3.10+, git, and authenticated gh (one public issue GET per task unless
 CI: repeat --bin LABEL=/absolute/path/to/repomap for paired comparisons.
 JSONL: one row per fix. Compare alternatives within query type, not pooled;
 report is primary, subject is a shorter, retrospective query. Gold = all
-modified files in the scoped source tree. No partial output on failure.
+modified files in the scoped production tree. Add test, example and doc context only from parent. No partial output on failure.
 """
 
 import argparse
@@ -99,6 +99,27 @@ def source_tree(git, commit, scope):
     return files
 
 
+def contexts(git, commit):
+    out = {}
+    for entry in git('ls-tree', '-rz', commit).split(b'\0')[:-1]:
+        meta, name = entry.split(b'\t', 1)
+        mode, kind, oid = meta.split()
+        if kind != b'blob' or mode not in (b'100644', b'100755'):
+            continue
+        path = name.decode('utf-8')
+        parts = path.split('/')
+        if not all(re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part) for part in parts):
+            continue
+        if {'vendor', 'node_modules', 'third_party', 'target', 'generated', 'fixtures'} & set(parts):
+            continue
+        if re.search(r'(?i)\.(?:tsx?|js|rb|php|c|h|java|kt|rs|md|adoc)$', path) and (
+            {'test', 'tests', 'spec', 'docs', 'examples', 'example'} & set(parts)
+            or parts[-1].lower().startswith('readme.')
+        ):
+            out[path] = oid
+    return out
+
+
 def snapshot(git, pin):
     parent, fix = pin['parent'], pin['fix']
     headers, message = git('cat-file', 'commit', fix).decode().split('\n\n', 1)
@@ -112,6 +133,7 @@ def snapshot(git, pin):
     require(1 <= len(gold) <= 5, 'unexpected target count')
     # Only the parent blobs enter the search space. No patches, git metadata,
     # links, configuration, executable bits, smudge filters or submodules.
+    before.update(contexts(git, parent))
     batch = io.BytesIO(git('cat-file', '--batch', input=b'\n'.join(before.values()) + b'\n'))
     files = {}
     for path, oid in before.items():
