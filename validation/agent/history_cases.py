@@ -71,6 +71,8 @@ OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
 def parse(expr, keys):
     if len(expr) > 180 or not re.fullmatch(r'[A-Za-z0-9_., +*<>=!()\-]+', expr):
         raise ValueError
+    # Disallow both tuple shorthand and keyword constructs that cannot be
+    # substituted verbatim into a single expression slot.
     tree = ast.parse(expr, mode='eval').body
     nodes = list(ast.walk(tree))
     if len(nodes) > 50:
@@ -167,11 +169,12 @@ def grade(case, answer, seen):
 
 def check():
     before, after = map(corpus, ARCHIVES)
-    for case in CASES:
+    after_lines = [311,475,2153,386,335,763,231,2398]
+    for case, new_n in zip(CASES, after_lines, strict=True):
         path,n,fixed,_,rows = case
         old = before[path].split('\n')[n-1].strip()
         prefix = f'{path}:{n}: '
-        if (fixed not in map(str.strip, after[path].split('\n')) or
+        if (fixed != after[path].split('\n')[new_n-1].strip() or
                 grade(case,prefix+old,True) != 'regression' or
                 grade(case,prefix+fixed,True) != 'pass' or
                 grade(case,prefix+fixed,False) != 'unseen'):

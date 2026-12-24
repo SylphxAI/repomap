@@ -122,7 +122,8 @@ def usage(calls):
 
 def run():
     files = check()
-    if digest(LOCAL/'coder15.gguf') != GGUF or not request('/v1/models')['data']:
+    models = request('/v1/models')['data']
+    if digest(LOCAL/'coder15.gguf') != GGUF or [m['id'] for m in models] != ['local-coder']:
         raise ValueError('check serve.sh')
     manifest = dict(refs=REFS,archives=ARCHIVES,model=GGUF,python=sys.version,
                     scripts={k:digest(k) for k in ('serve.sh','history_cases.py','historical.py','REAL.md')},
@@ -175,14 +176,17 @@ def summary():
     if len(rows)!=24 or set(by)!={(i,a) for i in range(8) for a in ARMS}:
         raise ValueError('incomplete')
     print('physical',len(calls),usage(calls))
+    if any('error' in e for e in events) or any(not e['tokens'] for e in rows):
+        print('INCOMPLETE COSTS: no efficiency comparisons')
     for a in ARMS:
         group = [e for e in rows if e['arm']==a]
         total = ({k:sum(e['tokens'][k] for e in group) for k in FIELDS}
                  if all(e['tokens'] for e in group) else 'incomplete')
         print(a,collections.Counter(e['verdict'] for e in group),'visible',sum(e['seen'] for e in group),total)
     prompts = {(e['id'],e['arm']):e['request']['messages'] for e in calls}
+    outcomes = {0:'tie', 1:'win', -1:'loss'}
     for a,b in [('current','old'),('budgeted','current')]:
-        print(a,'vs',b,collections.Counter(['tie','win','loss'][by[i,a]-by[i,b]] for i in range(8)),
+        print(a,'vs',b,collections.Counter(outcomes[by[i,a]-by[i,b]] for i in range(8)),
               'identical prompts',sum((i,a) in prompts and prompts[i,a]==prompts.get((i,b)) for i in range(8)))
 
 
