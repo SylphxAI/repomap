@@ -1,0 +1,40 @@
+[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.documentation`[0m
+  [1m[94m--> [0mcrates/repomap/Cargo.toml:8:1
+   [1m[94m|[0m
+[1m[94m 8[0m [1m[94m|[0m homepage.workspace = true
+   [1m[94m|[0m [1m[33m^^^^^^^^[0m
+[1m[94m...[0m
+[1m[94m12[0m [1m[94m|[0m documentation.workspace = true
+   [1m[94m|[0m [1m[94m-------------[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
+[1m[96mhelp[0m: consider removing `package.homepage`
+[1m[33mwarning[0m: `sylphx-repomap` (manifest) generated 1 warning
+[1m[92m   Compiling[0m sylphx-repomap-core v2.0.0 (/home/runner/work/repomap/repomap/crates/repomap-core)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 49.25s
+[1m[92m     Running[0m tests/edit_cross.rs (target/release/build/sylphx-repomap-core/77acd212597c0fd5/out/edit_cross-77acd212597c0fd5)
+
+running 9 tests
+test kotlin_synthetic_semicolons_preclude_exact_buffer_offsets ... ok
+test inherited_config_is_not_an_editable_buffer_even_without_imports ... ok
+test go_interface_needs_the_complete_method_set_across_files ... ok
+test python_import_is_shadowed_by_a_parameter_then_restored ... ok
+test rust_local_module_reexport ... ok
+test preparing_imports_requires_the_indexed_manifest_revision ... ok
+test stale_inherited_alias_config_must_not_silently_drop_a_call ... ok
+test unchanged_specifier_cannot_hide_a_retargeted_reexport ... ok
+test typescript_unused_path_alias_through_star_and_named_exports ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+[1m[92m     Running[0m tests/edit_graph.rs (target/release/build/sylphx-repomap-core/9f33a3305edd5aa2/out/edit_graph-9f33a3305edd5aa2)
+
+running 3 tests
+test many_callers_share_a_single_import_and_count_repeated_calls ... ok
+test overlays_match_clean_links_and_refuse_changed_declarations ... ok
+2001 files, 1 lines, 1000 alternating replacements including parse; editor setup 30.548µs; p50 9.749µs, p95 17.042µs, max 70.933µs
+2001 files, 121 lines, 1000 alternating replacements including parse; editor setup 32.271µs; p50 430.745µs, p95 442.947µs, max 872.34µs
+test held_edit_latency ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
