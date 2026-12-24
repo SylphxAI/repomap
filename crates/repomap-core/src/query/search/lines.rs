@@ -16,6 +16,10 @@ pub(super) struct Location {
 }
 
 impl Location {
+    pub(super) fn targets(&self, index: &Index, file: u32) -> bool {
+        index.path_ix.get(&self.path).map_or_else(|| self.matches(&index.files[file as usize].path), |id| *id == file)
+    }
+
     pub(super) fn matches(&self, path: &str) -> bool {
         // Checkout paths and URLs may have a prefix. Require a component
         // boundary so that e.g. "notpkg/api.py" cannot match "pkg/api.py".

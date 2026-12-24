@@ -3,7 +3,6 @@ mod anchors;
 mod callers;
 mod exact;
 mod first;
-mod focus;
 mod intent;
 mod issues;
 mod lines;
@@ -367,15 +366,20 @@ impl Index {
         }
         issues::rerank(self, q, &qt, &mut ranked);
         let report = !symbolish && (q.len() > 128 || q.contains(['\r', '\n'])) && opts.limit > 0 && opts.kind.is_none();
-        if report {
-            let wider = SearchOptions { limit: opts.limit.max(100), path: opts.path.clone(), kind: None, ..*opts };
+        let edit = opts.limit > 0 && opts.kind.is_none() && intent::request(q).is_some();
+        if report || edit {
+            let wider =
+                SearchOptions { limit: opts.limit.max(if report { 100 } else { 32 }), path: opts.path.clone(), kind: None, ..*opts };
             joint::select(self, &mut ranked, &wider, q);
-            reports::rerank(self, q, &qt, &mut ranked);
-            anchors::refine(self, q, &qt, &mut ranked, path_ok);
-            ranked.truncate(opts.limit);
+            if report {
+                reports::rerank(self, q, &qt, &mut ranked);
+                anchors::refine(self, q, &qt, &mut ranked, path_ok);
+            }
         } else {
             joint::select(self, &mut ranked, opts, q);
         }
+        let plan = sites::select(self, q, &qt, report, &mut ranked);
+        ranked.truncate(opts.limit);
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
             .map(|(file, c, score)| {
@@ -394,9 +398,9 @@ impl Index {
                 }
             })
             .collect();
-        sites::refine(self, q, &qt, &mut hits, report, opts.limit);
+        plan.apply(&mut hits, opts.limit);
         if opts.snippet_lines > 0 {
-            snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines);
+            snippets::fill(self, &mut hits, &qtoks.into_iter().collect(), opts.snippet_lines, &plan.files);
         }
         SearchResult { query: query.to_string(), hits, deferred_files: self.deferred_files(), deferred_dirs: self.deferred_dirs() }
     }

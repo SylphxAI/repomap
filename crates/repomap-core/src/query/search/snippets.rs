@@ -1,11 +1,9 @@
 use super::*;
 
-/// Read each result file once. Keep only one file's lines at a time, and
+/// Reuse verified source, or read each remaining result file once and
 /// restore hits in rank order by writing through the original positions.
-pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String>, n: usize) {
+pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String>, n: usize, files: &sites::Sources) {
     let scorer = Scorer::new(terms);
-    // Keep the allocation only until this query returns. Every hit file is
-    // reopened and validated in full, including bytes after its last hit.
     // Reserve one extra byte so unchanged files fit together with the EOF
     // probe. Stale sizes can never truncate output, even mid-codepoint.
     let hint = hits.iter().filter_map(|h| index.path_ix.get(&h.file)).map(|&id| index.files[id as usize].bytes).max().unwrap_or(0);
@@ -16,8 +14,14 @@ pub(super) fn fill(index: &Index, hits: &mut [SearchHit], terms: &HashSet<String
         let file = &group[0].file;
         let skip = group.iter().map(|h| h.start.saturating_sub(1)).min().unwrap();
         let end = group.iter().map(|h| h.end).max().unwrap();
-        let Ok(file) = std::fs::File::open(index.root.join(file)) else { continue };
-        let Ok(src) = source(file, &mut buf) else { continue };
+        let cached = (!files.is_empty()).then(|| index.path_ix.get(file).and_then(|id| files.get(id))).flatten();
+        let src = if let Some(src) = cached {
+            src.as_str()
+        } else {
+            let Ok(file) = std::fs::File::open(index.root.join(file)) else { continue };
+            let Ok(src) = source(file, &mut buf) else { continue };
+            src
+        };
         // Only materialize the span containing the hits, even near EOF.
         let lines: Vec<_> = src.lines().take(end as usize).skip(skip as usize).collect();
         for h in group {
@@ -294,7 +298,7 @@ mod tests {
                     reference(&body.lines().collect::<Vec<_>>(), h.start, &terms, n)
                 })
                 .collect();
-            fill(&index, &mut hits, &terms, n);
+            fill(&index, &mut hits, &terms, n, &HashMap::new());
             assert_eq!(hits.iter().map(|h| &h.snippet).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
         }
     }
