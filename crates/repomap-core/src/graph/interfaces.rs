@@ -30,7 +30,15 @@ impl<'a> Interfaces<'a> {
         let Some(set) = self.methods.get(&(dir, &go.package, owner)) else { return false };
         required.iter().any(|(k, _)| k == method) && required.iter().all(|(k, s)| set.contains(&(k, s)))
     }
-    pub fn refine(&self, index: &Index, i: usize, c: &crate::parse::CallFact, unbound: bool, cands: &mut Vec<u32>, imported: &[bool]) {
+    pub fn refine(
+        &self,
+        index: &Index,
+        i: usize,
+        c: &crate::parse::CallFact,
+        unbound: bool,
+        cands: &mut Vec<u32>,
+        imported: impl Fn(usize) -> bool,
+    ) {
         let entry = &index.files[i];
         let dir = parent_dir(&entry.path);
         let same_package = matches!(entry.lang, Some(Lang::Go | Lang::Java | Lang::Rust | Lang::Kotlin | Lang::Swift | Lang::CSharp));
@@ -38,7 +46,7 @@ impl<'a> Interfaces<'a> {
             prefer(cands, |s| {
                 let symbol = &index.symbols[*s as usize];
                 let target = symbol.file as usize;
-                let visible = target == i || imported[target] || (same_package && parent_dir(&index.files[target].path) == dir);
+                let visible = target == i || imported(target) || (same_package && parent_dir(&index.files[target].path) == dir);
                 let owner = symbol.owner.as_deref();
                 let implements = entry.lang == Some(Lang::Go)
                     && parent_dir(&index.files[target].path) == dir

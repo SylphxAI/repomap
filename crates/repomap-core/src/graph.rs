@@ -113,7 +113,6 @@ fn set_file_edges(index: &mut Index, file_edges: Vec<FileEdge>) {
 enum Pass<'a> {
     Broad,
     Refine(&'a [SymEdge], &'a [FileEdge]),
-    Edit,
 }
 fn edges(
     index: &Index,
@@ -126,8 +125,6 @@ fn edges(
     let n = index.files.len();
     let refinement = match pass {
         Pass::Broad => None,
-        // Non-Go edits only need lexical and overload filtering.
-        Pass::Edit if index.files[rows.start].lang != Some(Lang::Go) => Some(interfaces::Interfaces::default()),
         _ => Some(interfaces::Interfaces::new(index, facts)),
     };
     let mut prior = match pass {
@@ -138,8 +135,7 @@ fn edges(
     let mut file_edges = Vec::with_capacity(prior.map_or(0, |p| p.1.len()));
     let mut imported = vec![false; n];
     let mut calls = vec![0u32; n];
-    let mut seen = HashSet::new();
-    let mut cands = Vec::new();
+    let mut scratch = CallScratch::default();
     let mut targets = Vec::new();
     for i in rows {
         let f = facts[i];
@@ -161,9 +157,59 @@ fn edges(
             old.copy_row(i, prior.is_some(), &mut sym_edges, &mut file_edges);
             continue;
         }
+        targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
+        scratch.link(
+            index,
+            i,
+            f,
+            sources,
+            refinement.as_ref(),
+            |j| Some((facts[j].lang, facts[j].reexports.as_slice(), &imports[j])),
+            |j| imported[j],
+            |to_file| {
+                if calls[to_file] == 0 && !imported[to_file] {
+                    targets.push(to_file as u32);
+                }
+                calls[to_file] += 1;
+            },
+            &mut sym_edges,
+        );
+        targets.sort_unstable();
+        file_edges.extend(targets.drain(..).map(|to| FileEdge {
+            from: i as u32,
+            to,
+            imports: u32::from(std::mem::take(&mut imported[to as usize])),
+            calls: std::mem::take(&mut calls[to as usize]),
+        }));
+    }
+    (sym_edges, file_edges)
+}
+
+#[derive(Default)]
+struct CallScratch {
+    seen: HashSet<(u32, u32)>,
+    cands: Vec<u32>,
+}
+
+impl CallScratch {
+    // allow-reason: Static dispatch keeps dense array lookups in the full linker and lets
+    // a held editor resolve just one row without repository-sized scratch.
+    #[allow(clippy::too_many_arguments)]
+    fn link<'a>(
+        &mut self,
+        index: &Index,
+        i: usize,
+        f: &'a FileFacts,
+        sources: &'a bindings::Imports,
+        refinement: Option<&interfaces::Interfaces<'_>>,
+        lookup: impl Fn(usize) -> Option<(Option<Lang>, &'a [crate::parse::ExportFact], &'a bindings::Imports)>,
+        imported: impl Fn(usize) -> bool,
+        mut record: impl FnMut(usize),
+        sym_edges: &mut Vec<SymEdge>,
+    ) {
+        let Self { seen, cands } = self;
         let entry = &index.files[i];
         let base = entry.sym_start;
-        targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
         let dir = parent_dir(&entry.path);
         let same_package = matches!(
             entry.lang,
@@ -182,7 +228,7 @@ fn edges(
                     if binding.submodule && c.member && files.is_empty() {
                         (c.name.as_str(), None)
                     } else {
-                        let (name, files) = bindings::resolve_reexport(facts, imports, files, binding.rename.as_deref().unwrap_or(&c.name));
+                        let (name, files) = bindings::resolve_reexport(&lookup, files, binding.rename.as_deref().unwrap_or(&c.name));
                         (name, Some(files))
                     }
                 }
@@ -212,19 +258,16 @@ fn edges(
             if cands.is_empty() {
                 continue;
             }
-            if let Some(methods) = &refinement {
-                methods.refine(index, i, c, bound.is_none(), &mut cands, &imported);
+            if let Some(methods) = refinement {
+                methods.refine(index, i, c, bound.is_none(), cands, &imported);
             }
             if bound.is_none() {
-                choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);
+                choose_target(index, i as u32, caller, c, cands, &imported, dir, same_package);
             }
             for &to in cands.iter().take(3) {
                 let to_file = index.symbols[to as usize].file as usize;
                 if to_file != i {
-                    if calls[to_file] == 0 && !imported[to_file] {
-                        targets.push(to_file as u32);
-                    }
-                    calls[to_file] += 1;
+                    record(to_file);
                 }
                 if let Some(from) = caller {
                     if seen.insert((from, to)) {
@@ -238,15 +281,7 @@ fn edges(
                 }
             }
         }
-        targets.sort_unstable();
-        file_edges.extend(targets.drain(..).map(|to| FileEdge {
-            from: i as u32,
-            to,
-            imports: u32::from(std::mem::take(&mut imported[to as usize])),
-            calls: std::mem::take(&mut calls[to as usize]),
-        }));
     }
-    (sym_edges, file_edges)
 }
 
 /// Method names too generic to resolve by global uniqueness alone.
@@ -278,13 +313,13 @@ fn choose_target(
     caller: Option<u32>,
     c: &crate::parse::CallFact,
     cands: &mut Vec<u32>,
-    imported: &[bool],
+    imported: impl Fn(usize) -> bool,
     dir: &str,
     same_package: bool,
 ) {
     let sym = |s: &u32| &index.symbols[*s as usize];
     let local = |s: &u32| sym(s).file == file;
-    let via_import = |s: &u32| imported[sym(s).file as usize];
+    let via_import = |s: &u32| imported(sym(s).file as usize);
     if c.member {
         let qual = c.qual.as_deref().unwrap_or("");
         if matches!(qual, "this" | "self" | "Self" | "cls" | "super" | "me") {
