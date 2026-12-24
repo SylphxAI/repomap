@@ -95,3 +95,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 ## Training screens, not benchmarks
 
 On six reused development projects from the 23-project Story training material, native complete-file hits 1,108/1,922 (191/661 multi). [Lattice](train/LATTICE.md) 1,196 (225), [Sets](train/SETS.md) 1,204 (229) and [edit index](train/DELTAS.md) 1,189 (220) all missed their gates. Sets missed +5pp by **one** hit. No advancement or benchmark evaluation.
+
+[Redundancy adjustment](train/VOTES.md) tied Lattice at 1,196 complete, multi 230 vs 225. Only one more complete hit than permuted weights. Rejected.

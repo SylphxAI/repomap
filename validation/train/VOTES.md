@@ -9,3 +9,7 @@ Require ≥1224/1922 complete and >229/661 multi complete, positive project bala
 ## Replay
 
 Python runtime, hashes and input generation per [Lattice](LATTICE.md). From this directory `python -B -m unittest test_votes test_lattice; mkdir votes; OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 python -B votes_fit.py "$slates" votes/screen.json` with the Lattice directory of 23 numeric captures. Four Torch threads. `joint` = redundancy-weighted, `original` = unchanged Lattice. Wins/losses compare joint to the indicated method. High/low wins/losses are against original.
+
+## Screen verdict: reject
+
+[Screen](votes/screen.json): 1,196 complete, 230 multi complete. Against unweighted Lattice, 32 wins and 32 losses in 1,922 cases. Against frequency-matched permutation, 35 wins and 34 losses. Net three wins on the 1,670 high-redundancy reports and three losses on 252 others vs original: right direction but no overall gain. Multi hits above both comparators (225 and 229 of 661) without the primary gain don't qualify. No further evaluation.
