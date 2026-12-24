@@ -40,11 +40,13 @@ Computed from the native control in [open development data](train/results/515533
 
 ## Actual offline model calls
 
-CPU llama.cpp, Qwen2.5 Coder 7B, no cloud inference. Charged prompt + generated tokens, failures retained. See linked protocols for hashes, execution constraints and comparisons.
+CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt + generated tokens, failures retained. See linked protocols for hashes, execution constraints and comparisons.
 
 * [Historical defects](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/seven-receipts): 1/8 for each arm on restricted expression repairs. Opt-in excerpts save 36.8% vs 2.0 but show one fewer faulty line. [Historical statement replay](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/py13-receipts): 1→2/16 matches, not tested repairs.
 * [Cross-file migrations](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/migration-receipts): 0/20 in all three arms. Matched projection reduced the apparent token advantage from 74.6% to 8.8% with four additional visibility losses.
 * [Injected boundary regressions](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/boundary-receipts): exact restoration plus behavioral checks, 135 model calls. Merged graph + client projection 8/45 for 16,046 tokens, vs definition lookup 1/45 for 29,400, extended lexical + same projection 2/45 for 61,492. Synthetic named-API tasks, one constrained action, 31 invalid graph choices, six graph successes in one module. This compares workflows, **not a solve-rate improvement of #225 over 2.0**.
+
+* [Go migrations](https://github.com/SylphxAI/repomap/tree/a495bcd89edce80713a82753e7b3286622a198b2/validation/agent/gochange/receipts): 1.5B agent, 77 multi-file standard library changes, 324 inference calls. Exact client edits + type checks on primary 50 with ambiguous bindings: `impact` 35 solves vs 10 on 2.0 `trace`, but only 10.21% lower token total, missing the joint target. Vs `rg`, 35 vs 0 and 59% lower, but loses 4 solves on the secondary simple stratum. Model **always chose ALL**; even the retries added no value. Evidence of menu quality, not proof of agent reasoning. No effect attributed to #225.
 
 ## A development gain that did not transfer consistently
 
