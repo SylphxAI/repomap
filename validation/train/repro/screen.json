@@ -1,0 +1,166 @@
+{
+  "fit_indices": [
+    0,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    14,
+    15,
+    16,
+    18,
+    19,
+    20,
+    22
+  ],
+  "held_indices": [
+    1,
+    5,
+    9,
+    13,
+    17,
+    21
+  ],
+  "pairs": {
+    "0": [
+      193,
+      104,
+      "46ba7b38bb741457ec4deab3d671e3293cc7aa53ca80664ae9520d0ec97de59e"
+    ],
+    "2": [
+      558,
+      305,
+      "c3544d4cf1c2725ddaade76edb4ea3caaa6d71a0be643497a3af80818a8d0bbc"
+    ],
+    "3": [
+      521,
+      277,
+      "b71afc00e66f00320fcab6342ea55b73cf60c4e79258eeeccb4c8ba394fd5e66"
+    ],
+    "4": [
+      481,
+      259,
+      "5a9ee1d0a0475ea86fc08d8f05480e6d39414eee743891f8142cbec8d8284d26"
+    ],
+    "6": [
+      91,
+      60,
+      "fedbac01ffe931d3a2023c5695df8f78a9c80ac5011e63ae4e689d7710c0c1c1"
+    ],
+    "7": [
+      557,
+      261,
+      "8bd017a686146116b2247c442cbf37554c1f8a67404990b357b9027633630367"
+    ],
+    "8": [
+      558,
+      188,
+      "e4765f940731c1c6ef68d7e50c044fd7e01f27e4df25ad7315362d66b2a5fc34"
+    ],
+    "10": [
+      578,
+      209,
+      "c7863ac89df266b9a30762c55e6bba4c3c59859740f0435078396065b70ad873"
+    ],
+    "11": [
+      573,
+      208,
+      "df49e4567bef3f15d9dbd6c594779a46b73e3fc618c6a943aed916b0cf77c6c7"
+    ],
+    "12": [
+      574,
+      257,
+      "ca357a78176c1db090bb78ce332edb35ca1184464e0ee1269198116bcf754c1b"
+    ],
+    "14": [
+      565,
+      213,
+      "0573c357adb4abcee5a915ac066e5ed988fedd63e37234831484261c304c9b28"
+    ],
+    "15": [
+      535,
+      271,
+      "c0de65f866d7d2149915e16d204d5ef727dededda51b939c0ea9842efec1b7b8"
+    ],
+    "16": [
+      585,
+      315,
+      "3f36cb214ecd696301de294f9c376aea3d268842aa3476321eaa515d02cdde8a"
+    ],
+    "18": [
+      586,
+      66,
+      "1e1d0a54ca9575c44f33804e4b12d2e78d06348c3b2e09e12fa6cc74ea020414"
+    ],
+    "19": [
+      477,
+      213,
+      "6b86f316e0456f744adb4ee457901335b4c305d2234c30123850e71dc3ae0227"
+    ],
+    "20": [
+      588,
+      218,
+      "679a60ab2c02a45faea3ce9f55b5f3bacb927dc00ea79b80f6dabfe857a8e3c6"
+    ],
+    "22": [
+      0,
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+  },
+  "n": 8020,
+  "slate_sha256": {
+    "0": "89b23b8f54782c70f8c7e541e5d28680312c9d374fffcb247c6a60524d62e796",
+    "2": "6a5f4d62435219a2d803e6bde4cf2f562d56a8bdc78c58b5aefbeb84cd946819",
+    "3": "7de13fa1d95b87ec82ba88a08c5f4919b60af3721ceb05e0fcb3f8d2a8749a24",
+    "4": "51864c0deb87a7a64cd11565d54c5ec315693ba95b31a909820d0ce08d51d436",
+    "6": "2f1b43abcb830797be8f08d91e3b264a1a62e73ca6da31aba5df67979ad8f9cb",
+    "7": "c0a626c50b40ddf36587234f82e3c597931a211cccca0b4c302d65c64e12958a",
+    "8": "2526ff94947ae06656aa56e770227d839620700a610966b0b224397bcff539c6",
+    "10": "fe4134ca56cb72eea7f60b37d1c637bcf3bbc3129ffbb0c18b99ac5dccc098a9",
+    "11": "c055fb8fd7578039c9d31e6b8db77c48aba7fd561bdba0a25ff71bb802bbb307",
+    "12": "90f57d492af1bc207000d8c3da35ad44f798bbcf4940e0262b44a89299ca37df",
+    "14": "f426c9d456d81e936c5d73d52ec8fda7508c31605f3b3cf0145eab1eb17318bc",
+    "15": "fa9fd3c751518df19dcf169b973219a48ed8803f22dc30721dd6663104417e68",
+    "16": "6a84df8b438d316a1ca7c0d30b31bf4f71d2adcb77b9626b8b0f8a0eb1f3b7eb",
+    "18": "a6b8015194c02349151161eb47caae5f1411af2bb03a3cb06e4210ab2db04e8c",
+    "19": "7e3c2cebba27e2e5195d28d70f44c98ee5db54138260bc309896ac4dcd34fde5",
+    "20": "ea4979bf86660dcc49a4cd54d68df9126c0fdadfe4a7937cae4e2e53957b6dfd",
+    "22": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "held": {
+    "nonempty": 1922,
+    "multi_nonempty": 661,
+    "native_all10": 1108,
+    "native_multi10": 191,
+    "native_wins": 154,
+    "native_losses": 53,
+    "joint_all10": 1209,
+    "joint_multi10": 230,
+    "joint_wins": 0,
+    "joint_losses": 0,
+    "subject_all10": 1196,
+    "subject_multi10": 231,
+    "subject_wins": 61,
+    "subject_losses": 48,
+    "native_better": 6,
+    "native_worse": 0,
+    "joint_better": 0,
+    "joint_worse": 0,
+    "subject_better": 4,
+    "subject_worse": 1,
+    "projects": 6,
+    "queries": 1922,
+    "multi": 661,
+    "lattice_all10": 1196,
+    "lattice_multi10": 225,
+    "sets_all10": 1204,
+    "sets_multi10": 229
+  },
+  "passed": false
+}
