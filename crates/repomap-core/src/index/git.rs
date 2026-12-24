@@ -22,6 +22,17 @@ pub fn git_info(root: &Path) -> GitInfo {
     GitInfo { commit, branch, remote_web }
 }
 
+/// Live Git metadata and the graph depend only on the checkout, not each
+/// other. Keep both local to this build, and never cache them across edits.
+pub(super) fn with_git_info(root: &Path, build: impl FnOnce() -> Result<Index>) -> Result<Index> {
+    std::thread::scope(|scope| {
+        let metadata = scope.spawn(|| git_info(root));
+        let mut index = build()?;
+        index.git = metadata.join().map_err(|_| anyhow::anyhow!("Git metadata worker failed"))?;
+        Ok(index)
+    })
+}
+
 pub(super) fn remote_to_web(url: &str) -> Option<String> {
     let u = url.trim().trim_end_matches(".git");
     if let Some(rest) = u.strip_prefix("git@") {

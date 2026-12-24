@@ -198,14 +198,31 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
     if name == "impact" && (args["changed"] == true || args.get("target").is_none()) || name == "context" && args.get("query").is_some() {
         ws.invalidate(root);
     }
-    let index = ws.get_with(root, &targets).map_err(|e| format!("indexing {} failed: {e}", root.display()))?;
-    let index = &*index;
+    let load = || ws.get_with(root, &targets).map_err(|e| format!("indexing {} failed: {e}", root.display()));
     macro_rules! out {
         ($r:expr) => {{
             let r = $r;
             Ok(Output { text: r.text(), json: serde_json::to_value(&r).unwrap_or(Value::Null) })
         }};
     }
+    if tool == "impact" {
+        let opts = ImpactOptions { depth: n(args, &["depth", "max_depth"]).unwrap_or(3), limit: n(args, &["limit"]).unwrap_or(30) };
+        let targets = strings(args, &["target", "targets", "symbol", "paths", "changed_paths", "files"]);
+        let changed = args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
+            || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false);
+        let r = if changed || targets.is_empty() {
+            repomap_core::Index::review_changed(root, s(args, &["base", "git_base"]), &opts, load)?
+        } else {
+            load()?.impact(&targets, &opts)?
+        };
+        return if args["tests_only"] == true {
+            Ok(Output { text: r.tests.iter().map(|p| format!("{p}\n")).collect(), json: json!(r.tests) })
+        } else {
+            out!(r)
+        };
+    }
+    let index = load()?;
+    let index = &*index;
     match tool {
         "map" => {
             let focus = s(args, &["focus", "path", "scope"]).map(String::from);
@@ -269,22 +286,6 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
             };
             let opts = TraceOptions { direction, depth: n(args, &["depth", "max_depth"]).unwrap_or(3) };
             out!(index.trace(from, to, &opts)?)
-        }
-        "impact" => {
-            let opts = ImpactOptions { depth: n(args, &["depth", "max_depth"]).unwrap_or(3), limit: n(args, &["limit"]).unwrap_or(30) };
-            let targets = strings(args, &["target", "targets", "symbol", "paths", "changed_paths", "files"]);
-            let changed = args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
-                || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false);
-            let r = if changed || targets.is_empty() {
-                index.impact_changed(s(args, &["base", "git_base"]), &opts)?
-            } else {
-                index.impact(&targets, &opts)?
-            };
-            if args["tests_only"] == true {
-                Ok(Output { text: r.tests.iter().map(|p| format!("{p}\n")).collect(), json: json!(r.tests) })
-            } else {
-                out!(r)
-            }
         }
         "db" => {
             let url = match (s(args, &["url"]), s(args, &["url_env"])) {

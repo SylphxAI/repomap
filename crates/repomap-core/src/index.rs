@@ -350,7 +350,9 @@ impl Index {
 
         let t2 = Instant::now();
         let snapshot = digest.map(|hash| snapshot::Key::new(hash, fp, cache_path.with_file_name("graph.bin"), !dirty && !stale));
-        let mut index = assemble_with_snapshot(root.clone(), kept, snapshot, previous.filter(|p| p.root == root && p.model_id == model_id));
+        let mut index = git::with_git_info(&root, || {
+            Ok(assemble_with_snapshot(root.clone(), kept, snapshot, previous.filter(|p| p.root == root && p.model_id == model_id)))
+        })?;
         index.model_id = model_id;
         stats.graph_ms = t2.elapsed().as_millis();
         stats.total_ms = t0.elapsed().as_millis();
@@ -358,7 +360,6 @@ impl Index {
         stats.reused_graph_rows = index.stats.reused_graph_rows;
         stats.relinked_graph_rows = index.stats.relinked_graph_rows;
         index.stats = stats;
-        index.git = git_info(&root);
         index.fingerprint = fp;
         index.deferred = deferred;
         Ok(index)

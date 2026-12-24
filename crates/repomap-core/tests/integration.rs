@@ -221,15 +221,20 @@ fn impact_changed_rejects_option_like_base_and_accepts_real_refs() {
     let idx = Index::build(&root, &BuildOptions { use_cache: false, ..Default::default() }).expect("index");
     let opts = ImpactOptions::default();
 
+    let idx = std::sync::Arc::new(idx);
     let victim = dir.path().join("pwned");
     for bad in [format!("--output={}", victim.display()), "-p".to_string(), "--".to_string()] {
         let e = idx.impact_changed(Some(&bad), &opts).expect_err("must reject");
         assert!(e.contains("must not start with `-`"), "{e}");
+        let early = Index::review_changed(&root, Some(&bad), &opts, || panic!("invalid base reached refresh"));
+        assert_eq!(early.unwrap_err(), e);
     }
     assert!(!victim.exists(), "base must not create a file");
 
     for ok in ["HEAD", "HEAD~1", "main", sha.trim()] {
-        idx.impact_changed(Some(ok), &opts).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        let ordinary = idx.impact_changed(Some(ok), &opts).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        let fresh = Index::review_changed(&root, Some(ok), &opts, || Ok(idx.clone())).unwrap();
+        assert_eq!(fresh.text(), ordinary.text());
     }
     // A remote-tracking ref also resolves.
     git_in(&root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
