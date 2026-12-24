@@ -1,0 +1,5 @@
+# Cross-attention rather than vector similarity
+
+Open screening on familiar development panels, no fitting. Fixed comparison to [CodeT5+ experiment](DENSE.md). Same candidate text, challenger policy and metrics; replace independent embeddings with the frozen MS MARCO MiniLM L6 v2 passage cross-encoder. Each candidate gets a separate 192-token paired sequence, with longest-first truncation. Convert code, path and issue to natural words including camel-case splitting. Use raw relevance logit. Weights and tokenizer verified by hash; only data downloaded. This 2022 model family predates SWE-bench but pretraining exposure to public code or issue text cannot be excluded. No use of private models, repository code execution or test labels for retrieval.
+
+Manual bench.yml dispatch here. Require +5 pp complete with tests and increased multi on all three panels to advance. Inspect possible rescues by first two and five challengers without displacement, also the uncombined cross order. None of those diagnostics constitute actual gains. No blind or SWE use on negative results.
