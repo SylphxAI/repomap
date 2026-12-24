@@ -89,3 +89,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 * [Native history signals](train/CURRENTS.md) in the training split improved 1108→1174/1922 (+3.43 pp) below the +5pp advancement rule. [Per-term matching](train/TISSUE.md) improved upon lexical baselines in training but failed against the product on open development reports: 61→61, Python 141→140, subjects 222→187.
 * [Joint lexical, structure and history model](train/LATTICE.md) on the training screen: All@10 1,108→1,196/1,922 (+4.58 pp), multi 191→225/661. Short of +5pp; no transfer test.
 * [Normalized edit-set likelihood](train/SETS.md) on the same training screen: 1,108→1,204/1,922 (+4.9948pp), multi 191→229. Six wins and one loss vs marginal ranking on the same predictions. Missed the gate without rounding, so not advanced.
+
+* [Python caller obligations](train/results/51658924873) improved over collapsed caller expansion (133→135) but neither had more than two possible additional complete hits with these offers. Native 141/182; rejected.

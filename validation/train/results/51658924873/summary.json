@@ -1,0 +1,54 @@
+{
+  "control": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 0,
+    "abstain": 182,
+    "possible": 40,
+    "offered5": 0,
+    "all10": 141,
+    "multi10": 20,
+    "top1": 86,
+    "wins": 0,
+    "losses": 0,
+    "multi_wins": 0,
+    "multi_losses": 0
+  },
+  "contracts": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 526,
+    "abstain": 0,
+    "possible": 40,
+    "offered5": 2,
+    "all10": 135,
+    "multi10": 18,
+    "top1": 86,
+    "wins": 2,
+    "losses": 8,
+    "multi_wins": 1,
+    "multi_losses": 3
+  },
+  "collapsed": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 525,
+    "abstain": 0,
+    "possible": 40,
+    "offered5": 2,
+    "all10": 133,
+    "multi10": 17,
+    "top1": 86,
+    "wins": 2,
+    "losses": 10,
+    "multi_wins": 1,
+    "multi_losses": 4
+  },
+  "diagnostic": {
+    "contracts_edges": 182,
+    "collapsed_edges": 182,
+    "set_changed": 96,
+    "contracts_win": 2,
+    "contracts_loss": 0
+  }
+}
