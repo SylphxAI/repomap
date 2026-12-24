@@ -1,0 +1,50 @@
+be25f58d813847b0ee9c4631a3ec26cad1afc85c
+git version 2.56.1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: x86_64-unknown-linux-gnu
+release: 1.101.0
+LLVM version: 23.1.8
+Python 3.11.18
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface_hub==0.36.2
+idna==3.22
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+packaging==26.4
+PyYAML==6.0.5
+regex==2026.12.23
+requests==2.34.2
+safetensors==0.6.2
+scipy==1.15.3
+sympy==1.14.0
+tokenizers==0.22.1
+torch==2.8.0+cpu
+tqdm==4.70.2
+transformers==4.57.3
+typing_extensions==4.16.0
+urllib3==2.8.1
+5cbaa27b7f2bc2a3a25043c140b2de9190bb46c8e82543ad3544a79c5c565715  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+9b3684c09eba16bc0be628a26721bf1a13b7147882591876d567778460dbfef5  ribbons.py
+6138f3ac368c0a04b93556ad16f267bd27c3789981dea5403c292515b4a31a4d  lens.py
+50689683faff8e5d5bc1cdd3d2dc88b61a34ccaa7fb85591607ca3edd7c50d3b  budget.py
+4f2683428b9a9ac71573052958fa84f0b2fa149a445f615323229460fda69f0b  regions.py
+b9e55a800fcd84c59ed047885ead96030e19179b6b0e7fb04bf661c9fb26af20  ribbons_eval.py
+b08e070f0c74885b0afd2afe8a24aaa3500972ae1838ea6ab07d7bd324628621  paired.py
+4dab6f63def1e5420f1cb7be412f96818ac701f3094a26efb8d1708dd002168b  short.py
+c934bf465bd70c68fef3da801157b32fb6f18759485daea6491209039e22ca44  run.py
+86f82a711379ecda2d44e20c658dcd6b6737016a0f7e077ffe12b8c3b5b79995  native.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+001a38d3372211c8cb867d16ef59b3f750b440011c85e359ab88c1f3636e3e46  out/model.safetensors
+68a4104dc85c9d85289221a0f8f1ef63746f7a1bb2f7e7154e352471bd752653  out/summary.json
