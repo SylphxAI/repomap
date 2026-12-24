@@ -139,6 +139,25 @@ fn file_features(index: &Index, files: &[File], rank: usize, q: &Terms) -> Value
 fn collect(index: &Index, query: &str) -> Value {
     if std::env::var_os("NATIVE").is_some() {
         assert!(repomap_core::semantic::model().is_some());
+        if std::env::var_os("FUSION").is_some() {
+            use repomap_core::query::signals::{ARM, take};
+            let mut orders = Vec::new();
+            for include_tests in [true, false] {
+                let mut arms = Vec::new();
+                for arm in 0..4 {
+                    ARM.set(arm);
+                    let result = index.search(query, &SearchOptions {limit: HITS, include_tests, snippet_lines: 0, ..Default::default()});
+                    let _ = take();
+                    let mut seen = std::collections::BTreeSet::new();
+                    let paths = result.hits.into_iter().map(|h| h.file).filter(|p| seen.insert(p.clone())).collect::<Vec<_>>();
+                    arms.push(paths);
+                }
+                ARM.set(0);
+                orders.push(arms);
+            }
+            let tests=index.files.iter().filter(|f| f.is_test).map(|f| &f.path).collect::<Vec<_>>();
+            return json!({"orders":orders,"tests":tests,"files":[],"raw":[],"positions":[]});
+        }
         if std::env::var_os("LENS").is_some() {
             let result = index.search(query, &SearchOptions { limit: HITS, include_tests: true, snippet_lines: 0, ..Default::default() });
             let _ = repomap_core::query::signals::take();

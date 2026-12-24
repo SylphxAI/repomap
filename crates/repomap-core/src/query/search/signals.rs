@@ -2,7 +2,26 @@
 //! label input, hit mutation or effect on the ordering of the search results.
 use super::*;
 use crate::qterms::QueryTerms;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+
+// Separate from capture: arm selection in the isolated validation executable.
+thread_local!(pub static ARM: Cell<u8> = const { Cell::new(0) });
+
+#[derive(Default)]
+pub(super) struct Ballot {
+    pub scores: HashMap<u32, f32>,
+    seen: HashSet<u32>,
+}
+impl Ballot {
+    pub fn reset(&mut self) {
+        self.seen.clear();
+    }
+    pub fn add(&mut self, file: u32, weight: f32, k: f32) {
+        if self.seen.insert(file) {
+            *self.scores.entry(file).or_default() += weight / (k + (self.seen.len() - 1) as f32);
+        }
+    }
+}
 
 type Signals = HashMap<u32, Vec<f32>>;
 thread_local!(static LAST: RefCell<Signals> = RefCell::default());

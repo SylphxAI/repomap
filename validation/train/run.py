@@ -37,6 +37,8 @@ def capture(binary, files, cases, paths_only=False):
             (Path(home)/'.cache').mkdir()
             (Path(home)/'.cache/sylphx').symlink_to(Path.home()/'.cache/sylphx', target_is_directory=True)
             env.update(NATIVE='1',REPOMAP_EMBED='1')
+        if os.getenv('FUSION'):
+            env.update(FUSION='1')
         if os.getenv('LENS'):
             env.update(LENS='1')
         raw = dev.run(binary, root, cwd=home, env=env, input=b''.join(requests))
@@ -44,6 +46,8 @@ def capture(binary, files, cases, paths_only=False):
         dev.require(len(rows) == len(cases), 'wrong response count')
         for row, (q, gold) in zip(rows, cases):
             dev.require(all(h["path"] in files for h in row["files"] + row["raw"]), "bad hit")
+            if os.getenv('FUSION'):
+                dev.require(all(p in files for mode in row['orders'] for arm in mode for p in arm),'bad path')
             row['files'] = [dict(path=f['path'], x=f['x']) for f in row['files']]
             if os.getenv('LENS'):
                 import lens

@@ -1,4 +1,4 @@
-name: Read scopes on development data
+name: Independent streams on development data
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -36,19 +36,18 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Compare read scopes within paths
+      - name: Compare candidate generation and fusion
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
-          LENS: '1'
+          FUSION: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B scope.py target/release/repomap-features out
-          sha256sum scope.py lens.py paired.py regions.py run.py native.py subject_dev.py training.py out/model.json out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B fusion.py target/release/repomap-features out
+          sha256sum fusion.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
             validation/train/out/refs.log
-            validation/train/out/model.json

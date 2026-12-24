@@ -240,35 +240,65 @@ impl Index {
         type Fused<'a> = (f32, u32, Option<u32>, &'a [&'a String]);
         let count = bm.len() + sym_scores.len() + id_syms.len() + dense.iter().map(|(rows, _)| rows.len()).sum::<usize>();
         let mut fused: HashMap<(u32, u32), Fused> = HashMap::with_capacity(count);
+        let arm = if symbolish { 0 } else { signals::ARM.get() };
+        let mut ballot = signals::Ballot::default();
+        let heading = arm & 1 != 0 && !qt.head.is_empty() && qt.head != q && (q.len() > 128 || q.contains(['\r', '\n']));
+        let title = if heading {
+            let mut words = tokenize(&qt.head);
+            words.sort();
+            words.dedup();
+            self.bm25.cap_terms(words.into_iter().map(|w| (w, 1.)).collect(), t.qcap)
+        } else {
+            Vec::new()
+        };
+        let title_hits = heading.then(|| {
+            self.bm25.rank_terms(&title, t.cand, 0, t.k1f, |c| path_ok(c.file) && kind_ok(c.symbol))
+        });
+        if let Some(hits) = &title_hits {
+            for (rank, h) in hits.hits.iter().enumerate() {
+                let c = &self.bm25.chunks[h.chunk as usize];
+                let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &hits.words[h.matched.clone()]));
+                e.0 += w_lex / (k + rank as f32);
+                ballot.add(c.file, w_lex, k);
+            }
+        }
+        ballot.reset();
         for (rank, h) in bm.iter().enumerate() {
             let c = &self.bm25.chunks[h.chunk as usize];
             let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
             e.0 += w_lex / (k + rank as f32);
+            ballot.add(c.file, w_lex, k);
             e.3 = &matched_words[h.matched.clone()];
         }
+        ballot.reset();
         for (rank, (s, score)) in sym_scores.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
             let weight = if *score >= 3.0 { 2.0 } else { 1.0 };
             let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), &[]));
             e.0 += w_lex * weight / (k + rank as f32);
+            ballot.add(sym.file, w_lex * weight, k);
             if e.2.is_none() {
                 e.2 = Some(*s);
             }
         }
+        ballot.reset();
         for (rank, (s, _)) in id_syms.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
             let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), &[]));
             e.0 += t.wi / (k + rank as f32);
+            ballot.add(sym.file, t.wi, k);
             if e.2.is_none() {
                 e.2 = Some(*s);
             }
         }
         // Preserve accumulation order, even when the independent lists were scored concurrently.
         for (hits, w) in &dense {
+            ballot.reset();
             for (rank, (cid, _)) in hits.iter().enumerate() {
                 let c = &self.bm25.chunks[*cid as usize];
                 let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
                 e.0 += *w / (k + rank as f32);
+                ballot.add(c.file, *w, k);
             }
         }
 
@@ -325,6 +355,11 @@ impl Index {
             } else {
                 s0 + max * 0.2 * file_sum[&file] / max_file
             };
+            if arm & 2 != 0 {
+                if let Some(score) = ballot.scores.get(&file) {
+                    fs = 0.5 * (fs + score);
+                }
+            }
             // A file whose name or folder says what the query asks for
             // ("session handling" -> sessions.py) gets lifted.
             if let Some(matcher) = &path_words {
