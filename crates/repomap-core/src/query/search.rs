@@ -13,6 +13,7 @@ mod reports;
 mod sites;
 mod snippets;
 mod symbols;
+mod usage;
 
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
@@ -372,10 +373,16 @@ impl Index {
             joint::select(self, &mut ranked, &wider, q);
             reports::rerank(self, q, &qt, &mut ranked);
             anchors::refine(self, q, &qt, &mut ranked, path_ok);
-            ranked.truncate(opts.limit);
         } else {
             joint::select(self, &mut ranked, opts, q);
         }
+        if opts.limit > 1 && opts.path.is_none() && opts.kind.is_none() {
+            let title = if report { Some(qt.head.as_str()) } else { usage::request(q, &ql) };
+            if let Some(title) = title {
+                usage::expand(self, title, &mut ranked);
+            }
+        }
+        ranked.truncate(opts.limit);
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
             .map(|(file, c, score)| {

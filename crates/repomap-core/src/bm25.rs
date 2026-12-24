@@ -133,7 +133,7 @@ impl Bm25 {
         }
         let n = self.chunks.len() as f32;
         let weight = |t: &(String, f32)| -> f32 {
-            let df = self.list(&t.0).map_or(0.0, |l| l.len() as f32);
+            let df = self.posting_count(&t.0) as f32;
             if df == 0.0 {
                 0.0
             } else {
@@ -146,6 +146,11 @@ impl Bm25 {
         weighted.sort_by(|(wa, a), (wb, b)| wb.total_cmp(wa).then_with(|| a.0.cmp(&b.0)));
         terms.extend(weighted.into_iter().take(cap).map(|(_, t)| t));
         terms
+    }
+
+    /// Number of chunks containing a term, without scanning the posting list.
+    pub(crate) fn posting_count(&self, term: &str) -> usize {
+        self.list(term).map_or(0, |list| list.len())
     }
 
     /// Files that contain `term` (lowercased token) anywhere in a chunk.
