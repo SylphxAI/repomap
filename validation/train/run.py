@@ -51,6 +51,8 @@ def capture(binary, files, cases, paths_only=False):
             del row['positions']
             dev.require(gold.keys() <= files.keys(), 'bad labels')
             row['gold'] = gold
+            if os.getenv('NATIVE'):
+                row['long'] = len(q.encode())>128 or '\r' in q or '\n' in q
         return rows
 
 

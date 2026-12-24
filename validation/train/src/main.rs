@@ -1,6 +1,7 @@
 //! Offline candidate capture. Search decides which files are eligible and in
 //! what order. Only the leading distinct files pay for source-level features.
 mod lines;
+mod cohesion;
 mod positions;
 mod ownership;
 mod terms;
@@ -139,6 +140,7 @@ fn collect(index: &Index, query: &str) -> Value {
     if std::env::var_os("NATIVE").is_some() {
         assert!(repomap_core::semantic::model().is_some());
         let mut passes=Vec::new();
+        let mut pairs=Vec::new();
         for include_tests in [true,false] {
             let result=index.search(query, &SearchOptions{limit:HITS,include_tests,snippet_lines:0,..Default::default()});
             let mut rows=repomap_core::query::signals::take();
@@ -148,10 +150,11 @@ fn collect(index: &Index, query: &str) -> Value {
             // larger pre-refinement superset.
             let distinct = result.hits.iter().map(|h| &h.file).collect::<std::collections::BTreeSet<_>>();
             assert_eq!(files.len(), distinct.len());
+            pairs.push(cohesion::pairs(index,&files));
             passes.push(files);
         }
         let tests=index.files.iter().filter(|f| f.is_test).map(|f| &f.path).collect::<Vec<_>>();
-        return json!({"files":passes[0],"core":passes[1],"tests":tests,"raw":[],"positions":[]});
+        return json!({"files":passes[0],"core":passes[1],"pairs":pairs,"tests":tests,"raw":[],"positions":[]});
     }
     let result = index.search(query, &SearchOptions { limit: HITS, ..Default::default() });
     let mut files: Vec<File> = Vec::new();
