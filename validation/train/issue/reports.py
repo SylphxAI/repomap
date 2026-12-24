@@ -197,4 +197,4 @@ def replay(directory, repo, rows):
         require(n in issues and all(row[k] == v for k, v in candidates[n].items()))
         files = snapshot(directory, row['base'], row['ext'])
         case = verify(directory, row, issues[n], files)
-        yield repo, row['base'], files, [case]
+        yield repo, row['base'], files, [case], directory

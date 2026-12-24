@@ -9,8 +9,8 @@ this cannot rule out overlap with unknown benchmark variants.
 
 From `validation/train`, import `samples` from `issue.reports` and iterate
 `samples(scratch_path)` with Python 3.11+, Git and authenticated `gh` GraphQL
-access. Each record is `(repo, base, files, [(query, gold)])` compatible with
-`run.capture`; no runner changes. Read only the pinned public repos. Never log
+access. Each record is `(repo, base, files, [(query, gold)], directory)`;
+the directory is valid only until iteration resumes. Read only the pinned public repos. Never log
 or persist raw queries, source bytes or API responses; treat all as untrusted.
 The manifest SHA-256 is checked in the loader. No issue cache. Unavailable
 history or changed inputs fail replay; discard partial outputs on error.
@@ -39,3 +39,17 @@ history or changed inputs fail replay; discard partial outputs on error.
   Labels may include incidental edits; no tests establish causality. Filters
   can miss unusual naming, generated files or oblique references. Public access
   does not imply redistribution rights. No raw reports or source in the manifest.
+
+## History ablation
+
+Repeat the same protocol as b0e8913 and compare with its archived aggregate
+in results/51535963062. Sole new signal: up to 250 non-merge, non-root
+commits reachable from each exact pre-fix base. No HEAD, later fix, log text,
+author or wall clock. Add regular-file touches/recency and affinity to the
+first five files, plus direct affinity to each anchor. See history.py. No
+co-change from batches over 64 files. Training checkout depth unchanged;
+DEV fetch depth 350 for this experiment only. Exclude shallow roots as well;
+features are conditional on information available in each shallow DAG.
+Primary: every gold file within ten paths on open DEV reports. Check
+whole-project folds, multi-file subset, top-one, MRR and subjects as well.
+No blind evaluation or product change on a small or inconsistent effect.

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 import learn
 from issue import reports
+import history
 import transfer
 from collections import Counter
 import training
@@ -57,12 +58,14 @@ def train(binary, scratch, out):
     owners = {r.split('/')[0].lower() for r in dev.SCOPES}
     owners.update(r.split('/')[0].lower() for r, *_ in training.PINS)
     rows = []
-    for repo, _, files, cases in reports.samples(scratch):
+    for repo, base, files, cases, directory in reports.samples(scratch):
         dev.require(repo.split('/')[0].lower() not in owners, 'training overlap')
         if len(rows) % 25 == 0:
             print('collecting training snapshot', len(rows), flush=True)
         for row in capture(binary, files, cases):
-            rows.append(dict(repo=repo, files=[dict(path=f['path'], x=f['x']) for f in row['files']],gold=row['gold']))
+            hits = [dict(path=f['path'], x=f['x']) for f in row['files']]
+            history.add(lambda *args: training.git(directory, *args), base, hits)
+            rows.append(dict(repo=repo, files=hits, gold=row['gold']))
     dev.require(len(rows) == 472, 'wrong training count')
     counts = Counter()
     for train_set, valid in learn.folds(rows):
@@ -81,7 +84,7 @@ def evaluate(binary, scratch, model):
         for repo, scope in dev.SCOPES.items():
             shard = [p for p in tasks if p['repo'] == repo]
             with TemporaryDirectory(dir=scratch) as directory:
-                git = dev.fetch(repo, shard, directory)
+                git = dev.fetch(repo, shard, directory, depth=350)
                 for pin in shard:
                     files, changed, subject = dev.snapshot(git, pin)
                     before = dev.source_tree(git, pin['parent'], scope)
@@ -92,6 +95,8 @@ def evaluate(binary, scratch, model):
                         dev.require(q and not q.startswith('-') and '\0' not in q, 'unsafe query')
                         dev.require(not any(Path(p).name.lower() in q.lower() for p in gold), 'target filename')
                     a, b = capture(binary, files, [(q, gold) for q in queries])
+                    for row in (a, b):
+                        history.add(git, pin['parent'], row['files'])
                     emit(reports, repo, a)
                     emit(subjects, repo, b)
     return {k: score(v, model) for k, v in data.items()}

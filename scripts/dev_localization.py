@@ -72,7 +72,7 @@ def report(pin, reports):
     return data.decode('utf-8')
 
 
-def fetch(repo, tasks, directory):
+def fetch(repo, tasks, directory, *, depth=2):
     env = dict(PATH='/usr/bin:/bin', HOME=directory, GIT_CONFIG_NOSYSTEM='1',
                GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0')
 
@@ -80,7 +80,7 @@ def fetch(repo, tasks, directory):
         return run('git', '-c', 'core.hooksPath=/dev/null', *args, cwd=directory, env=env, **kwargs)
 
     git('init', '--bare', '--template=', '-q')
-    git('-c', 'fetch.fsckObjects=true', 'fetch', '--quiet', '--no-tags', '--depth=2',
+    git('-c', 'fetch.fsckObjects=true', 'fetch', '--quiet', '--no-tags', f'--depth={depth}',
         '--no-recurse-submodules', f'https://github.com/{repo}.git', *(p['fix'] for p in tasks))
     return git
 
