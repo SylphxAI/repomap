@@ -1,0 +1,716 @@
+{
+  "binary_sha256": "9a7255d9bd12291f3cd2142e4b5d7a8c8780d8ac6982948dc64f5bbf18a0f6dc",
+  "queries": 2972,
+  "unresolved": 0,
+  "micro": {
+    "callers": {
+      "tp": 5513,
+      "fp": 2,
+      "fn": 47,
+      "precision": 0.999637352674524,
+      "recall": 0.991546762589928
+    },
+    "cross_file_callers": {
+      "tp": 3529,
+      "fp": 1,
+      "fn": 30,
+      "precision": 0.9997167138810198,
+      "recall": 0.9915706659173925
+    },
+    "implementors": {
+      "tp": 320,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "tests": {
+      "tp": 4311,
+      "fp": 0,
+      "fn": 12,
+      "precision": 1.0,
+      "recall": 0.9972241498959056
+    }
+  },
+  "runs": [
+    {
+      "repo": "date-fns",
+      "revision": "313b902b9a72c64501074db9bc2b9897d2db5140",
+      "queries": 647,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 1975,
+          "fp": 1,
+          "fn": 3,
+          "precision": 0.9994939271255061,
+          "recall": 0.9984833164812943
+        },
+        "cross_file_callers": {
+          "tp": 1859,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.9994623655913979,
+          "recall": 0.9994623655913979
+        },
+        "tests": {
+          "tp": 1476,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.999322951929587
+        }
+      },
+      "truth_sha256": "ea5371d205fda6659464408251486ebd973bfa7f754a03e244aba25afba9df9a"
+    },
+    {
+      "repo": "remeda",
+      "revision": "28f447a7805e8f67c7aaaba6c740065e34358bf2",
+      "queries": 362,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 794,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1.0,
+          "recall": 0.9925
+        },
+        "cross_file_callers": {
+          "tp": 731,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.9932065217391305
+        },
+        "tests": {
+          "tp": 961,
+          "fp": 0,
+          "fn": 8,
+          "precision": 1.0,
+          "recall": 0.9917440660474717
+        }
+      },
+      "truth_sha256": "d8661c2653f4679560e715663075d67d05d9746c5e9d8ec87be8e6ff5988c2c6"
+    },
+    {
+      "repo": "strings",
+      "revision": "go1.27.4",
+      "queries": 124,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 128,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 44,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "implementors": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 16,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "6901a1b04671d421826b271ff21b109eb21f80906dd00902c125a1fbc01af1f9"
+    },
+    {
+      "repo": "bytes",
+      "revision": "go1.27.4",
+      "queries": 117,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 103,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "truth_sha256": "d25db00c039d5294d150dffcdb1a6e8310cb447d6feb5d10e1bb816041c384ef"
+    },
+    {
+      "repo": "strconv",
+      "revision": "go1.27.4",
+      "queries": 52,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 42,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "truth_sha256": "209db098d020466225c52290c42a6845fdb5a9f1a161b42d49882976d3e12464"
+    },
+    {
+      "repo": "encoding/csv",
+      "revision": "go1.27.4",
+      "queries": 37,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 41,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 21,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 47,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "ff3288e23809b76a50061159ca197e0a0878b0ac49d938ac26e0241f81f7a071"
+    },
+    {
+      "repo": "encoding/hex",
+      "revision": "go1.27.4",
+      "queries": 34,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 34,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 21,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 28,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "9bb7af476b8cd99da80393a3c056fa40c628772d842f08a028bfa66b30b98075"
+    },
+    {
+      "repo": "container/heap",
+      "revision": "go1.27.4",
+      "queries": 22,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 45,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9782608695652174
+        },
+        "cross_file_callers": {
+          "tp": 14,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "implementors": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 21,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "5e970374ef1e760d01b601a3746f67553977ae6177014ae431adaf8e79b908a2"
+    },
+    {
+      "repo": "sort",
+      "revision": "go1.27.4",
+      "queries": 74,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 58,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "implementors": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "856c89a1df4c1822dd098ac2ed951f67a29bd4b4bfec2d1576dd855e90dbcc71"
+    },
+    {
+      "repo": "container/list",
+      "revision": "go1.27.4",
+      "queries": 36,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 84,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 50,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 36,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "4d9ede2de0407cc79b0a2021226e8af24d895eedc57efd54dc5e07587fc7603c"
+    },
+    {
+      "repo": "container/ring",
+      "revision": "go1.27.4",
+      "queries": 21,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 46,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 22,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 21,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "8cc4222140fc457b9f6ecea21152d0b146fa93cde3b2ad7bcda3aeddf9dcfcf6"
+    },
+    {
+      "repo": "encoding/base64",
+      "revision": "go1.27.4",
+      "queries": 49,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 46,
+          "fp": 0,
+          "fn": 15,
+          "precision": 1.0,
+          "recall": 0.7540983606557377
+        },
+        "cross_file_callers": {
+          "tp": 19,
+          "fp": 0,
+          "fn": 15,
+          "precision": 1.0,
+          "recall": 0.5588235294117647
+        },
+        "tests": {
+          "tp": 44,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "9e1ceebeb4a1cf0011681c3568f131a51da8699f845c7d5dc4c2d1c214e7103b"
+    },
+    {
+      "repo": "encoding/xml",
+      "revision": "go1.27.4",
+      "queries": 220,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 328,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 184,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "implementors": {
+          "tp": 175,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 362,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "5f41e943ced3b433d072c5703359e3cf9c2a78dc5c31246130744408fded0723"
+    },
+    {
+      "repo": "regexp",
+      "revision": "go1.27.4",
+      "queries": 234,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 320,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9968847352024922
+        },
+        "cross_file_callers": {
+          "tp": 184,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9945945945945946
+        },
+        "implementors": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 401,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "e656b5aeba427db7329d99d519ded0977a7185256861f93b874f92dc0e51528b"
+    },
+    {
+      "repo": "go/scanner",
+      "revision": "go1.27.4",
+      "queries": 64,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 110,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 57,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "81450bab39ca731f8b39af8e3f7efaf00bd71de7697f3b5c2ff16eeb4de0b073"
+    },
+    {
+      "repo": "go/ast",
+      "revision": "go1.27.4",
+      "queries": 262,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 139,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.972027972027972
+        },
+        "cross_file_callers": {
+          "tp": 27,
+          "fp": 0,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.9
+        },
+        "implementors": {
+          "tp": 108,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 23,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9583333333333334
+        }
+      },
+      "truth_sha256": "2e5320117ffc2c2dd3c08f68bd50fae9ac3b3ff0b3dc3b4c8e0934229867e11a"
+    },
+    {
+      "repo": "go/parser",
+      "revision": "go1.27.4",
+      "queries": 171,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 572,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 48,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 525,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "0f96449f90c346289851b4a708a358586628a5c250ba0bc26c09a9fec5b160ff"
+    },
+    {
+      "repo": "go/token",
+      "revision": "go1.27.4",
+      "queries": 101,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 204,
+          "fp": 1,
+          "fn": 5,
+          "precision": 0.9951219512195122,
+          "recall": 0.9760765550239234
+        },
+        "cross_file_callers": {
+          "tp": 136,
+          "fp": 0,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.9784172661870504
+        },
+        "tests": {
+          "tp": 144,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.993103448275862
+        }
+      },
+      "truth_sha256": "e9993d7d41f65104b5cce3a51cb23c8dd7cead501e5f8c6f741f771f93a8936c"
+    },
+    {
+      "repo": "text/template/parse",
+      "revision": "go1.27.4",
+      "queries": 235,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 355,
+          "fp": 0,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.9699453551912568
+        },
+        "cross_file_callers": {
+          "tp": 80,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.975609756097561
+        },
+        "implementors": {
+          "tp": 24,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 114,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.991304347826087
+        }
+      },
+      "truth_sha256": "b3e56476436c4637425ca86fa8a678a5a7598de5842d1cc29eea3c1115d82c1a"
+    },
+    {
+      "repo": "slices",
+      "revision": "go1.27.4",
+      "queries": 81,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 64,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9846153846153847
+        },
+        "cross_file_callers": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "truth_sha256": "56ede8d1f229001ec72a9005254a05e700fa0fac7690b0255e2b9742ddee4d09"
+    },
+    {
+      "repo": "maps",
+      "revision": "go1.27.4",
+      "queries": 29,
+      "unresolved": 0,
+      "scores": {
+        "callers": {
+          "tp": 25,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "cross_file_callers": {
+          "tp": 23,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "tests": {
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "truth_sha256": "8e02b25078bed519544bcfb59f6b246ddfc21ee1c699adc63ae5a9073379306b"
+    }
+  ]
+}
