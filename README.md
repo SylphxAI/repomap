@@ -199,7 +199,7 @@ The six MCP names stay read-only. Remove legacy `architecture_*`, `codebase_sear
 
 ## Privacy
 
-Source analysis runs locally. Search downloads an embedding model once unless you set `REPOMAP_EMBED=0` for keyword search. Keep snapshots private and review what your client passes on to its model. Live database inspection is read-only and accepts credentials via a named environment variable. [Security boundary](https://github.com/SylphxAI/repomap/blob/main/SECURITY.md)
+Source analysis runs locally. Search downloads an embedding model once unless you set `REPOMAP_EMBED=0` for keyword search. Keep snapshots private and review what your client passes on to its model. Live database inspection is read-only and accepts credentials via a named environment variable. [Report a vulnerability](https://github.com/SylphxAI/repomap/blob/main/SECURITY.md)
 
 ## Contributing
 
