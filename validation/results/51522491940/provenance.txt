@@ -1,0 +1,11 @@
+baseline f1ae924b00324149ce53b9a07256b5a65618d17b
+candidate f091f6fe4004ef3e11d94e15c60ade3be434d883
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+a081d1275b1a9c9012129c982a2dfd983a137778acca069361d7e1b5894cdb41  pair/baseline
+ff6edd1748e7c8ec74f5539cafbd1b91f903d977343c555a2b3bdfafe28de485  pair/candidate
