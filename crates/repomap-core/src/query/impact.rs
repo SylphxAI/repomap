@@ -74,7 +74,32 @@ impl Index {
     /// Impact of the working-tree diff against `base` (default HEAD).
     pub fn impact_changed(&self, base: Option<&str>, opts: &ImpactOptions) -> Result<ImpactResult, String> {
         let base = crate::index::check_ref(base.unwrap_or("HEAD"))?;
-        let (targets, verification) = self.changes(base)?;
+        self.impact_against(base, &verify::base_tree(&self.root, base)?, opts)
+    }
+
+    /// For a fresh review, read the Git tree while the workspace refreshes.
+    /// Resolve the ref only once; subsequent reads use the listed object IDs.
+    pub fn review_changed(
+        root: &std::path::Path,
+        base: Option<&str>,
+        opts: &ImpactOptions,
+        load: impl FnOnce() -> Result<std::sync::Arc<Index>, String>,
+    ) -> Result<ImpactResult, String> {
+        let base = crate::index::check_ref(base.unwrap_or("HEAD"))?;
+        let root = root.canonicalize().map_err(|e| e.to_string())?;
+        std::thread::scope(|scope| {
+            let listing = scope.spawn(|| verify::base_tree(&root, base));
+            let index = load()?;
+            if index.root != root {
+                return Err("indexed root differs from Git tree root".into());
+            }
+            let bytes = listing.join().map_err(|_| "Git tree worker failed")??;
+            index.impact_against(base, &bytes, opts)
+        })
+    }
+
+    fn impact_against(&self, base: &str, tree_bytes: &[u8], opts: &ImpactOptions) -> Result<ImpactResult, String> {
+        let (targets, verification) = self.changes(tree_bytes)?;
         if targets.is_empty() && verification.removed.is_empty() {
             return Err(format!("no changed code against {base} (git diff is empty or outside indexed files)"));
         }

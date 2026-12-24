@@ -46,15 +46,19 @@ fn signature(t: &Tree, src: &str, span: std::ops::Range<usize>) -> Option<usize>
     fixed_arity(args, src, true)
 }
 
+pub(super) fn base_tree(root: &std::path::Path, base: &str) -> Result<Vec<u8>, String> {
+    let out = command(root).args(["ls-tree", "-rz", "--end-of-options", base, "--", "."]).output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("cannot resolve Git base tree".into());
+    }
+    Ok(out.stdout)
+}
+
 impl Index {
-    pub(super) fn changes(&self, base: &str) -> Result<(Vec<Target>, Verification), String> {
+    pub(super) fn changes(&self, tree_bytes: &[u8]) -> Result<(Vec<Target>, Verification), String> {
         let mut report = Verification::default();
         let mut targets = Vec::new();
-        let out = command(&self.root).args(["ls-tree", "-rz", "--end-of-options", base, "--", "."]).output().map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err("cannot resolve Git base tree".into());
-        }
-        let listing = std::str::from_utf8(&out.stdout).map_err(|_| "non-UTF-8 Git path")?;
+        let listing = std::str::from_utf8(tree_bytes).map_err(|_| "non-UTF-8 Git path")?;
         let mut blobs = BTreeMap::new();
         for row in listing.split_terminator('\0') {
             let (meta, path) = row.split_once('\t').ok_or("invalid Git tree")?;
