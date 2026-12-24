@@ -1,7 +1,8 @@
-name: Local residual evidence on open DEV
+name: Edit direction on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
+  OMP_NUM_THREADS: '4'
   PYTHONHASHSEED: 0
 permissions:
   contents: read
@@ -26,6 +27,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install --only-binary=:all: -r requirements.txt
+          python -m pip install --only-binary=:all: networkx==3.6.1 sympy==1.14.0 jinja2==3.1.6 fsspec==2026.9.0 filelock==4.7.0 typing_extensions==4.16.0
+          python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
+          python -m pip check
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked
@@ -36,14 +40,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Measure within-project calibration
+      - name: Compare paired counterfactual and control losses
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B channel_eval.py target/release/repomap-features out
-          sha256sum channel.py channel_eval.py intent.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B direction_eval.py target/release/repomap-features out
+          sha256sum direction*.py views.py issue/reports.py issue/manifest.jsonl python_dev/panel.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
