@@ -1,0 +1,3 @@
+# Static coverage did not transfer to edit targets
+
+[Open Python DEV](https://github.com/SylphxAI/repomap/actions/runs/51583362662), [pre-run design](../../SLICE.md). Combining the static test→implementation proxy with retrieval **lost** two complete results (141→139/182, one win and three losses across four projects). Multi 20→20/40 and first path hits 86→83. Proxy alone: 52/182 complete, despite nonempty predictions in every case. The first five proxy files could rescue at most three; ten could rescue just one beyond the full raw slate. With tests excluded, 143→144 complete, 22→22 multi, 83→79 top one. No further evaluation. Times are research-process totals, not product latency. Not a result for runtime coverage.

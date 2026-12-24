@@ -1,0 +1,23 @@
+b45995983be131111924985c45c0fa8fdb724a5c
+git version 2.56.1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Python 3.11.18
+numpy==2.2.6
+scipy==1.15.3
+46a8d5287f5d0ae8b2285ab0500b29f7dba0f1a97948b7d7ed076335bc7b179c  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+9e2691419458e99aebf205eab5f4e725347cecf8278143913faa22b0eaccc19c  slice.py
+ec62b6b4204017950bf337b2fa60e2d364b3a4e34b57147c2e60333e5c26e839  slice_eval.py
+8a3e59e7b7ae9bf09996b7b5e2ce9b1835f26e7970ba8c09fcf565bb26ab27b2  intent_eval.py
+681ac0f590f0442bd29ee2505d0f6fdc35a40a36be6b6e49ccc5aee0bce7bca5  intent.py
+13056a44aa64b9a9b3c8ffda6621d305a6e73a13416eba0744999abf4952fe3a  run.py
+86f82a711379ecda2d44e20c658dcd6b6737016a0f7e077ffe12b8c3b5b79995  native.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+c7f610194c5b471372dfa20822093a9bcff7692de2fa0ae931a089e76d5d3f9f  out/summary.json
