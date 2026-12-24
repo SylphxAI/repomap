@@ -91,6 +91,12 @@ jobs:
       mcpb-icon: docs/public/icon.png
       retired-mcp-names: io.github.SylphxAI/spine io.github.SylphxAI/locus
       retired-message: Merged into repomap. Use io.github.SylphxAI/repomap (npm @sylphx/repomap).
+      # The kit pins cargo-zigbuild 0.23, which passes Rust 1.101's new
+      # -mfix-cortex-a53-843419 spelling through to Zig 0.14.1 (rejected).
+      pre-build: |
+        if [[ "$RUNNER_OS" == Linux ]] && rustup target list --installed | grep -Fxq aarch64-unknown-linux-gnu; then
+          cargo install cargo-zigbuild --version 0.25.1 --locked
+        fi
       smoke: |
         npx -y "@sylphx/repomap@$V" version
         npx -y "@sylphx/repomap@$V" map -C "$GITHUB_WORKSPACE" | head -20
