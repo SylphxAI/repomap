@@ -88,13 +88,17 @@ class Ranker(nn.Module):
         weight = self.attend(message).masked_fill(~mask,-10000.).softmax(2)
         return torch.cat([message.amax(2),(weight*message).sum(2)],2)
 
-    def forward(self,x,m,z,valid):
+    def encode(self,x,m,z,valid):
         a = ((scale(self.inputs(x))-self.center)/self.std).clamp(-4,4)
         if self.terms:
             a = torch.cat([a,self.matches(z,valid)],2)
         h = self.node(a)
         if self.graph:
             h = torch.cat([h,self.edges(h,m,valid)],2)
+        return h
+
+    def forward(self,x,m,z,valid):
+        h = self.encode(x,m,z,valid)
         return self.score(h).squeeze(-1).masked_fill(~valid,-10000.)
 
 
