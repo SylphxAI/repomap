@@ -4,6 +4,32 @@ use super::super::query_words;
 use regex::Regex;
 use std::sync::LazyLock;
 
+// Avoid compiling three large bounded Unicode repeats on the first edit.
+// On failure retry from just after the opener: even a too-early closer
+// can start a valid match. Only a successful match consumes the closer.
+fn quoted(mut text: &str) -> Vec<&str> {
+    let mut quotes = Vec::new();
+    while quotes.len() < 16 {
+        let Some(start) = text.find(['`', '"', '\'']) else { break };
+        let delimiter = text.as_bytes()[start] as char;
+        text = &text[start + 1..];
+        // Up to 160 Unicode scalar values plus the closing delimiter.
+        for (len, (end, ch)) in text.char_indices().take(161).enumerate() {
+            if matches!(ch, '\r' | '\n') {
+                break;
+            }
+            if ch == delimiter {
+                if len >= 2 {
+                    quotes.push(&text[..end]);
+                    text = &text[end + 1..];
+                }
+                break;
+            }
+        }
+    }
+    quotes
+}
+
 fn old_side(title: &str) -> Option<&str> {
     static EDIT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(?:replace|swap|rename|change|convert|migrate|switch|update|move|bump|upgrade|rewrite|turn|from)\s+(.+?)\s+(?:with|to|into|by|for)\s+\S").unwrap()
@@ -41,10 +67,11 @@ pub(super) struct Evidence<'a> {
 
 impl<'a> Evidence<'a> {
     pub(super) fn new(title: &'a str, query: &'a str) -> Self {
-        static QUOTED: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r#"(?:`([^`\r\n]{2,160})`|"([^"\r\n]{2,160})"|'([^'\r\n]{2,160})')"#).unwrap());
-        let quotes = QUOTED.captures_iter(query).take(16).filter_map(|c| c.iter().skip(1).flatten().next().map(|m| m.as_str())).collect();
-        Self { words: query_words(title).into_iter().take(32).collect(), old: old_side(query.lines().next().unwrap_or(title)), quotes }
+        Self {
+            words: query_words(title).into_iter().take(32).collect(),
+            old: old_side(query.lines().next().unwrap_or(title)),
+            quotes: quoted(query),
+        }
     }
 
     pub(super) fn useful(&self) -> bool {
@@ -76,6 +103,24 @@ impl<'a> Evidence<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_matches_original_captures() {
+        let original = Regex::new(r#"(?:`([^`\r\n]{2,160})`|"([^"\r\n]{2,160})"|'([^'\r\n]{2,160})')"#).unwrap();
+        let check = |text: &str| {
+            let expected: Vec<_> = original.captures_iter(text).take(16).map(|c| c.extract::<1>().1[0]).collect();
+            assert_eq!(quoted(text), expected, "{text:?}");
+        };
+        check("plain text");
+        check(r#"`outer 'inner'`"ab"'cd'"#);
+        check("'unclosed `nested`\r'next'\n`broken\nline`ok`");
+        check(&"`ab` ".repeat(17));
+        for delimiter in ['`', '"', '\''] {
+            for len in [0, 1, 2, 160, 161] {
+                check(&format!("{delimiter}{}{delimiter}next{delimiter}", "🦀".repeat(len)));
+            }
+        }
+    }
 
     #[test]
     fn prefer_existing_operand_over_destination_and_substrings() {
