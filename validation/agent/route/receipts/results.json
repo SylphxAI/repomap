@@ -1,0 +1,718 @@
+{
+  "high": {
+    "n": 88,
+    "packages": 23,
+    "rg": {
+      "solve": 2,
+      "tag": 50,
+      "invalid": 0,
+      "visible": 88,
+      "auto": 0,
+      "length": 857,
+      "exact_edits": 4,
+      "error": 0,
+      "fallback": 0,
+      "calls": 88,
+      "prompt": 45315,
+      "output": 858,
+      "tokens": 46173
+    },
+    "vs_rg": {
+      "wtl": [
+        38,
+        49,
+        1
+      ],
+      "delta_pp": [
+        42.05,
+        33.72,
+        52.94
+      ],
+      "saved_pct": [
+        61.04,
+        54.94,
+        64.89
+      ]
+    },
+    "trace": {
+      "solve": 4,
+      "tag": 55,
+      "invalid": 0,
+      "visible": 64,
+      "auto": 3,
+      "length": 606,
+      "exact_edits": 6,
+      "error": 0,
+      "fallback": 58,
+      "calls": 88,
+      "prompt": 34114,
+      "output": 760,
+      "tokens": 34874
+    },
+    "vs_trace": {
+      "wtl": [
+        36,
+        51,
+        1
+      ],
+      "delta_pp": [
+        39.77,
+        31.97,
+        49.28
+      ],
+      "saved_pct": [
+        48.42,
+        39.45,
+        55.05
+      ]
+    },
+    "impact": {
+      "solve": 30,
+      "tag": 65,
+      "invalid": 0,
+      "visible": 87,
+      "auto": 54,
+      "length": 263,
+      "exact_edits": 40,
+      "error": 0,
+      "fallback": 6,
+      "calls": 88,
+      "prompt": 19802,
+      "output": 626,
+      "tokens": 20428
+    },
+    "vs_impact": {
+      "wtl": [
+        10,
+        77,
+        1
+      ],
+      "delta_pp": [
+        10.23,
+        3.12,
+        18.75
+      ],
+      "saved_pct": [
+        11.94,
+        5.02,
+        19.58
+      ]
+    },
+    "prune": {
+      "solve": 9,
+      "tag": 58,
+      "invalid": 0,
+      "visible": 88,
+      "auto": 15,
+      "length": 562,
+      "exact_edits": 11,
+      "error": 0,
+      "fallback": 0,
+      "calls": 88,
+      "prompt": 33403,
+      "output": 756,
+      "tokens": 34159
+    },
+    "vs_prune": {
+      "wtl": [
+        30,
+        58,
+        0
+      ],
+      "delta_pp": [
+        34.09,
+        26.42,
+        43.33
+      ],
+      "saved_pct": [
+        47.34,
+        38.41,
+        52.87
+      ]
+    },
+    "matched": {
+      "solve": 29,
+      "tag": 67,
+      "invalid": 0,
+      "visible": 55,
+      "auto": 49,
+      "length": 207,
+      "exact_edits": 36,
+      "error": 0,
+      "fallback": 0,
+      "calls": 88,
+      "prompt": 17453,
+      "output": 589,
+      "tokens": 18042
+    },
+    "vs_matched": {
+      "wtl": [
+        11,
+        76,
+        1
+      ],
+      "delta_pp": [
+        11.36,
+        4.76,
+        18.82
+      ],
+      "saved_pct": [
+        0.29,
+        -0.91,
+        1.6
+      ]
+    },
+    "sites": {
+      "solve": 39,
+      "tag": 66,
+      "invalid": 0,
+      "visible": 87,
+      "auto": 81,
+      "length": 207,
+      "exact_edits": 49,
+      "error": 0,
+      "fallback": 6,
+      "calls": 88,
+      "prompt": 17390,
+      "output": 599,
+      "tokens": 17989
+    }
+  },
+  "moderate": {
+    "n": 26,
+    "packages": 16,
+    "rg": {
+      "solve": 2,
+      "tag": 15,
+      "invalid": 0,
+      "visible": 26,
+      "auto": 0,
+      "length": 149,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 0,
+      "calls": 26,
+      "prompt": 8805,
+      "output": 218,
+      "tokens": 9023
+    },
+    "vs_rg": {
+      "wtl": [
+        1,
+        24,
+        1
+      ],
+      "delta_pp": [
+        0.0,
+        -12.5,
+        10.71
+      ],
+      "saved_pct": [
+        23.32,
+        19.43,
+        27.17
+      ]
+    },
+    "trace": {
+      "solve": 2,
+      "tag": 15,
+      "invalid": 0,
+      "visible": 16,
+      "auto": 5,
+      "length": 102,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 7,
+      "calls": 26,
+      "prompt": 6829,
+      "output": 189,
+      "tokens": 7018
+    },
+    "vs_trace": {
+      "wtl": [
+        1,
+        24,
+        1
+      ],
+      "delta_pp": [
+        0.0,
+        -12.5,
+        10.71
+      ],
+      "saved_pct": [
+        1.41,
+        -15.56,
+        14.64
+      ]
+    },
+    "impact": {
+      "solve": 3,
+      "tag": 17,
+      "invalid": 0,
+      "visible": 23,
+      "auto": 21,
+      "length": 101,
+      "exact_edits": 3,
+      "error": 0,
+      "fallback": 1,
+      "calls": 26,
+      "prompt": 6781,
+      "output": 194,
+      "tokens": 6975
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        25,
+        1
+      ],
+      "delta_pp": [
+        -3.85,
+        -13.04,
+        0.0
+      ],
+      "saved_pct": [
+        0.8,
+        0.0,
+        2.68
+      ]
+    },
+    "prune": {
+      "solve": 3,
+      "tag": 16,
+      "invalid": 0,
+      "visible": 25,
+      "auto": 13,
+      "length": 121,
+      "exact_edits": 4,
+      "error": 0,
+      "fallback": 0,
+      "calls": 26,
+      "prompt": 7719,
+      "output": 199,
+      "tokens": 7918
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        25,
+        1
+      ],
+      "delta_pp": [
+        -3.85,
+        -13.04,
+        0.0
+      ],
+      "saved_pct": [
+        12.62,
+        6.94,
+        17.81
+      ]
+    },
+    "matched": {
+      "solve": 2,
+      "tag": 16,
+      "invalid": 0,
+      "visible": 14,
+      "auto": 13,
+      "length": 100,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 0,
+      "calls": 26,
+      "prompt": 6793,
+      "output": 192,
+      "tokens": 6985
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        26,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.94,
+        0.14,
+        1.93
+      ]
+    },
+    "sites": {
+      "solve": 2,
+      "tag": 17,
+      "invalid": 0,
+      "visible": 23,
+      "auto": 22,
+      "length": 100,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 1,
+      "calls": 26,
+      "prompt": 6726,
+      "output": 193,
+      "tokens": 6919
+    }
+  },
+  "simple": {
+    "n": 24,
+    "packages": 24,
+    "rg": {
+      "solve": 9,
+      "tag": 12,
+      "invalid": 0,
+      "visible": 24,
+      "auto": 24,
+      "length": 65,
+      "exact_edits": 11,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 5145,
+      "output": 165,
+      "tokens": 5310
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        23,
+        1
+      ],
+      "delta_pp": [
+        -4.17,
+        -12.5,
+        0.0
+      ],
+      "saved_pct": [
+        6.55,
+        0.0,
+        17.36
+      ]
+    },
+    "trace": {
+      "solve": 9,
+      "tag": 12,
+      "invalid": 0,
+      "visible": 23,
+      "auto": 23,
+      "length": 62,
+      "exact_edits": 11,
+      "error": 0,
+      "fallback": 2,
+      "calls": 24,
+      "prompt": 5002,
+      "output": 162,
+      "tokens": 5164
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        23,
+        1
+      ],
+      "delta_pp": [
+        -4.17,
+        -12.5,
+        0.0
+      ],
+      "saved_pct": [
+        3.91,
+        -6.95,
+        16.42
+      ]
+    },
+    "impact": {
+      "solve": 8,
+      "tag": 13,
+      "invalid": 0,
+      "visible": 21,
+      "auto": 21,
+      "length": 58,
+      "exact_edits": 10,
+      "error": 0,
+      "fallback": 2,
+      "calls": 24,
+      "prompt": 4803,
+      "output": 159,
+      "tokens": 4962
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "prune": {
+      "solve": 9,
+      "tag": 13,
+      "invalid": 0,
+      "visible": 23,
+      "auto": 23,
+      "length": 64,
+      "exact_edits": 11,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 5120,
+      "output": 163,
+      "tokens": 5283
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        23,
+        1
+      ],
+      "delta_pp": [
+        -4.17,
+        -12.5,
+        0.0
+      ],
+      "saved_pct": [
+        6.08,
+        0.0,
+        16.9
+      ]
+    },
+    "matched": {
+      "solve": 8,
+      "tag": 13,
+      "invalid": 0,
+      "visible": 21,
+      "auto": 21,
+      "length": 58,
+      "exact_edits": 10,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 4800,
+      "output": 158,
+      "tokens": 4958
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -0.08,
+        -0.23,
+        0.0
+      ]
+    },
+    "sites": {
+      "solve": 8,
+      "tag": 13,
+      "invalid": 0,
+      "visible": 21,
+      "auto": 21,
+      "length": 58,
+      "exact_edits": 10,
+      "error": 0,
+      "fallback": 2,
+      "calls": 24,
+      "prompt": 4803,
+      "output": 159,
+      "tokens": 4962
+    }
+  },
+  "pooled": {
+    "n": 138,
+    "packages": 43,
+    "rg": {
+      "solve": 13,
+      "tag": 77,
+      "invalid": 0,
+      "visible": 138,
+      "auto": 24,
+      "length": 1071,
+      "exact_edits": 17,
+      "error": 0,
+      "fallback": 0,
+      "calls": 138,
+      "prompt": 59265,
+      "output": 1241,
+      "tokens": 60506
+    },
+    "vs_rg": {
+      "wtl": [
+        39,
+        96,
+        3
+      ],
+      "delta_pp": [
+        26.09,
+        18.82,
+        32.74
+      ],
+      "saved_pct": [
+        50.63,
+        42.59,
+        55.63
+      ]
+    },
+    "trace": {
+      "solve": 15,
+      "tag": 82,
+      "invalid": 0,
+      "visible": 103,
+      "auto": 31,
+      "length": 770,
+      "exact_edits": 19,
+      "error": 0,
+      "fallback": 67,
+      "calls": 138,
+      "prompt": 45945,
+      "output": 1111,
+      "tokens": 47056
+    },
+    "vs_trace": {
+      "wtl": [
+        37,
+        98,
+        3
+      ],
+      "delta_pp": [
+        24.64,
+        17.12,
+        31.15
+      ],
+      "saved_pct": [
+        36.52,
+        27.03,
+        43.25
+      ]
+    },
+    "impact": {
+      "solve": 41,
+      "tag": 95,
+      "invalid": 0,
+      "visible": 131,
+      "auto": 96,
+      "length": 422,
+      "exact_edits": 53,
+      "error": 0,
+      "fallback": 9,
+      "calls": 138,
+      "prompt": 31386,
+      "output": 979,
+      "tokens": 32365
+    },
+    "vs_impact": {
+      "wtl": [
+        10,
+        126,
+        2
+      ],
+      "delta_pp": [
+        5.8,
+        0.79,
+        11.56
+      ],
+      "saved_pct": [
+        7.71,
+        3.15,
+        13.18
+      ]
+    },
+    "prune": {
+      "solve": 21,
+      "tag": 87,
+      "invalid": 0,
+      "visible": 136,
+      "auto": 51,
+      "length": 747,
+      "exact_edits": 26,
+      "error": 0,
+      "fallback": 0,
+      "calls": 138,
+      "prompt": 46242,
+      "output": 1118,
+      "tokens": 47360
+    },
+    "vs_prune": {
+      "wtl": [
+        30,
+        106,
+        2
+      ],
+      "delta_pp": [
+        20.29,
+        13.33,
+        26.05
+      ],
+      "saved_pct": [
+        36.93,
+        27.96,
+        42.55
+      ]
+    },
+    "matched": {
+      "solve": 39,
+      "tag": 96,
+      "invalid": 0,
+      "visible": 90,
+      "auto": 83,
+      "length": 365,
+      "exact_edits": 48,
+      "error": 0,
+      "fallback": 0,
+      "calls": 138,
+      "prompt": 29046,
+      "output": 939,
+      "tokens": 29985
+    },
+    "vs_matched": {
+      "wtl": [
+        11,
+        126,
+        1
+      ],
+      "delta_pp": [
+        7.25,
+        2.92,
+        11.57
+      ],
+      "saved_pct": [
+        0.38,
+        -0.38,
+        1.15
+      ]
+    },
+    "sites": {
+      "solve": 49,
+      "tag": 96,
+      "invalid": 0,
+      "visible": 131,
+      "auto": 124,
+      "length": 365,
+      "exact_edits": 61,
+      "error": 0,
+      "fallback": 9,
+      "calls": 138,
+      "prompt": 28919,
+      "output": 951,
+      "tokens": 29870
+    }
+  }
+}
