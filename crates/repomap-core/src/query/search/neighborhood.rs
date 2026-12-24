@@ -193,7 +193,7 @@ mod tests {
             .enumerate()
             .map(|(i, p)| {
                 let score = 1. / (i + 1) as f32;
-                (index.path_ix[*p], Cand { start: i as u32, end: i as u32, sym: None, score, matched: vec![] }, score)
+                (index.path_ix[*p], Cand { start: i as u32, end: i as u32, sym: None, score, matched: &[] }, score)
             })
             .collect();
         siblings(&index, &mut rows);
@@ -208,7 +208,7 @@ mod tests {
             std::fs::write(root.path().join(path), "def task():\n    pass\n").unwrap();
         }
         let index = Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let row = |path: &str, start, score| (index.path_ix[path], Cand { start, end: start, sym: None, score, matched: vec![] }, score);
+        let row = |path: &str, start, score| (index.path_ix[path], Cand { start, end: start, sym: None, score, matched: &[] }, score);
         let mut single = [row("a.py", 1, 3.), row("b.py", 1, 2.), row("c.py", 1, 1.)];
         let mut multi = [row("a.py", 1, 3.), row("a.py", 2, 2.4), row("b.py", 1, 2.), row("c.py", 1, 1.)];
         for rows in [&mut single[..], &mut multi[..]] {

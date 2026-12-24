@@ -116,54 +116,55 @@ pub(super) fn is_fixture_segment(s: &str) -> bool {
     matches!(s, "testdata" | "fixtures" | "__fixtures__" | "__snapshots__")
 }
 
+// A fixture name qualifies only that directory. A test directory also
+// qualifies every descendant of a non-source child, unless directly in src.
+fn fixture_prefixes(path: &str) -> impl Iterator<Item = &str> {
+    let mut start = 0;
+    let mut after_src = false;
+    let mut after_test = false;
+    let mut in_cases = false;
+    path.match_indices('/').filter_map(move |(end, _)| {
+        let segment = &path[start..end];
+        start = end + 1;
+        in_cases |= after_test && !matches!(segment, "src" | "lib" | "source");
+        after_test = !after_src && is_test_segment(segment);
+        after_src = segment == "src";
+        (in_cases || is_fixture_segment(segment)).then_some(&path[..end])
+    })
+}
+
 /// Fixture-like trees among `paths` with at least `min` files: a directory
 /// named like test data (`testdata`, `fixtures`, `__fixtures__`,
 /// `__snapshots__`), or the shallowest directory strictly below a test
 /// directory (`tests/cases`). The result maps each tree to its file count;
 /// trees never nest. Unit tests beside code, and flat `tests/` folders, stay.
 pub fn fixture_trees<'a>(paths: impl Iterator<Item = &'a str>, min: usize) -> Vec<DeferredDir> {
-    let paths: Vec<&str> = paths.collect();
-    let qualifying = |segs: &[&str], depth: usize| -> bool {
-        // `depth` directories: segs[..depth]; the last one is the candidate.
-        is_fixture_segment(segs[depth - 1])
-            || segs[..depth - 1]
-                .iter()
-                .enumerate()
-                .any(|(i, s)| is_test_segment(s) && !matches!(segs[i + 1], "src" | "lib" | "source") && !(i > 0 && segs[i - 1] == "src"))
-    };
-    let mut named: HashMap<&str, usize> = HashMap::new();
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for p in &paths {
-        let segs: Vec<&str> = p.split('/').collect();
-        if segs.len() < 2 || !segs[..segs.len() - 1].iter().any(|s| is_test_segment(s) || is_fixture_segment(s)) {
+    // Keep only potential fixtures for the second pass. Ordinary paths
+    // need no segment allocations and are scanned only once.
+    let mut candidates = Vec::new();
+    let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
+    for path in paths {
+        let mut dirs = fixture_prefixes(path).peekable();
+        if dirs.peek().is_none() {
             continue;
         }
-        let mut end = 0;
-        for d in 1..segs.len() {
-            end += segs[d - 1].len() + usize::from(d > 1);
-            if qualifying(&segs, d) {
-                *counts.entry(&p[..end]).or_default() += 1;
-                if has_test_name(p) {
-                    *named.entry(&p[..end]).or_default() += 1;
-                }
-            }
+        candidates.push(path);
+        let named = usize::from(has_test_name(path));
+        for dir in dirs {
+            let count = counts.entry(dir).or_default();
+            count.0 += 1;
+            count.1 += named;
         }
     }
+    // Real tests (named like tests) are at least 10%: keep indexed.
+    counts.retain(|_, (n, named)| *n >= min && *named * 10 < *n);
+    if counts.is_empty() {
+        return Vec::new();
+    }
     let mut trees: HashMap<&str, usize> = HashMap::new();
-    for p in &paths {
-        let segs: Vec<&str> = p.split('/').collect();
-        let mut end = 0;
-        for d in 1..segs.len() {
-            end += segs[d - 1].len() + usize::from(d > 1);
-            if qualifying(&segs, d) {
-                let dir = &p[..end];
-                let n = counts.get(dir).copied().unwrap_or(0);
-                // Real tests (named like tests) are at least 10%: keep indexed.
-                if n >= min && named.get(dir).copied().unwrap_or(0) * 10 < n {
-                    *trees.entry(dir).or_default() += 1;
-                    break;
-                }
-            }
+    for path in candidates {
+        if let Some(dir) = fixture_prefixes(path).find(|d| counts.contains_key(d)) {
+            *trees.entry(dir).or_default() += 1;
         }
     }
     let mut v: Vec<DeferredDir> = trees.into_iter().map(|(dir, files)| DeferredDir { dir: dir.to_string(), files }).collect();

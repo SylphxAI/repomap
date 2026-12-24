@@ -7,7 +7,7 @@ use std::collections::HashMap;
 mod aligned;
 mod packed;
 mod symbols;
-type WeightedList<'a> = (&'a String, f32, &'a [[u32; 2]]);
+type WeightedList<'a, 'b> = (&'a String, f32, &'b [[u32; 2]]);
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ChunkRef {
@@ -44,12 +44,38 @@ pub struct Hit {
     pub matched: Vec<String>,
 }
 
+// Search fuses hundreds of lexical hits, but usually returns only a handful.
+// Store all matching word references in one query-local buffer, so rerankers
+// can borrow slices without allocating or cloning strings for discarded hits.
+pub(crate) struct Winners<'a> {
+    pub hits: Vec<RankedHit>,
+    pub files: Vec<(u32, f32)>,
+    pub words: Vec<&'a String>,
+}
+
+pub(crate) struct RankedHit {
+    pub chunk: u32,
+    pub score: f32,
+    pub matched: std::ops::Range<usize>,
+}
+
+impl Winners<'_> {
+    fn into_owned(self) -> (Vec<Hit>, Vec<(u32, f32)>) {
+        let hits = self
+            .hits
+            .into_iter()
+            .map(|h| Hit { chunk: h.chunk, score: h.score, matched: self.words[h.matched].iter().copied().cloned().collect() })
+            .collect();
+        (hits, self.files)
+    }
+}
+
 const K1: f32 = 1.2;
 const B: f32 = 0.75;
 
 // For common terms, an integer slot per chunk is cheaper than hashing every
 // posting. Keep rare queries proportional to the number of postings instead.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct Score {
     chunk: u32,
     value: f32,
@@ -175,6 +201,17 @@ impl Bm25 {
         k1_file: f32,
         filter: impl Fn(&ChunkRef) -> bool,
     ) -> (Vec<Hit>, Vec<(u32, f32)>) {
+        self.rank_terms(terms, limit, file_limit, k1_file, filter).into_owned()
+    }
+
+    pub(crate) fn rank_terms<'a>(
+        &self,
+        terms: &'a [(String, f32)],
+        limit: usize,
+        file_limit: usize,
+        k1_file: f32,
+        filter: impl Fn(&ChunkRef) -> bool,
+    ) -> Winners<'a> {
         let n = self.chunks.len() as f32;
         let nf = self.files_with_chunks as f32;
         let lists: Vec<_> = terms.iter().filter_map(|(t, w)| self.list(t).map(|list| (t, *w, list))).collect();
@@ -267,41 +304,35 @@ fn by_file(a: &(u32, f32), b: &(u32, f32)) -> std::cmp::Ordering {
     b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))
 }
 
-fn winners(
+fn winners<'a>(
     mut scores: Vec<Score>,
     mut files: Vec<(u32, f32)>,
-    lists: &[WeightedList<'_>],
+    lists: &[WeightedList<'a, '_>],
     limit: usize,
     file_limit: usize,
-) -> (Vec<Hit>, Vec<(u32, f32)>) {
+) -> Winners<'a> {
     let mask = lists.len() <= u32::BITS as usize;
     top(&mut scores, limit, by_score);
-    // Only winners need owned strings. Posting lists are ordered by chunk
-    // and contain one entry per term per chunk. Preserve query term order.
+    top(&mut files, file_limit, by_file);
+    let mut words = Vec::with_capacity(scores.len());
     let hits = scores
         .into_iter()
         .map(|s| {
-            let matched = if mask {
+            let start = words.len();
+            if mask {
                 let mut bits = s.matches;
-                let mut words = Vec::with_capacity(bits.count_ones() as usize);
                 while bits != 0 {
-                    words.push(lists[bits.trailing_zeros() as usize].0.clone());
+                    words.push(lists[bits.trailing_zeros() as usize].0);
                     bits &= bits - 1;
                 }
-                words
             } else {
-                lists
-                    .iter()
-                    .filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p[0]).is_ok())
-                    .map(|(t, _, _)| (*t).clone())
-                    .collect()
-            };
-            Hit { chunk: s.chunk, score: s.value, matched }
+                // Posting lists are ordered by chunk. Preserve query term order.
+                words.extend(lists.iter().filter(|(_, _, list)| list.binary_search_by_key(&s.chunk, |p| p[0]).is_ok()).map(|(t, _, _)| *t));
+            }
+            RankedHit { chunk: s.chunk, score: s.value, matched: start..words.len() }
         })
         .collect();
-
-    top(&mut files, file_limit, by_file);
-    (hits, files)
+    Winners { hits, files, words }
 }
 
 #[cfg(test)]
@@ -339,6 +370,38 @@ mod tests {
             }
             score *= 0.5 + n as f32 / terms.len() as f32;
             assert_eq!(both.score.to_bits(), score.to_bits());
+        }
+    }
+
+    #[test]
+    fn borrowed_matches_agree_with_eager_posting_lookup() {
+        let mut bm = Bm25 { avg_len: 10., avg_file_len: 10., files_with_chunks: 96, file_len: vec![10; 96], ..Default::default() };
+        for file in 0..96 {
+            bm.chunks.push(ChunkRef { file, start: 1, end: 2, symbol: None, len: 10 });
+        }
+        for i in 0..40 {
+            bm.postings.insert(format!("word{i}"), (0..96).filter(|c| (c + i) % 5 <= i % 4).map(|c| [c, 1]).collect());
+        }
+        for n in [0, 1, 2, 32, 33, 40, 76] {
+            let mut terms = vec![("missing".to_owned(), 1.)];
+            terms.extend((0..n).rev().map(|i| (format!("word{}", i % 40), 1.)));
+            for limit in [0, 17, 100] {
+                let hits = bm.rank_terms(&terms, limit, 10, 1.2, |c| c.file % 3 != 0);
+                let matching = (0..96)
+                    .filter(|c| {
+                        c % 3 != 0 && terms.iter().any(|(word, _)| bm.list(word).is_some_and(|list| list.iter().any(|p| p[0] == *c)))
+                    })
+                    .count();
+                assert_eq!(hits.hits.len(), limit.min(matching));
+                for h in hits.hits {
+                    let eager: Vec<_> = terms
+                        .iter()
+                        .filter_map(|(word, _)| bm.list(word)?.iter().any(|p| p[0] == h.chunk).then_some(word.clone()))
+                        .collect();
+                    assert!(!eager.is_empty());
+                    assert!(hits.words[h.matched].iter().copied().eq(eager.iter()));
+                }
+            }
         }
     }
 

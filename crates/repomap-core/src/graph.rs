@@ -5,6 +5,8 @@ mod aliases;
 mod bindings;
 mod communities;
 pub(crate) mod delta;
+mod edit;
+pub use edit::{GraphEditor, GraphView};
 mod interfaces;
 pub mod oracle;
 mod resolver;
@@ -48,7 +50,7 @@ fn link_rows(index: &mut Index, facts: &[&FileFacts], reuse: Option<delta::Reuse
     // Keep the established name-based centrality and communities independent
     // of lexical filtering. A shadowed callback is evidence against a CALLS
     // edge, but changes to that scope must not reorder unrelated search hits.
-    let (broad, files) = edges(index, facts, &imports, None, reuse.as_ref());
+    let (broad, files) = edges(index, facts, &imports, 0..n, Pass::Broad, reuse.as_ref());
     set_file_edges(index, files);
     lap("calls");
     let ns = index.symbols.len();
@@ -77,7 +79,7 @@ fn link_rows(index: &mut Index, facts: &[&FileFacts], reuse: Option<delta::Reuse
     // Expose only the refined edges to graph consumers. Reuse unaffected
     // source rows verbatim. Retain the initial edges to detect rank changes.
     let sym_edges = if lexical && facts.iter().any(|f| bindings::refines(index, f)) {
-        let (symbols, files) = edges(index, facts, &imports, Some((&broad, &index.file_edges)), reuse.as_ref());
+        let (symbols, files) = edges(index, facts, &imports, 0..n, Pass::Refine(&broad, &index.file_edges), reuse.as_ref());
         let coarse = std::mem::take(&mut index.file_edges);
         index.broad = Some((broad, coarse));
         set_file_edges(index, files);
@@ -109,23 +111,36 @@ fn set_file_edges(index: &mut Index, file_edges: Vec<FileEdge>) {
     index.file_edges = file_edges;
 }
 
+enum Pass<'a> {
+    Broad,
+    Refine(&'a [SymEdge], &'a [FileEdge]),
+}
 fn edges(
     index: &Index,
     facts: &[&FileFacts],
     imports: &[bindings::Imports],
-    mut prior: Option<(&[SymEdge], &[FileEdge])>,
+    rows: std::ops::Range<usize>,
+    pass: Pass<'_>,
     reuse: Option<&delta::Reuse<'_>>,
 ) -> (Vec<SymEdge>, Vec<FileEdge>) {
     let n = index.files.len();
-    let refinement = prior.is_some().then(|| interfaces::Interfaces::new(index, facts));
+    let refinement = match pass {
+        Pass::Broad => None,
+        _ => Some(interfaces::Interfaces::new(index, facts)),
+    };
+    let mut prior = match pass {
+        Pass::Refine(s, f) => Some((s, f)),
+        _ => None,
+    };
     let mut sym_edges = Vec::with_capacity(prior.map_or(0, |p| p.0.len()));
     let mut file_edges = Vec::with_capacity(prior.map_or(0, |p| p.1.len()));
     let mut imported = vec![false; n];
     let mut calls = vec![0u32; n];
-    let mut seen = HashSet::new();
-    let mut cands = Vec::new();
+    let mut scratch = CallScratch::default();
     let mut targets = Vec::new();
-    for (i, (f, sources)) in facts.iter().zip(imports).enumerate() {
+    for i in rows {
+        let f = facts[i];
+        let sources = &imports[i];
         if let Some((syms, files)) = &mut prior {
             let ns = syms.partition_point(|e| index.symbols[e.from as usize].file as usize <= i);
             let nf = files.partition_point(|e| e.from as usize <= i);
@@ -143,9 +158,59 @@ fn edges(
             old.copy_row(i, prior.is_some(), &mut sym_edges, &mut file_edges);
             continue;
         }
+        targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
+        scratch.link(
+            index,
+            i,
+            f,
+            sources,
+            refinement.as_ref(),
+            |j| Some((facts[j].lang, facts[j].reexports.as_slice(), &imports[j])),
+            |j| imported[j],
+            |to_file| {
+                if calls[to_file] == 0 && !imported[to_file] {
+                    targets.push(to_file as u32);
+                }
+                calls[to_file] += 1;
+            },
+            &mut sym_edges,
+        );
+        targets.sort_unstable();
+        file_edges.extend(targets.drain(..).map(|to| FileEdge {
+            from: i as u32,
+            to,
+            imports: u32::from(std::mem::take(&mut imported[to as usize])),
+            calls: std::mem::take(&mut calls[to as usize]),
+        }));
+    }
+    (sym_edges, file_edges)
+}
+
+#[derive(Default)]
+struct CallScratch {
+    seen: HashSet<(u32, u32)>,
+    cands: Vec<u32>,
+}
+
+impl CallScratch {
+    // allow-reason: Static dispatch keeps dense array lookups in the full linker and lets
+    // a held editor resolve just one row without repository-sized scratch.
+    #[allow(clippy::too_many_arguments)]
+    fn link<'a>(
+        &mut self,
+        index: &Index,
+        i: usize,
+        f: &'a FileFacts,
+        sources: &'a bindings::Imports,
+        refinement: Option<&interfaces::Interfaces<'_>>,
+        lookup: impl Fn(usize) -> Option<(Option<Lang>, &'a [crate::parse::ExportFact], &'a bindings::Imports)>,
+        imported: impl Fn(usize) -> bool,
+        mut record: impl FnMut(usize),
+        sym_edges: &mut Vec<SymEdge>,
+    ) {
+        let Self { seen, cands } = self;
         let entry = &index.files[i];
         let base = entry.sym_start;
-        targets.extend(sources.files.iter().copied().filter(|&to| !std::mem::replace(&mut imported[to as usize], true)));
         let dir = parent_dir(&entry.path);
         let same_package = matches!(
             entry.lang,
@@ -154,7 +219,7 @@ fn edges(
         seen.clear();
         let mut hints = f.bindings.iter().peekable();
         for (id, c) in f.calls.iter().enumerate() {
-            let hint = if prior.is_some() { hints.next_if(|hint| hint.call as usize == id) } else { None };
+            let hint = if refinement.is_some() { hints.next_if(|hint| hint.call as usize == id) } else { None };
             let (name, bound) = match hint {
                 Some(binding) => {
                     let Some(slot) = binding.import else { continue };
@@ -164,7 +229,7 @@ fn edges(
                     if binding.submodule && c.member && files.is_empty() {
                         (c.name.as_str(), None)
                     } else {
-                        let (name, files) = bindings::resolve_reexport(facts, imports, files, binding.rename.as_deref().unwrap_or(&c.name));
+                        let (name, files) = bindings::resolve_reexport(&lookup, files, binding.rename.as_deref().unwrap_or(&c.name));
                         (name, Some(files))
                     }
                 }
@@ -194,19 +259,16 @@ fn edges(
             if cands.is_empty() {
                 continue;
             }
-            if let Some(methods) = &refinement {
-                methods.refine(index, i, c, bound.is_none(), &mut cands, &imported);
+            if let Some(methods) = refinement {
+                methods.refine(index, i, c, bound.is_none(), cands, &imported);
             }
             if bound.is_none() {
-                choose_target(index, i as u32, caller, c, &mut cands, &imported, dir, same_package);
+                choose_target(index, i as u32, caller, c, cands, &imported, dir, same_package);
             }
             for &to in cands.iter().take(3) {
                 let to_file = index.symbols[to as usize].file as usize;
                 if to_file != i {
-                    if calls[to_file] == 0 && !imported[to_file] {
-                        targets.push(to_file as u32);
-                    }
-                    calls[to_file] += 1;
+                    record(to_file);
                 }
                 if let Some(from) = caller {
                     if seen.insert((from, to)) {
@@ -220,15 +282,7 @@ fn edges(
                 }
             }
         }
-        targets.sort_unstable();
-        file_edges.extend(targets.drain(..).map(|to| FileEdge {
-            from: i as u32,
-            to,
-            imports: u32::from(std::mem::take(&mut imported[to as usize])),
-            calls: std::mem::take(&mut calls[to as usize]),
-        }));
     }
-    (sym_edges, file_edges)
 }
 
 /// Method names too generic to resolve by global uniqueness alone.
@@ -260,13 +314,13 @@ fn choose_target(
     caller: Option<u32>,
     c: &crate::parse::CallFact,
     cands: &mut Vec<u32>,
-    imported: &[bool],
+    imported: impl Fn(usize) -> bool,
     dir: &str,
     same_package: bool,
 ) {
     let sym = |s: &u32| &index.symbols[*s as usize];
     let local = |s: &u32| sym(s).file == file;
-    let via_import = |s: &u32| imported[sym(s).file as usize];
+    let via_import = |s: &u32| imported(sym(s).file as usize);
     if c.member {
         let qual = c.qual.as_deref().unwrap_or("");
         if matches!(qual, "this" | "self" | "Self" | "cls" | "super" | "me") {
@@ -386,97 +440,7 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn edge_rows_count_each_call_but_only_one_import_and_one_symbol_link() {
-        let root = tempfile::tempdir().unwrap();
-        for (name, text) in [
-            ("a.ts", "import { task } from './z';\nimport './z.ts';\nfunction first() {\n task();\n task();\n other();\n}"),
-            ("b.ts", "function second() { task(); }"),
-            ("c.ts", "import './z';"),
-            ("y.ts", "export function other() {}"),
-            ("z.ts", "export function task() {}"),
-        ] {
-            std::fs::write(root.path().join(name), text).unwrap();
-        }
-        let idx = Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let rows: Vec<_> = idx.file_edges.iter().map(|e| (e.from, e.to, e.imports, e.calls)).collect();
-        assert_eq!(rows, [(0, 3, 0, 1), (0, 4, 1, 2), (1, 4, 0, 1), (2, 4, 1, 0)]);
-        let lines: Vec<_> = idx.sym_edges.iter().map(|e| e.line).collect();
-        assert_eq!(lines, [4, 6, 1]);
-    }
-
-    #[test]
-    fn suppressing_a_shadowed_call_preserves_centrality() {
-        let root = tempfile::tempdir().unwrap();
-        let build = |arg: &str| {
-            std::fs::write(root.path().join("task.py"), "def submit(): pass\n").unwrap();
-            let src = format!("from task import submit\ndef start({arg}):\n    submit()\n");
-            std::fs::write(root.path().join("run.py"), src).unwrap();
-            Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap()
-        };
-        let direct = build("option");
-        let shadowed = build("submit");
-        assert_eq!(direct.sym_edges.len(), 1);
-        assert!(shadowed.sym_edges.is_empty());
-        assert_eq!(direct.file_edges[0].calls, 1);
-        assert_eq!(shadowed.file_edges[0].calls, 0);
-        assert_eq!(direct.file_rank, shadowed.file_rank);
-        assert_eq!(direct.sym_rank, shadowed.sym_rank);
-        assert_eq!(direct.community, shadowed.community);
-    }
-
-    #[test]
-    fn member_ambiguity_and_owner_preference_survive_buffer_reuse() {
-        let root = tempfile::tempdir().unwrap();
-        for name in ["A", "B", "C", "D"] {
-            std::fs::write(root.path().join(format!("{name}.ts")), format!("export class {name} {{ action() {{}} }}")).unwrap();
-        }
-        let src = "import './A'; import './B'; import './C'; import './D';\nfunction run() { obj.action(); }\nfunction explicit() { D.action(); }";
-        std::fs::write(root.path().join("start.ts"), src).unwrap();
-        let idx = Index::build(root.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let edges: Vec<_> = idx.sym_edges.iter().map(|e| (e.line, idx.symbols[e.to as usize].qualified())).collect();
-        assert_eq!(edges, [(3, "D.action".to_owned())]);
-    }
-
-    #[test]
-    fn louvain_breaks_ties_by_id_and_resets_sparse_rows() {
-        // The first node sees 3 before 1, with the same total weight.
-        let edges = [(0, 3, 1.0), (0, 1, 0.5), (0, 1, 0.5), (1, 2, 1.0), (2, 3, 1.0), (4, 4, 0.0)];
-        assert_eq!(louvain(5, &edges), [0, 0, 1, 1, 2]);
-    }
-
-    #[test]
-    fn louvain_splits_two_cliques() {
-        let mut e = Vec::new();
-        for a in 0..4u32 {
-            for b in (a + 1)..4 {
-                e.push((a, b, 1.0));
-                e.push((a + 4, b + 4, 1.0));
-            }
-        }
-        e.push((0, 4, 0.1));
-        let c = louvain(8, &e);
-        assert_eq!(c[0], c[3]);
-        assert_eq!(c[4], c[7]);
-        assert_ne!(c[0], c[4]);
-    }
-
-    #[test]
-    fn pretty_dirs() {
-        assert_eq!(pretty_dir("tokio/src/runtime"), "tokio/runtime");
-        assert_eq!(pretty_dir("src/flask"), "flask");
-        assert_eq!(pretty_dir("src"), "");
-    }
-
-    #[test]
-    fn normalizes_paths() {
-        assert_eq!(join("src/a", "../b/c"), "src/b/c");
-        assert_eq!(strip_ext("a/b.test.ts"), "a/b");
-    }
-}
+mod tests;
 
 /// Test bridge keeping the resolver private in normal builds.
 #[cfg(feature = "lean-oracle")]

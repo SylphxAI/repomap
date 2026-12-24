@@ -33,19 +33,15 @@ fn cpp_callable(mut node: tree_sitter::Node) -> Option<(Option<tree_sitter::Node
     }
 }
 
-pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts) {
-    syntax(lang, src, line_starts, facts, None);
-}
-
 pub(crate) fn oracle_facts(lang: Lang, src: &str, pairs: &mut Vec<(String, String)>) -> FileFacts {
     let mut facts = FileFacts { lang: Some(lang), ..Default::default() };
     let fixed = (lang == Lang::Kotlin).then(|| kotlin_semicolons(src));
     let src = fixed.as_deref().unwrap_or(src);
-    syntax(lang, src, &line_starts(src), &mut facts, Some(pairs));
+    parse_code(lang, src, &line_starts(src), &mut facts, Mode::Oracle(pairs));
     facts
 }
 
-fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, mut pairs: Option<&mut Vec<(String, String)>>) {
+pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, mode: Mode<'_>) {
     let tree = PARSERS.with(|cell| {
         let mut map = cell.borrow_mut();
         let parser = map.entry(lang).or_insert_with(|| {
@@ -53,12 +49,19 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
             p.set_language(&lang.grammar()).expect("grammar version");
             p
         });
-        parser.parse(src, None)
+        match mode {
+            Mode::Graph(Some(buffer)) => buffer.parse(parser, src),
+            _ => parser.parse(src, None),
+        }
     });
     let Some(tree) = tree else { return };
-    if pairs.is_none() {
+    if matches!(mode, Mode::Full) {
         facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
     }
+    let mut pairs = match mode {
+        Mode::Oracle(pairs) => Some(pairs),
+        _ => None,
+    };
     facts.valid_syntax = !tree.root_node().has_error();
     if lang == Lang::Go {
         facts.go = if pairs.is_some() { super::go::oracle(tree.root_node(), src) } else { super::go::collect(tree.root_node(), src) };

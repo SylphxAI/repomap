@@ -3,6 +3,7 @@ mod callers;
 mod exact;
 mod first;
 mod focus;
+mod groups;
 mod intent;
 mod issues;
 mod lines;
@@ -64,12 +65,13 @@ fn top<T>(rows: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Orderin
     rows.sort_unstable_by(cmp);
 }
 
-struct Cand {
+#[derive(Clone, Copy)]
+struct Cand<'a> {
     start: u32,
     end: u32,
     sym: Option<u32>,
     score: f32,
-    matched: Vec<String>,
+    matched: &'a [&'a String],
 }
 
 fn exact_symbols_enabled() -> bool {
@@ -126,7 +128,7 @@ impl Index {
             if unfiltered {
                 self.bm25.unfiltered(&terms, t.cand, file_limit, t.k1f)
             } else {
-                self.bm25.search_terms(&terms, t.cand, file_limit, t.k1f, |c| path_ok(c.file) && kind_ok(c.symbol))
+                self.bm25.rank_terms(&terms, t.cand, file_limit, t.k1f, |c| path_ok(c.file) && kind_ok(c.symbol))
             }
         };
         let (w_lex, w_dense) = if symbolish { (1.0, 0.5) } else { (1.0, t.wd) };
@@ -220,7 +222,7 @@ impl Index {
         };
         // Keep the three independent scans in the same bounded pool. Score
         // locally when competing requests already supply parallelism.
-        let ((bm, fbm), dense, (sym_scores, id_syms)) = if parallel.enabled() && self.symbols.len() >= 4096 {
+        let (lexical, dense, (sym_scores, id_syms)) = if parallel.enabled() && self.symbols.len() >= 4096 {
             let ((bm, names), dense) = rayon::join(|| rayon::join(lexical, names), semantic);
             (bm, dense, names)
         } else if parallel.enabled() {
@@ -233,19 +235,20 @@ impl Index {
         // Reciprocal-rank fusion keyed by (file, start line). Identifier-like
         // queries lean on the lexical lists, sentences on the embedding.
         let k = t.k;
-        type Fused = (f32, u32, Option<u32>, Vec<String>);
+        let crate::bm25::Winners { hits: bm, files: fbm, words: matched_words } = lexical;
+        type Fused<'a> = (f32, u32, Option<u32>, &'a [&'a String]);
         let count = bm.len() + sym_scores.len() + id_syms.len() + dense.iter().map(|(rows, _)| rows.len()).sum::<usize>();
         let mut fused: HashMap<(u32, u32), Fused> = HashMap::with_capacity(count);
         for (rank, h) in bm.into_iter().enumerate() {
             let c = &self.bm25.chunks[h.chunk as usize];
-            let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
+            let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
             e.0 += w_lex / (k + rank as f32);
-            e.3 = h.matched;
+            e.3 = &matched_words[h.matched];
         }
         for (rank, (s, score)) in sym_scores.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
             let weight = if *score >= 3.0 { 2.0 } else { 1.0 };
-            let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), Vec::new()));
+            let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), &[]));
             e.0 += w_lex * weight / (k + rank as f32);
             if e.2.is_none() {
                 e.2 = Some(*s);
@@ -253,7 +256,7 @@ impl Index {
         }
         for (rank, (s, _)) in id_syms.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
-            let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), Vec::new()));
+            let e = fused.entry((sym.file, sym.start)).or_insert((0.0, sym.end, Some(*s), &[]));
             e.0 += t.wi / (k + rank as f32);
             if e.2.is_none() {
                 e.2 = Some(*s);
@@ -263,16 +266,16 @@ impl Index {
         for (hits, w) in dense {
             for (rank, (cid, _)) in hits.iter().enumerate() {
                 let c = &self.bm25.chunks[*cid as usize];
-                let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, Vec::new()));
+                let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
                 e.0 += w / (k + rank as f32);
             }
         }
 
         // Group chunks by file, best first.
         let max = fused.values().map(|m| m.0).fold(0f32, f32::max);
-        let mut by_file: HashMap<u32, Vec<Cand>> = HashMap::with_capacity(fused.len().min(self.files.len()));
+        let mut by_file = groups::Groups::new(fused.len(), self.files.len());
         for ((file, start), (score, end, sym, matched)) in fused {
-            by_file.entry(file).or_default().push(Cand { start, end, sym, score, matched });
+            by_file.push(file, Cand { start, end, sym, score, matched });
         }
         // Files the text names by path or module, and the best files by whole-file BM25, join
         // even when none of their chunks made a list.
@@ -290,14 +293,13 @@ impl Index {
             }
         }
         let file_bm: HashMap<u32, usize> = fbm.iter().enumerate().map(|(r, (f, _))| (*f, r)).collect();
-        let joining: Vec<u32> = mention.keys().copied().chain(fbm.iter().take(30).map(|(f, _)| *f)).collect();
-        for f in joining {
-            if by_file.contains_key(&f) {
+        for f in mention.keys().copied().chain(fbm.iter().take(30).map(|(f, _)| *f)) {
+            if by_file.contains(f) {
                 continue;
             }
             let best = self.bm25.chunks_of(f).iter().filter(|c| kind_ok(c.symbol)).max_by_key(|c| c.len);
             if let Some(c) = best {
-                by_file.entry(f).or_default().push(Cand { start: c.start, end: c.end, sym: c.symbol, score: 0.0, matched: Vec::new() });
+                by_file.push(f, Cand { start: c.start, end: c.end, sym: c.symbol, score: 0.0, matched: &[] });
             }
         }
         let words = words_from_tokens(&qtoks);
@@ -307,13 +309,12 @@ impl Index {
         // leave identifiers and multi-line report scoring alone.
         let coverage =
             if !single_word && !q.contains(['\r', '\n']) && (2..=16).contains(&terms.len()) { 0.04 / terms.len() as f32 } else { 0.0 };
-        let file_sum: HashMap<u32, f32> =
-            if t.agg > 0.5 { HashMap::new() } else { by_file.iter().map(|(f, v)| (*f, v.iter().map(|c| c.score).sum())).collect() };
+        let file_sum = if t.agg > 0.5 { HashMap::new() } else { by_file.sums() };
         let max_file = file_sum.values().fold(0f32, |a, b| a.max(*b)).max(1e-9);
         let mut ranked: Vec<(u32, Cand, f32)> = Vec::with_capacity(count + 30);
-        for (file, mut cs) in by_file {
+        by_file.visit(|file, cs| {
             // Only the first nine can contribute to a file score.
-            top(&mut cs, 9, |a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
+            top(cs, 9, |a, b| b.score.total_cmp(&a.score).then(a.start.cmp(&b.start)));
             let f = &self.files[file as usize];
             let s0 = cs[0].score;
             let mut fs = if t.agg > 0.5 {
@@ -338,11 +339,11 @@ impl Index {
             fs *= 1.0 + coverage * cs[0].matched.len() as f32;
             fs *= 1.0 + 0.15 * self.file_rank[file as usize];
             // Spread results over files: each further chunk of a file counts less.
-            for (i, c) in cs.into_iter().take(6).enumerate() {
+            for (i, c) in cs.iter().copied().take(6).enumerate() {
                 let share = if i == 0 || s0 <= 0.0 { 1.0 } else { c.score / s0 };
                 ranked.push((file, c, fs * if profile.flatten && share > 0.0 { share.sqrt() } else { share } * t.dec.powi(i as i32)));
             }
-        }
+        });
         if model.is_some() && !symbolish {
             first::rerank(self, q, &words, &mut ranked, |c| c.sym);
         }
@@ -355,7 +356,7 @@ impl Index {
         if exact_symbols {
             if let Some(id) = exact::definition(self, q, |i, s| path_ok(s.file) && kind_ok(Some(i))) {
                 let s = &self.symbols[id as usize];
-                let mut matched = Vec::new();
+                let mut matched: &[&String] = &[];
                 let best = ranked.iter().map(|r| r.2).fold(0.0, f32::max);
                 if let Some(i) = ranked.iter().position(|(f, c, _)| *f == s.file && c.start == s.start) {
                     matched = ranked.swap_remove(i).1.matched;
@@ -388,7 +389,7 @@ impl Index {
                     symbol: id.map(|s| self.sym_ref(s)),
                     score: (score * 1000.0).round() / 1000.0,
                     snippet: Vec::new(),
-                    matched: c.matched,
+                    matched: c.matched.iter().copied().cloned().collect(),
                 }
             })
             .collect();

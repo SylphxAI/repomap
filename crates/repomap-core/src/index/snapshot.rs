@@ -364,6 +364,21 @@ mod tests {
     }
 
     #[test]
+    fn large_facts_decode_binds_the_entire_cache_only_when_requested() {
+        let facts = FileFacts { blob: "x".repeat(1024 * 1024), ..Default::default() };
+        let entries = HashMap::from([("example.py", CacheEntry { mtime: 1, size: 2, facts })]);
+        let file = CacheFile { version: CACHE_VERSION, embed: "model".into(), entries };
+        let mut bytes = postcard::to_stdvec(&file).unwrap();
+        let (loaded, sum) = decode_cache(&bytes, "model", true).unwrap();
+        assert_eq!(loaded["example.py"].facts.blob, file.entries["example.py"].facts.blob);
+        assert_eq!(sum, Some(digest(&bytes)));
+        assert!(decode_cache(&bytes, "model", false).unwrap().1.is_none());
+        assert!(decode_cache(&bytes, "other", true).is_none());
+        bytes.push(0);
+        assert!(decode_cache(&bytes, "model", true).is_none());
+    }
+
+    #[test]
     fn streaming_fingerprint_matches_the_exact_cache_bytes() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("facts.bin");

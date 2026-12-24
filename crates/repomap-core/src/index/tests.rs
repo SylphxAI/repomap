@@ -75,6 +75,20 @@ mod fixture_tests {
     }
 
     #[test]
+    fn nested_fixtures_below_real_tests_and_excluded_source_dirs() {
+        let mut paths = many("π/tests/unit/fixtures", 10);
+        paths.extend(many("π/tests/unit/fixtures/nested", 10));
+        paths.extend((0..4).map(|i| format!("π/tests/unit/{i}.test.ts")));
+        paths.extend(many("testdata/ordinary", 10));
+        paths.extend((0..2).map(|i| format!("testdata/{i}.test.ts")));
+        paths.extend(many("src/tests/unit", 10));
+        paths.extend(many("tests/lib/sub", 10));
+        paths.extend(many("tests/source/sub", 10));
+        paths.extend(many("tests/src/sub/test/data", 10));
+        assert_eq!(trees(&paths, 10), vec![("tests/src/sub/test/data".into(), 10), ("π/tests/unit/fixtures".into(), 20)]);
+    }
+
+    #[test]
     fn real_tests_and_source_stay_indexed() {
         let many_f = |fmt: &dyn Fn(usize) -> String| -> Vec<String> { (0..1000).map(fmt).collect() };
         let java = many_f(&|i| format!("src/test/java/a/b/X{i}Test.java"));
@@ -182,12 +196,12 @@ fn streamed_cache_keeps_symbols_imports_calls_and_chunks() {
         embed: String::new(),
         entries: entries.iter().map(|(c, e)| (c.path.as_str(), e)).collect::<HashMap<_, _>>(),
     };
-    write_cache(&path, &file).unwrap();
+    snapshot::publish(&path, &file, true, false).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(bytes, postcard::to_stdvec(&file).unwrap());
     let mut cached: CacheFile = postcard::from_bytes(&bytes).unwrap();
     let kept = entries.iter().map(|(c, _)| (c, cached.entries.remove(&c.path).unwrap())).collect();
-    let idx = assemble(root.to_owned(), kept);
+    let idx = assemble_with_snapshot(root.to_owned(), kept, None, None);
     assert_eq!(idx.imports_raw[1], ["./a"]);
     assert_eq!(idx.file_edges[0].imports, 1);
     let from = idx.by_name["submit"][0];
@@ -202,8 +216,8 @@ fn failed_cache_publish_does_not_leave_partial_files() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("facts.bin");
     std::fs::create_dir(&path).unwrap();
-    let file = CacheFile { version: CACHE_VERSION, embed: String::new(), entries: HashMap::new() };
-    assert!(write_cache(&path, &file).is_err());
+    let file = CacheFile { version: CACHE_VERSION, embed: String::new(), entries: HashMap::<&str, &CacheEntry>::new() };
+    assert!(snapshot::publish(&path, &file, true, false).is_err());
     assert!(path.is_dir());
     assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
 }

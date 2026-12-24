@@ -249,10 +249,15 @@ impl Dense {
         // For sparse or filtered queries keep the compact, mask-based path.
         let mut scored: Vec<(u32, f32)> =
             if unfiltered && self.s.len() <= u32::MAX as usize && self.present >= self.s.len() - self.s.len() / LANES {
+                let complete = self.present == self.s.len();
                 let block = |tile: usize| {
                     let first = tile * LANES;
                     let scales = &self.s[first..self.s.len().min(first + LANES)];
                     let dots = dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]);
+                    // A complete tile needs neither sentinel initialization nor a missing-scale check per row.
+                    if complete && scales.len() == LANES {
+                        return std::array::from_fn(|lane| ((first + lane) as u32, dots[lane] * scales[lane]));
+                    }
                     let mut rows = [(u32::MAX, 0.0); LANES];
                     for (lane, &scale) in scales.iter().enumerate() {
                         if scale != 0.0 {

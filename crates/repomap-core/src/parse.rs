@@ -147,7 +147,15 @@ pub struct FileFacts {
     pub chunks: Vec<Chunk>,
 }
 
+mod buffer;
+pub(crate) use buffer::{graph_facts, BufferTree};
 pub(crate) mod sites;
+
+enum Mode<'a> {
+    Full,
+    Graph(Option<&'a BufferTree>),
+    Oracle(&'a mut Vec<(String, String)>),
+}
 
 thread_local! {
     static PARSERS: RefCell<HashMap<Lang, Parser>> = RefCell::new(HashMap::new());
@@ -169,26 +177,30 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         .collect();
     facts.blob = blob;
     facts.digest = crate::surgery::digest(src);
-    facts.chunks = build_chunks(path, src, &line_starts, &facts.symbols);
+    facts.chunks = chunks::build_chunks(path, src, &line_starts, &facts.symbols);
     facts
 }
 
 /// Live buffers need the same syntax and bindings, not persisted digests or chunk embeddings.
 pub(crate) fn structure(path: &str, lang: Option<Lang>, src: &str, line_starts: &[usize]) -> FileFacts {
     let mut facts = FileFacts { lang, lines: line_starts.len() as u32, ..Default::default() };
-    if let Some(lang) = lang {
-        if lang == Lang::Kotlin {
-            // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
-            let fixed = kotlin_semicolons(src);
-            parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), &mut facts);
-        } else {
-            parse_code(lang, src, line_starts, &mut facts);
-        }
-    }
+    definitions(lang, src, line_starts, &mut facts, Mode::Full);
     if lang.is_some() || path.ends_with(".sql") {
         facts.contracts = crate::contracts::extract(path, src);
     }
     facts
+}
+
+fn definitions(lang: Option<Lang>, src: &str, line_starts: &[usize], facts: &mut FileFacts, mode: Mode<'_>) {
+    if let Some(lang) = lang {
+        if lang == Lang::Kotlin {
+            // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
+            let fixed = kotlin_semicolons(src);
+            syntax::parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, mode);
+        } else {
+            syntax::parse_code(lang, src, line_starts, facts, mode);
+        }
+    }
 }
 
 /// Workaround for tree-sitter-kotlin 1.1.0 (upstream PRs #11 and #13 are not
@@ -483,6 +495,4 @@ mod receiver;
 mod reexports;
 mod syntax;
 pub(crate) use syntax::oracle_facts;
-use syntax::parse_code;
 mod chunks;
-use chunks::build_chunks;

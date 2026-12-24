@@ -187,8 +187,10 @@ pub struct Index {
     pub deferred: Vec<DeferredDir>,
 }
 
+type CacheEntries = HashMap<String, CacheEntry>;
+
 #[derive(Serialize, Deserialize)]
-struct CacheFile<T = HashMap<String, CacheEntry>> {
+struct CacheFile<T = CacheEntries> {
     version: u32,
     /// Embedding model the chunk vectors came from ("" for none).
     embed: String,
@@ -202,15 +204,33 @@ struct CacheEntry {
     facts: FileFacts,
 }
 
-// Postcard structs are consecutive fields. Read only the fixed schema prefix
-// before interpreting any variable-sized records with this build's FileFacts.
-fn decode_entries(bytes: &[u8], model_id: &str) -> Option<HashMap<String, CacheEntry>> {
+fn decode_entries(bytes: &[u8], model_id: &str) -> Option<CacheEntries> {
+    decode_cache(bytes, model_id, false).map(|(entries, _)| entries)
+}
+
+// Postcard structs are consecutive fields. Check the fixed schema prefix
+// before decoding variable-sized records or hashing an obsolete cache.
+fn decode_cache(bytes: &[u8], model_id: &str, graph_cache: bool) -> Option<(CacheEntries, Option<[u8; 32]>)> {
     let ((version, embed), body) = postcard::take_from_bytes::<(u32, &str)>(bytes).ok()?;
     if version != CACHE_VERSION || embed != model_id {
         return None;
     }
-    let (entries, rest) = postcard::take_from_bytes(body).ok()?;
-    rest.is_empty().then_some(entries)
+    let decode = || {
+        let (entries, rest) = postcard::take_from_bytes(body).ok()?;
+        rest.is_empty().then_some(entries)
+    };
+    let hash = || snapshot::digest(bytes);
+    if !graph_cache || bytes.len() < 1024 * 1024 {
+        return Some((decode()?, graph_cache.then(hash)));
+    }
+    // Overlap the two full passes on large caches. Both borrow the same
+    // immutable bytes, even if another process replaces facts.bin.
+    std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new().spawn_scoped(scope, hash);
+        let entries = decode()?;
+        let digest = worker.map_or_else(|_| hash(), |job| job.join().unwrap());
+        Some((entries, Some(digest)))
+    })
 }
 
 /// Product-wide cache root, also used by the one-time CLI star hint.
@@ -239,6 +259,10 @@ fn root_slug(root: &Path) -> String {
 }
 
 impl Index {
+    pub(crate) fn accepts_buffer(src: &str) -> bool {
+        !src.is_empty() && src.len() as u64 <= walk::MAX_FILE_BYTES && !looks_generated(src)
+    }
+
     pub fn build(root: &Path, opts: &BuildOptions) -> Result<Index> {
         Self::refresh(root, opts, None)
     }
@@ -262,18 +286,10 @@ impl Index {
 
         let cache_path = cache_dir(&root).join("facts.bin");
         let graph_cache = opts.use_cache && snapshot::enabled(candidates.len());
-        let mut digest = None;
-        let mut cache: HashMap<String, CacheEntry> = if opts.use_cache {
-            std::fs::read(&cache_path)
-                .ok()
-                .and_then(|b| {
-                    let entries = decode_entries(&b, model_id)?;
-                    digest = graph_cache.then(|| snapshot::digest(&b));
-                    Some(entries)
-                })
-                .unwrap_or_default()
+        let (mut cache, mut digest) = if opts.use_cache {
+            std::fs::read(&cache_path).ok().and_then(|b| decode_cache(&b, model_id, graph_cache)).unwrap_or_default()
         } else {
-            HashMap::new()
+            Default::default()
         };
 
         let t1 = Instant::now();
@@ -285,38 +301,43 @@ impl Index {
         let unmatched = cache.len();
         cache.retain(|p, _| deferred.iter().any(|d| under(p, &d.dir)));
         let stale = cache.len() != unmatched;
-        let results: Vec<Option<(bool, CacheEntry)>> = candidates
-            .par_iter()
-            .zip(prior.into_par_iter())
-            .map(|(c, hit)| {
-                if let Some(hit) = hit {
-                    return Some((true, hit));
-                }
-                let bytes = std::fs::read(&c.abs).ok()?;
-                let src = String::from_utf8_lossy(&bytes);
-                if looks_generated(&src) {
-                    return None;
-                }
-                let facts = parse::extract(&c.path, c.lang, &src);
-                Some((false, CacheEntry { mtime: c.mtime, size: c.size, facts }))
-            })
-            .collect();
-        let parse_ms = t1.elapsed().as_millis();
-
-        let mut stats = Stats { files_seen: candidates.len(), walk_ms, parse_ms, ..Default::default() };
+        let mut stats = Stats { files_seen: candidates.len(), walk_ms, ..Default::default() };
         let mut kept: Vec<(&Candidate, CacheEntry)> = Vec::with_capacity(candidates.len());
-        let mut dirty = false;
-        for (c, r) in candidates.iter().zip(results) {
-            if let Some((hit, entry)) = r {
-                if hit {
-                    stats.files_cached += 1;
-                } else {
-                    stats.files_parsed += 1;
-                    dirty = true;
+        if prior.iter().all(Option::is_some) {
+            // Avoid starting the worker pool or moving every entry through a
+            // second results buffer when there is nothing to parse.
+            kept.extend(candidates.iter().zip(prior.into_iter().flatten()));
+            stats.files_cached = kept.len();
+        } else {
+            let results: Vec<Option<(bool, CacheEntry)>> = candidates
+                .par_iter()
+                .zip(prior.into_par_iter())
+                .map(|(c, hit)| {
+                    if let Some(hit) = hit {
+                        return Some((true, hit));
+                    }
+                    let bytes = std::fs::read(&c.abs).ok()?;
+                    let src = String::from_utf8_lossy(&bytes);
+                    if looks_generated(&src) {
+                        return None;
+                    }
+                    let facts = parse::extract(&c.path, c.lang, &src);
+                    Some((false, CacheEntry { mtime: c.mtime, size: c.size, facts }))
+                })
+                .collect();
+            for (c, r) in candidates.iter().zip(results) {
+                if let Some((hit, entry)) = r {
+                    if hit {
+                        stats.files_cached += 1;
+                    } else {
+                        stats.files_parsed += 1;
+                    }
+                    kept.push((c, entry));
                 }
-                kept.push((c, entry));
             }
         }
+        let dirty = stats.files_parsed != 0;
+        stats.parse_ms = t1.elapsed().as_millis();
         // Serialize borrowed entries before assembly consumes their strings and
         // chunks. The encoded bytes use a bounded buffer, even for large repos.
         if opts.use_cache && (dirty || stale) {
@@ -373,16 +394,6 @@ impl Index {
     }
 }
 
-#[cfg(test)]
-fn write_cache(path: &Path, file: &CacheFile<HashMap<&str, &CacheEntry>>) -> Result<()> {
-    snapshot::publish(path, file, true, false).map(|_| ())
-}
-
-#[cfg(test)]
-fn assemble(root: PathBuf, kept: Vec<(&Candidate, CacheEntry)>) -> Index {
-    assemble_with_snapshot(root, kept, None, None)
-}
-
 fn assemble_with_snapshot(
     root: PathBuf,
     mut kept: Vec<(&Candidate, CacheEntry)>,
@@ -395,18 +406,7 @@ fn assemble_with_snapshot(
     for (i, (c, e)) in kept.iter_mut().enumerate() {
         let base = symbols.len() as u32;
         for s in std::mem::take(&mut e.facts.symbols) {
-            symbols.push(Symbol {
-                arity: s.arity,
-                bytes: s.bytes,
-                name: s.name,
-                kind: s.kind,
-                file: i as u32,
-                start: s.start,
-                end: s.end,
-                owner: s.owner,
-                parent: s.parent.map(|p| p + base),
-                signature: s.signature,
-            });
+            symbols.push(Symbol::from_fact(s, i as u32, base));
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
