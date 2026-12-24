@@ -53,6 +53,9 @@ def capture(binary, files, cases, paths_only=False):
                 views.augment(q, files, row['files'])
             else:
                 del row['raw']
+            if os.getenv('DIFFUSION'):
+                import diffusion
+                diffusion.capture(q, files, row)
             del row['positions']
             dev.require(gold.keys() <= files.keys(), 'bad labels')
             row['gold'] = gold
