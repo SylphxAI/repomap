@@ -1,0 +1,106 @@
+{
+  "refs": {
+    "prior": "f1ae924b00324149ce53b9a07256b5a65618d17b",
+    "candidate": "3a07d1cc9998318fe45db3f47f40586594bd0499"
+  },
+  "binaries": {
+    "prior": "7189017e44367d820476db78a8b59beec3e3fc9a7ebd42bcdb66675754101ea9",
+    "candidate": "119534914e37fa6dcdae78d71cf33ab43495d8e9080590d1cf788b4e3fcbcf0a",
+    "rg": "a1c942be0be0c5637ac5a080dcad4b05e9fc9d61aef36b119bad86a4c68f2987"
+  },
+  "scripts": {
+    "serve.sh": "da5f7dd614b33a9ee146a8a216cdba05154fa9286febd20c587d9404a7482332",
+    "issues.py": "16d17c73962f11e3fe58589238ba1a1134a7c7852335d9fe7b9259231c1aa05d",
+    "trials.py": "faebcbaea156a3039dafec7684488dbc26f338fa100857744b4fefafff8b7378",
+    "judge.py": "1cba270d7042b9309f54685c16adb3ad0f4b6824fd128d27823e881af8da60ca"
+  },
+  "model": "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046",
+  "python": "3.11.2 (main, Oct  7 2026, 12:35:07) [GCC 12.2.0]",
+  "tickets": [
+    {
+      "id": 0,
+      "issue": "ParcelDesk.quote() is wrong. Charge 6 credits per parcel plus one flat 4-credit handling fee.",
+      "target": "unit29.py"
+    },
+    {
+      "id": 1,
+      "issue": "RoomLedger.remaining() is wrong. Show available seats after reservations, never a negative count.",
+      "target": "unit37.py"
+    },
+    {
+      "id": 2,
+      "issue": "BrewQueue.batches() is wrong. Each batch serves 8 cups. Include a final partial batch when needed.",
+      "target": "unit45.py"
+    },
+    {
+      "id": 3,
+      "issue": "FerryGate.admit() is wrong. Allow boarding when the requested party fits, including an exact fit.",
+      "target": "unit53.py"
+    },
+    {
+      "id": 4,
+      "issue": "LampMeter.charge() is wrong. Bill 3 credits per hour after the first two free hours. No refunds.",
+      "target": "unit01.py"
+    },
+    {
+      "id": 5,
+      "issue": "TrackClock.next_slot() is wrong. Advance the slot index by one and wrap 23 back to 0; inputs are 0 through 23.",
+      "target": "unit09.py"
+    },
+    {
+      "id": 6,
+      "issue": "SupplyBin.reorder() is wrong. Order only when stock is strictly below the threshold, not at equality.",
+      "target": "unit17.py"
+    },
+    {
+      "id": 7,
+      "issue": "CafeRewards.credit() is wrong. Grant one point per full 5 credits spent, with a maximum of 20 points.",
+      "target": "unit25.py"
+    },
+    {
+      "id": 8,
+      "issue": "ArchivePool.remaining() is wrong. Subtract both committed and pending bytes from 1000. Keep negative balances.",
+      "target": "unit33.py"
+    },
+    {
+      "id": 9,
+      "issue": "BikeDock.quote() is wrong. Each bike costs 7 per day. Multiply by both days and bike count.",
+      "target": "unit41.py"
+    },
+    {
+      "id": 10,
+      "issue": "GardenPump.duration() is wrong. Return the larger of the two zone runtimes because both zones run concurrently.",
+      "target": "unit49.py"
+    },
+    {
+      "id": 11,
+      "issue": "StageDoor.admit() is wrong. Allow ages 12 through 17 inclusive and no other ages.",
+      "target": "unit57.py"
+    },
+    {
+      "id": 12,
+      "issue": "ParcelLocker.charge() is wrong. Bill an integer 10 percent of value rounded down, at least 2 credits.",
+      "target": "unit05.py"
+    },
+    {
+      "id": 13,
+      "issue": "PrintRoom.batches() is wrong. Each pack has 50 sheets. Report leftover sheets, not complete packs.",
+      "target": "unit13.py"
+    },
+    {
+      "id": 14,
+      "issue": "KayakClub.credit() is wrong. Give double points for weekend trips and single points for weekday trips.",
+      "target": "unit21.py"
+    }
+  ],
+  "server": {
+    "vocab_type": 2,
+    "n_vocab": 151936,
+    "n_ctx": 4096,
+    "n_ctx_train": 32768,
+    "n_embd": 1536,
+    "n_params": 1777088000,
+    "size": 1111370240,
+    "ftype": "Q4_K - Medium"
+  }
+}
