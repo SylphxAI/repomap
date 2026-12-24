@@ -19,3 +19,7 @@ python -B align_fit.py "$out" "$slates" "$tiny" "$out/screen.json"
 ```
 
 Data collection can be sharded by index. Check native label vectors, widths, total counts, source samples and native matrix hashes; repeated search assumes stable native ordering within labels. Report tokenizer takes up to 4096 characters and code is within ±6 lines of the most unique query matches in up to 128 hit lines. Pool the mean and max of code logits, concatenate a 16-d tanh projection of CLS, one file logit and a presence bit. Unpaired files get zeros. Line supervision uses a uniform target over all edited pieces per query. No per-project feature or ID. Deterministic algorithms, six Torch threads. Both models see identical batch indices and order; not identical internal random draws.
+
+## Screen verdict: reject
+
+[Receipt](align/screen.json). 77,376 training pairs, 1,922 held development reports (661 multi). 1,182 complete vs 1,108 native (139 wins, 65 losses) and 1,213 control (44 wins, 75 losses). Multi-file complete: 211 vs 191 native and 234 control. In just 375 held cases an edited piece was visible; the top predicted piece landed on one in 44. Joint supervision did **worse** than the same feature-only model trained at this batch size. Don't promote the control by selection, retry or proceed to benchmark.
