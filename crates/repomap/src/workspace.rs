@@ -3,6 +3,7 @@
 use anyhow::Result;
 use notify::event::{AccessKind, AccessMode};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use repomap_core::index::live::{LiveIndex, LiveResult};
 use repomap_core::{BuildOptions, Index};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,8 @@ struct Entry {
 #[derive(Default)]
 struct Slot {
     entry: Option<Entry>,
+    live: Option<LiveIndex>,
+    live_dirty: Arc<AtomicBool>,
     dirty: Arc<AtomicBool>,
     watcher: Option<RecommendedWatcher>,
 }
@@ -69,11 +72,12 @@ fn changes_index(root: &Path, event: &Event) -> bool {
     event.paths.is_empty() || event.paths.iter().any(|p| path_affects_index(root, p))
 }
 
-fn watch(root: &Path, dirty: Arc<AtomicBool>) -> notify::Result<RecommendedWatcher> {
+fn watch(root: &Path, dirty: Arc<AtomicBool>, live_dirty: Arc<AtomicBool>) -> notify::Result<RecommendedWatcher> {
     let watched = root.to_path_buf();
     let callback = move |result: notify::Result<Event>| {
         if result.as_ref().map_or(true, |event| changes_index(&watched, event)) {
             dirty.store(true, Ordering::Release);
+            live_dirty.store(true, Ordering::Release);
         }
     };
     let mut watcher = RecommendedWatcher::new(callback, Config::default().with_follow_symlinks(false))?;
@@ -101,8 +105,35 @@ impl Workspace {
 
     pub(crate) fn invalidate(&self, root: &Path) {
         if let Ok(root) = root.canonicalize() {
-            self.slot(&root).lock().unwrap().dirty.store(true, Ordering::Release);
+            let cell = self.slot(&root);
+            let slot = cell.lock().unwrap();
+            slot.dirty.store(true, Ordering::Release);
+            slot.live_dirty.store(true, Ordering::Release);
         }
+    }
+
+    /// A fixed base until the watcher observes a change. Unlike a task brief,
+    /// a buffer request must not force a fingerprint walk or a regular build.
+    pub fn live(&self, root: &Path, query: &str, limit: usize, buffer: Option<(&str, &str)>) -> Result<LiveResult> {
+        let root = root.canonicalize()?;
+        let cell = self.slot(&root);
+        let mut slot = cell.lock().unwrap();
+        if !self.one_shot {
+            slot.subscribe(&root);
+        }
+        // A one-shot command, or a failed subscription, cannot safely reuse a base.
+        if slot.watcher.is_none() {
+            return LiveIndex::build(&root)?.query(query, limit, buffer);
+        }
+        // Clear before building: events arriving during the build stay pending,
+        // and a failed rebuild must never allow reuse of the stale index.
+        if slot.live_dirty.swap(false, Ordering::AcqRel) || slot.live.as_ref().is_some_and(LiveIndex::model_arrived) {
+            slot.live = None;
+        }
+        if slot.live.is_none() {
+            slot.live = Some(LiveIndex::build(&root)?);
+        }
+        slot.live.as_mut().unwrap().query(query, limit, buffer)
     }
 
     pub fn get(&self, root: &Path) -> Result<Arc<Index>> {
@@ -115,10 +146,10 @@ impl Workspace {
         let root = root.canonicalize()?;
         let cell = self.slot(&root);
         let mut slot = cell.lock().unwrap();
-        if slot.entry.is_none() && !self.one_shot && slot.watcher.is_none() {
+        if slot.entry.is_none() && !self.one_shot {
             // Subscribe before the first walk. Missing backend, watch limits and
             // dropped events fall back to the same periodic verification.
-            slot.watcher = watch(&root, slot.dirty.clone()).ok();
+            slot.subscribe(&root);
         }
         // Consume before scanning. Events arriving during the walk or rebuild
         // stay pending for the next request. Never clear the flag afterwards.
@@ -132,6 +163,12 @@ impl Workspace {
 }
 
 impl Slot {
+    fn subscribe(&mut self, root: &Path) {
+        if self.watcher.is_none() {
+            self.watcher = watch(root, self.dirty.clone(), self.live_dirty.clone()).ok();
+        }
+    }
+
     fn refresh(&mut self, root: &Path, targets: &[String], dirty: bool) -> Result<Arc<Index>> {
         let mut include = Vec::new();
         if let Some(e) = &mut self.entry {
@@ -271,6 +308,25 @@ mod tests {
         fs::remove_file(file).unwrap();
         slot.lock().unwrap().entry.as_mut().unwrap().checked = Instant::now() - RECHECK;
         assert!(!ws.get(&root).unwrap().by_name.contains_key("replacement"));
+    }
+
+    #[test]
+    fn live_without_notifications_keeps_no_base_and_does_not_consume_regular_invalidation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let ws = Workspace::one_shot(); // exercise the no-watcher fallback deterministically
+        ws.invalidate(&root);
+        for start in [1, 3] {
+            let source = format!("{}def refund_invoice(): pass\n", "\n".repeat(start - 1));
+            fs::write(root.join("app.py"), source).unwrap();
+            let result = ws.live(&root, "refund_invoice", 1, None).unwrap();
+            assert_eq!(serde_json::to_value(result).unwrap()["hits"][0]["start"], start);
+            let cell = ws.slot(&root);
+            let slot = cell.lock().unwrap();
+            assert!(slot.entry.is_none() && slot.live.is_none());
+            assert!(slot.dirty.load(Ordering::Acquire));
+            assert!(slot.live_dirty.load(Ordering::Acquire));
+        }
     }
 
     #[test]

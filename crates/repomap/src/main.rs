@@ -35,6 +35,7 @@ Commands:
   map [dir]             Modules, central files, key symbols (--focus <dir> to zoom in, --tokens N to cap the size)
   search <query>        Hybrid code search
   context --query TASK  Change brief (--tokens N, --seen anchors.json)
+  context --live --query TASK  Ranked hits (--limit 10; --buffer RELPATH reads complete UTF-8 source from stdin)
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for a structural gate, --tests-only for test paths)
@@ -100,6 +101,7 @@ impl Args {
             "client",
             "code-lines",
             "query",
+            "buffer",
             "seen",
             "snapshot",
             "command",
@@ -193,6 +195,9 @@ fn run() -> Result<()> {
     match cmd.as_str() {
         "mcp" => {
             std::thread::spawn(repomap_core::semantic::ensure);
+        }
+        "context" if args.on("live") => {
+            repomap_core::semantic::ensure();
         }
         "serve" | "ui" | "index" | "search" => {
             repomap_core::semantic::ensure();

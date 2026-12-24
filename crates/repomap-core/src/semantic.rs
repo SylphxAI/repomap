@@ -14,6 +14,20 @@ pub fn enabled() -> bool {
     !matches!(std::env::var("REPOMAP_EMBED").as_deref(), Ok("0") | Ok("false") | Ok("off"))
 }
 
+/// Open a bounded reader for live file and query embeddings. Reuse the
+/// handle across files; dropping it releases the vocabulary and row cache.
+/// Never downloads weights or initializes the full model.
+pub fn compact() -> Option<Compact> {
+    if !enabled() {
+        return None;
+    }
+    let dir = embed::models_dir().join(SPEC.id);
+    if !embed::installed_at(&dir) {
+        return None;
+    }
+    Compact::open(&dir)
+}
+
 /// The model, loaded once per process, when it is enabled and installed. While
 /// it is missing, this checks again at most once a second, so a server picks
 /// it up once a background download finishes.
@@ -374,4 +388,4 @@ mod tests {
 }
 
 mod reader;
-pub use reader::Model;
+pub use reader::{Compact, Model};
