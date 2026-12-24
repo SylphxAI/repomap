@@ -1,0 +1,694 @@
+{
+  "high": {
+    "n": 71,
+    "packages": 32,
+    "rg": {
+      "solve": 0,
+      "invalid": 8,
+      "visible": 71,
+      "auto": 0,
+      "length": 865,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 71,
+      "prompt": 42575,
+      "output": 4097,
+      "tokens": 46672
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        71,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        59.51,
+        54.45,
+        64.21
+      ]
+    },
+    "trace": {
+      "solve": 0,
+      "invalid": 5,
+      "visible": 24,
+      "auto": 2,
+      "length": 409,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 20,
+      "calls": 71,
+      "prompt": 23889,
+      "output": 2085,
+      "tokens": 25974
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        71,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        27.24,
+        11.85,
+        40.3
+      ]
+    },
+    "impact": {
+      "solve": 0,
+      "invalid": 7,
+      "visible": 56,
+      "auto": 38,
+      "length": 276,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 2,
+      "calls": 71,
+      "prompt": 18690,
+      "output": 2549,
+      "tokens": 21239
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        71,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        11.02,
+        2.77,
+        20.61
+      ]
+    },
+    "prune": {
+      "solve": 0,
+      "invalid": 11,
+      "visible": 71,
+      "auto": 8,
+      "length": 587,
+      "exact_edits": 1,
+      "error": 0,
+      "fallback": 0,
+      "calls": 71,
+      "prompt": 31772,
+      "output": 4262,
+      "tokens": 36034
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        71,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        47.56,
+        40.57,
+        53.77
+      ]
+    },
+    "matched": {
+      "solve": 0,
+      "invalid": 5,
+      "visible": 32,
+      "auto": 30,
+      "length": 222,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 0,
+      "calls": 71,
+      "prompt": 16581,
+      "output": 1868,
+      "tokens": 18449
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        71,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -2.43,
+        -8.49,
+        3.76
+      ]
+    },
+    "sites": {
+      "solve": 0,
+      "invalid": 7,
+      "visible": 56,
+      "auto": 54,
+      "length": 222,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 2,
+      "calls": 71,
+      "prompt": 16501,
+      "output": 2397,
+      "tokens": 18898
+    }
+  },
+  "moderate": {
+    "n": 24,
+    "packages": 24,
+    "rg": {
+      "solve": 0,
+      "invalid": 2,
+      "visible": 24,
+      "auto": 0,
+      "length": 172,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 9656,
+      "output": 986,
+      "tokens": 10642
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        30.5,
+        19.79,
+        39.79
+      ]
+    },
+    "trace": {
+      "solve": 0,
+      "invalid": 3,
+      "visible": 13,
+      "auto": 3,
+      "length": 115,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 7,
+      "calls": 24,
+      "prompt": 7214,
+      "output": 1075,
+      "tokens": 8289
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        10.77,
+        -9.82,
+        27.15
+      ]
+    },
+    "impact": {
+      "solve": 0,
+      "invalid": 2,
+      "visible": 18,
+      "auto": 13,
+      "length": 115,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 1,
+      "calls": 24,
+      "prompt": 7279,
+      "output": 795,
+      "tokens": 8074
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        8.4,
+        1.73,
+        16.5
+      ]
+    },
+    "prune": {
+      "solve": 0,
+      "invalid": 3,
+      "visible": 24,
+      "auto": 7,
+      "length": 148,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 8695,
+      "output": 1158,
+      "tokens": 9853
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        24.94,
+        11.75,
+        37.15
+      ]
+    },
+    "matched": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 11,
+      "auto": 10,
+      "length": 106,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 6794,
+      "output": 579,
+      "tokens": 7373
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -0.31,
+        -9.51,
+        8.15
+      ]
+    },
+    "sites": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 18,
+      "auto": 17,
+      "length": 106,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 1,
+      "calls": 24,
+      "prompt": 6847,
+      "output": 549,
+      "tokens": 7396
+    }
+  },
+  "simple": {
+    "n": 24,
+    "packages": 24,
+    "rg": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 24,
+      "auto": 24,
+      "length": 84,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 5937,
+      "output": 472,
+      "tokens": 6409
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.92,
+        0.0,
+        2.71
+      ]
+    },
+    "trace": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 19,
+      "auto": 19,
+      "length": 70,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 2,
+      "calls": 24,
+      "prompt": 5343,
+      "output": 436,
+      "tokens": 5779
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -9.88,
+        -22.76,
+        -0.62
+      ]
+    },
+    "impact": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 23,
+      "auto": 23,
+      "length": 83,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 1,
+      "calls": 24,
+      "prompt": 5888,
+      "output": 472,
+      "tokens": 6360
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.16,
+        0.0,
+        0.48
+      ]
+    },
+    "prune": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 24,
+      "auto": 24,
+      "length": 84,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 5937,
+      "output": 472,
+      "tokens": 6409
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.92,
+        0.0,
+        2.71
+      ]
+    },
+    "matched": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 23,
+      "auto": 23,
+      "length": 83,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 24,
+      "prompt": 5888,
+      "output": 471,
+      "tokens": 6359
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        24,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.14,
+        0.0,
+        0.45
+      ]
+    },
+    "sites": {
+      "solve": 0,
+      "invalid": 1,
+      "visible": 23,
+      "auto": 23,
+      "length": 83,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 1,
+      "calls": 24,
+      "prompt": 5888,
+      "output": 462,
+      "tokens": 6350
+    }
+  },
+  "pooled": {
+    "n": 119,
+    "packages": 51,
+    "rg": {
+      "solve": 0,
+      "invalid": 11,
+      "visible": 119,
+      "auto": 24,
+      "length": 1121,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 119,
+      "prompt": 58168,
+      "output": 5555,
+      "tokens": 63723
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        119,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        48.77,
+        43.36,
+        53.87
+      ]
+    },
+    "trace": {
+      "solve": 0,
+      "invalid": 9,
+      "visible": 56,
+      "auto": 24,
+      "length": 594,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 29,
+      "calls": 119,
+      "prompt": 36446,
+      "output": 3596,
+      "tokens": 40042
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        119,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        18.48,
+        7.3,
+        29.2
+      ]
+    },
+    "impact": {
+      "solve": 0,
+      "invalid": 10,
+      "visible": 97,
+      "auto": 74,
+      "length": 474,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 4,
+      "calls": 119,
+      "prompt": 31857,
+      "output": 3816,
+      "tokens": 35673
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        119,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        8.49,
+        3.18,
+        14.74
+      ]
+    },
+    "prune": {
+      "solve": 0,
+      "invalid": 15,
+      "visible": 119,
+      "auto": 39,
+      "length": 819,
+      "exact_edits": 1,
+      "error": 0,
+      "fallback": 0,
+      "calls": 119,
+      "prompt": 46404,
+      "output": 5892,
+      "tokens": 52296
+    },
+    "vs_prune": {
+      "wtl": [
+        0,
+        119,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        37.58,
+        31.64,
+        43.33
+      ]
+    },
+    "matched": {
+      "solve": 0,
+      "invalid": 7,
+      "visible": 66,
+      "auto": 63,
+      "length": 411,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 0,
+      "calls": 119,
+      "prompt": 29263,
+      "output": 2918,
+      "tokens": 32181
+    },
+    "vs_matched": {
+      "wtl": [
+        0,
+        119,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -1.44,
+        -5.58,
+        2.48
+      ]
+    },
+    "sites": {
+      "solve": 0,
+      "invalid": 9,
+      "visible": 97,
+      "auto": 94,
+      "length": 411,
+      "exact_edits": 2,
+      "error": 0,
+      "fallback": 4,
+      "calls": 119,
+      "prompt": 29236,
+      "output": 3408,
+      "tokens": 32644
+    }
+  }
+}
