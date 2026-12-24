@@ -1,0 +1,31 @@
+name: Build validation pair
+description: Build the release engine and checked-out candidate with separate target directories.
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        ref: f1ae924b00324149ce53b9a07256b5a65618d17b
+        path: before
+        persist-credentials: false
+    - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      with:
+        workspaces: |
+          . -> target
+          before -> target
+    - shell: bash
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        mkdir pair
+        (cd before && cargo build --release --locked --manifest-path crates/repomap/Cargo.toml --bin repomap)
+        cargo build --release --locked --manifest-path crates/repomap/Cargo.toml --bin repomap
+        cp before/target/release/repomap pair/baseline
+        cp target/release/repomap pair/candidate
+        {
+          echo "baseline $(git -C before rev-parse HEAD)"
+          echo "candidate $GITHUB_SHA"
+          rustc -Vv
+          sha256sum pair/baseline pair/candidate
+        } | tee pair/provenance.txt

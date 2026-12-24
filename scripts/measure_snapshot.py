@@ -42,11 +42,12 @@ def main():
                 runs={})
     with tempfile.TemporaryDirectory() as d:
         arms = {}
-        for key, binary in [('v1', a.old), ('local', a.new), ('mounted', a.new)]:
+        for key, binary in [('baseline-local', a.old), ('candidate-local', a.new),
+                            ('baseline-mounted', a.old), ('candidate-mounted', a.new)]:
             binary = binary.resolve()
             env = {k: v for k, v in os.environ.items() if not k.startswith('REPOMAP_')}
             env.update(REPOMAP_EMBED='1', RAYON_NUM_THREADS='4', REPOMAP_CACHE_DIR=str(Path(d)/key))
-            extra = ['--snapshot', d] if key == 'mounted' else []
+            extra = ['--snapshot', str(Path(d)/(key + '-snapshots'))] if key.endswith('-mounted') else []
             start = time.perf_counter()
             result = json.loads(subprocess.check_output([binary, 'index', src, '--json', *extra], env=env))
             assert result['model'] == 'potion-code-16M-v2' and result['files']
@@ -59,7 +60,7 @@ def main():
             data['runs'][key] = row
         for i in range(a.iterations):
             key_order = list(arms)
-            for k in key_order[i % 3:] + key_order[:i % 3]:
+            for k in key_order[i % len(arms):] + key_order[:i % len(arms)]:
                 binary, env = arms[k]
                 start = time.perf_counter()
                 payload = subprocess.check_output([binary, 'search', queries[i % len(queries)], '-C', src, '--json'], env=env)
@@ -67,15 +68,16 @@ def main():
                 assert json.loads(payload)['hits']
         # The publisher can prepare a checkout-local receipt. An empty
         # consumer cache pays both validation costs, even on the same host.
-        binary, env = arms['mounted']
-        transfers = data['runs']['mounted']['transfer_ms'] = []
-        for i in range(3):
-            consumer = dict(env, REPOMAP_CACHE_DIR=str(Path(d)/f'consumer-{i}'))
-            cmd = [binary, 'search', queries[i % len(queries)], '-C', src, '--json']
-            start = time.perf_counter()
-            payload = subprocess.check_output(cmd, env=consumer)
-            transfers.append((time.perf_counter()-start)*1000)
-            assert json.loads(payload)['hits'] == json.loads(subprocess.check_output(cmd, env=env))['hits']
+        for key in ('baseline-mounted', 'candidate-mounted'):
+            binary, env = arms[key]
+            transfers = data['runs'][key]['transfer_ms'] = []
+            for i in range(3):
+                consumer = dict(env, REPOMAP_CACHE_DIR=str(Path(d)/f'consumer-{key}-{i}'))
+                cmd = [binary, 'search', queries[i % len(queries)], '-C', src, '--json']
+                start = time.perf_counter()
+                payload = subprocess.check_output(cmd, env=consumer)
+                transfers.append((time.perf_counter()-start)*1000)
+                assert json.loads(payload)['hits'] == json.loads(subprocess.check_output(cmd, env=env))['hits']
         for k, (binary, env) in arms.items():
             row = data['runs'][k]
             client = Mcp(src, env, binary)
@@ -83,6 +85,7 @@ def main():
                 client.search(queries[0])
                 for q in queries*4:
                     elapsed, hits = client.search(q)
+                    assert hits
                     row['warm_ms'].append(elapsed)
                     row['answers'].append(digest(json.dumps(hits, sort_keys=True).encode()))
             finally:
@@ -90,8 +93,9 @@ def main():
             row.update(cold_median=median(row['cold_ms']), warm_median=median(row['warm_ms']))
             print(k, row['cold_median'], row['warm_median'], flush=True)
             a.out.write_text(json.dumps(data, indent=2))
-        assert data['runs']['local']['answers'] == data['runs']['mounted']['answers'], 'mounted answers diverged'
-        for k in ['v1', 'mounted']:
+        for version in ('baseline', 'candidate'):
+            k = version + '-mounted'
+            assert data['runs'][version + '-local']['answers'] == data['runs'][k]['answers'], 'mounted answers diverged'
             binary, env = arms[k]
             clients = []
             try:
@@ -101,7 +105,9 @@ def main():
                     assert c.search(queries[i % len(queries)])[1]
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                     list(pool.map(start_client, range(a.fleet)))
-                    list(pool.map(lambda c: c.search(queries[0]), clients))
+                    replies = list(pool.map(lambda c: c.search(queries[0]), clients))
+                    assert all(digest(json.dumps(hits, sort_keys=True).encode()) == data['runs'][k]['answers'][0]
+                               for _, hits in replies)
                 samples = [private_bytes(c.p.pid) for c in clients]
                 assert len(samples) == a.fleet and all(x > 0 for x in samples)
                 data['runs'][k].update(uss_bytes=samples, uss_total=sum(samples))

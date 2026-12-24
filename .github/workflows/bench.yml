@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   bench:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/validation/t3840-perf'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -75,6 +76,7 @@ jobs:
   # this build without embeddings, and the previous release; plus semble itself
   # on the same runner and repositories.
   search:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/validation/t3840-perf'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -141,3 +143,50 @@ jobs:
           name: search
           retention-days: 7
           path: out/
+
+  runtime:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/validation/t3840-perf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/validation-build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/sylphx/models
+          key: models-potion-code-16M-v2
+      - name: Validate tools and prepare clean release corpora
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_bench*.py'
+          python3 -c 'import sys; sys.exit(sys.flags.optimize)'
+          pair/candidate model
+          mkdir out /tmp/large
+          cp pair/provenance.txt out/
+          pin() {
+            git init -q "/tmp/large/$1"
+            git -C "/tmp/large/$1" fetch -q --depth=1 "https://github.com/$2.git" "$3"
+            git -C "/tmp/large/$1" checkout -q --detach FETCH_HEAD
+          }
+          pin django django/django 75c4403f07b8ad25893f7832dbe8fc6814b53b2d
+          pin rust-analyzer rust-lang/rust-analyzer aaddfb73fd95f2c0bf001b474dca91ae28bcce3a
+      - name: Paired CLI starts, warm MCP, transfers and 64 independent agents
+        run: python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot.json --fleet 64 --iterations 12
+      - name: Shared and independent throughput (8 clients, 480 distinct queries, four paired rounds)
+        run: python3 scripts/bench_load.py --binary pair/candidate --baseline pair/baseline --corpus /tmp/large --out out/throughput.json --rounds 4 --queries 60 --arm novel
+      - name: Mixed MCP queries on 500,000 generated files
+        run: |
+          set -euo pipefail
+          for version in baseline candidate; do
+            python3 scripts/measure_scale.py "pair/$version" "out/scale-$version.json"
+          done
+      - name: Verify complete measurements and report paired summaries
+        run: python3 scripts/runtime_report.py out >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
