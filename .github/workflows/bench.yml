@@ -1,4 +1,4 @@
-name: Screen reverse-call contracts on open Python DEV
+name: Screen hypothetical edits on open reports
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -32,6 +32,13 @@ jobs:
           python -m pip install --only-binary=:all: tokenizers==0.22.1 transformers==4.57.3 safetensors==0.6.2 networkx jinja2 sympy==1.14.0 lightgbm==4.6.0
           python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
           python -m pip check
+          export SURPRISE_PATH="$RUNNER_TEMP/encoder"
+          mkdir "$SURPRISE_PATH"
+          url=https://huggingface.co/Salesforce/codegen-350M-multi/resolve
+          for file in tokenizer.json config.json; do
+            curl -fsSL --retry 3 -o "$SURPRISE_PATH/$file" "$url/b25de779e2044ed5e7707505dea0e5a9bb08556a/$file"
+          done
+          curl -fsSL --retry 3 -o "$SURPRISE_PATH/model.safetensors" "$url/3d7bb07839ce9564dcc03a5ab765e1735533a264/model.safetensors"
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked
@@ -42,14 +49,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Compare contract satisfaction to reverse-call expansion
+      - name: Measure differential effect of novel patch terms
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B contracts_eval.py target/release/repomap-features out
-          sha256sum contracts*.py valueflow_eval.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B draft_eval.py target/release/repomap-features out "$RUNNER_TEMP/encoder"
+          sha256sum draft*.py surprise.py dense.py intent_eval.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
