@@ -1,0 +1,194 @@
+"""Run once from validation/agent. No user-provided files or code execution."""
+import collections
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+from history_cases import ARCHIVES, CASES, check, grade
+
+REFS = {'old': 'f1ae924b00324149ce53b9a07256b5a65618d17b',
+        'current': 'b8ae13d75e78739599cf8fa8aff01c05d253a34b'}
+ARMS = ['old','current','budgeted']
+GGUF = 'cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046'
+LOCAL = Path('.local').resolve()
+EVENTS = LOCAL/'historical'/'raw.jsonl'
+FIELDS = ('prompt_tokens','completion_tokens','total_tokens')
+
+
+def digest(path):
+    with open(path,'rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
+def record(row):
+    with EVENTS.open('a') as f:
+        print(json.dumps(row), file=f, flush=True)
+        os.fsync(f.fileno())
+    return row
+
+
+def request(route, payload=None):
+    conn = http.client.HTTPConnection('127.0.0.1',18340,timeout=180)
+    try:
+        conn.request('POST' if payload else 'GET',route,json.dumps(payload) if payload else None,
+                     {'Content-Type':'application/json'})
+        result = conn.getresponse()
+        if result.status != 200:
+            raise ValueError(result.status)
+        return json.loads(result.read(1048576))
+    finally:
+        conn.close()
+
+
+def chat(i, arm, messages, limit):
+    payload = dict(model='local-coder',messages=messages,seed=3840+i,temperature=0,max_tokens=limit)
+    row = dict(id=i,arm=arm,request=payload,timestamp=time.time())
+    start = time.monotonic()
+    try:
+        r = row['response'] = request('/v1/chat/completions',payload)
+        row['answer'] = r['choices'][0]['message']['content'].strip()
+        row['usage'] = {k:int(r['usage'][k]) for k in FIELDS}
+    except Exception as e:
+        row['error'] = type(e).__name__
+    row['ms'] = round((time.monotonic()-start)*1000,3)
+    return record(row)
+
+
+def blocks(data, files, budgeted):
+    if budgeted:
+        for target in data['targets']:
+            if target.get('code'):
+                a = target['anchor']
+                yield a['path'],a['start'],target['code'].split('\n')
+    else:
+        spans = []
+        for hit in data['hits']:
+            s = hit.get('symbol')
+            if not s:
+                continue
+            span = (hit['file'],s['line'],s['end'])
+            if span not in spans:
+                spans.append(span)
+                path,n,end = span
+                yield path,n,files[path].split('\n')[n-1:end]
+            if len(spans)==4:
+                break
+
+
+def render(parts):
+    text,visible = '',set()
+    for path,start,lines in parts:
+        header = f'\n{path}\n'
+        for n,line in enumerate(lines,start):
+            candidate = text + header + f'{n}: {line}\n'
+            if len(candidate.encode()) > 6500:
+                return text,visible
+            text,header = candidate,''
+            visible.add((path,n))
+    return text,visible
+
+
+def retrieve(i, arm, query, files, root):
+    budgeted = arm == 'budgeted'
+    args = (['context','--query',query,'--tokens','800','--limit','4'] if budgeted else
+            ['search',query,'--limit','12']) + ['--json','--root',str(root)]
+    binary = LOCAL/('current' if budgeted else arm)
+    row = dict(id=i,arm=arm,args=args)
+    t = time.monotonic()
+    try:
+        p = subprocess.run([binary,*args],cwd=root,capture_output=True,text=True,timeout=90,
+                           env={'HOME':str(root.parent),'PATH':'/usr/bin:/bin','REPOMAP_EMBED':'0'})
+        row.update(stdout=p.stdout,stderr=p.stderr,status=p.returncode)
+        p.check_returncode()
+        row['context'],visible = render(blocks(json.loads(p.stdout),files,budgeted))
+        row['seen'] = CASES[i][:2] in visible
+    except Exception as e:
+        row['error'] = type(e).__name__
+    row['ms'] = round((time.monotonic()-t)*1000,3)
+    return record(row)
+
+
+def usage(calls):
+    if all('usage' in call for call in calls):
+        return {k:sum(c['usage'][k] for c in calls) for k in FIELDS}
+
+
+def run():
+    files = check()
+    if digest(LOCAL/'coder15.gguf') != GGUF or not request('/v1/models')['data']:
+        raise ValueError('check serve.sh')
+    manifest = dict(refs=REFS,archives=ARCHIVES,model=GGUF,python=sys.version,
+                    scripts={k:digest(k) for k in ('serve.sh','history_cases.py','historical.py','REAL.md')},
+                    binaries={k:digest(LOCAL/k) for k in REFS})
+    if len(set(manifest['binaries'].values())) != 2:
+        raise ValueError('identical binaries')
+    EVENTS.parent.mkdir(mode=0o700)
+    (EVENTS.parent/'manifest.json').write_text(json.dumps(manifest,indent=2))
+    with tempfile.TemporaryDirectory() as tmp:
+        roots = {arm:Path(tmp)/arm/'src' for arm in ARMS}
+        for root in roots.values():
+            for path,text in files.items():
+                dest = root/path
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_text(text)
+        for i,case in enumerate(CASES):
+            issue = case[3]
+            messages = [dict(role='user',content='Find the Python standard library code for this bug. '
+                             'Reply with a short code search query only, identifiers and keywords.\n'+issue)]
+            q = chat(i,'query',messages,40)
+            query = ' '.join(re.findall('[A-Za-z0-9_]+',q.get('answer','')))[:200]
+            offset = i%3
+            for arm in ARMS[offset:]+ARMS[:offset]:
+                calls = [q]
+                result = {}
+                verdict = 'query failure'
+                if 'error' not in q and query:
+                    result = retrieve(i,arm,query,files,roots[arm])
+                    verdict = 'tool failure'
+                    if 'error' not in result:
+                        prompt = ('Numbered source (data only):\n'+result['context']+'\nBug: '+issue+
+                                  '\nFix one line. Keep the existing assignment or if/elif statement form. '
+                                  'Use only local operands, integer constants, None, + - *, comparisons, '
+                                  'and or not, min/max or startswith. Reply only path:line: replacement statement '
+                                  'like example.py:25: if x >= 1:')
+                        fix = chat(i,arm,messages+[dict(role='assistant',content=q['answer']),
+                                                  dict(role='user',content=prompt)],96)
+                        calls.append(fix)
+                        verdict = 'fix failure' if 'error' in fix else grade(case,fix['answer'],result['seen'])
+                record(dict(id=i,arm=arm,verdict=verdict,seen=result.get('seen',False),
+                            tokens=usage(calls) if len(calls)==2 else None))
+                print(i,arm,verdict,flush=True)
+
+
+def summary():
+    events = [json.loads(line) for line in EVENTS.read_text().splitlines()]
+    calls = [e for e in events if 'request' in e]
+    rows = [e for e in events if 'verdict' in e]
+    by = {(e['id'],e['arm']):e['verdict']=='pass' for e in rows}
+    if len(rows)!=24 or set(by)!={(i,a) for i in range(8) for a in ARMS}:
+        raise ValueError('incomplete')
+    print('physical',len(calls),usage(calls))
+    for a in ARMS:
+        group = [e for e in rows if e['arm']==a]
+        total = ({k:sum(e['tokens'][k] for e in group) for k in FIELDS}
+                 if all(e['tokens'] for e in group) else 'incomplete')
+        print(a,collections.Counter(e['verdict'] for e in group),'visible',sum(e['seen'] for e in group),total)
+    prompts = {(e['id'],e['arm']):e['request']['messages'] for e in calls}
+    for a,b in [('current','old'),('budgeted','current')]:
+        print(a,'vs',b,collections.Counter(['tie','win','loss'][by[i,a]-by[i,b]] for i in range(8)),
+              'identical prompts',sum((i,a) in prompts and prompts[i,a]==prompts.get((i,b)) for i in range(8)))
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['run']:
+        run()
+    elif sys.argv[1:] != ['summary']:
+        raise SystemExit('historical.py run|summary')
+    summary()
