@@ -1,5 +1,4 @@
 use super::*;
-mod anchors;
 mod callers;
 mod exact;
 mod first;
@@ -372,7 +371,6 @@ impl Index {
             let wider = SearchOptions { limit: opts.limit.max(100), path: opts.path.clone(), kind: None, ..*opts };
             joint::select(self, &mut ranked, &wider, q);
             reports::rerank(self, q, &qt, &mut ranked);
-            anchors::refine(self, q, &qt, &mut ranked, path_ok);
             ranked.truncate(opts.limit);
         } else {
             joint::select(self, &mut ranked, opts, q);
