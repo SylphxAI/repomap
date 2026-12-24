@@ -1,5 +1,7 @@
 //! Compare indexed bytes with Git objects. No checkout, external diffs,
 //! text conversion, clean filters or test runner invocation.
+mod python;
+
 use super::*;
 use crate::index::command;
 use crate::lang::Lang;
@@ -10,6 +12,9 @@ use tree_sitter::{Parser, Tree};
 pub struct Diagnostic {
     pub file: String,
     pub line: u32,
+    /// One-based UTF-8 byte column for individually resolved sites.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
     pub kind: &'static str,
     pub detail: String,
 }
@@ -17,6 +22,11 @@ pub struct Diagnostic {
 #[derive(Debug, Default, Serialize)]
 pub struct Verification {
     pub diagnostics: BTreeSet<Diagnostic>,
+    /// Non-breaking calls to edited Python module functions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub python_calls: Vec<Diagnostic>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub incomplete: Vec<Diagnostic>,
     pub checked_calls: usize,
     pub skipped: usize,
     pub removed: Vec<String>,
@@ -57,6 +67,7 @@ impl Index {
             }
             blobs.insert(path, hash);
         }
+        let mut python = python::Changes::default();
         let mut parsed = HashMap::new();
         for (i, f) in self.files.iter().enumerate() {
             let id = i as u32;
@@ -73,6 +84,7 @@ impl Index {
                 let t = tree(lang, &src).ok_or("parser unavailable")?;
                 if t.root_node().has_error() && lang != Lang::Kotlin {
                     report.diagnostics.insert(Diagnostic {
+                        column: None,
                         file: f.path.clone(),
                         line: 1,
                         kind: "syntax",
@@ -80,6 +92,9 @@ impl Index {
                     });
                 }
                 let old_tree = tree(lang, &prior);
+                if lang == Lang::Python {
+                    python.compare(id, &f.path, (&t, &src), (old_tree.as_ref(), &prior), &mut report);
+                }
                 for s in self.file_symbols(id) {
                     let sym = &self.symbols[s];
                     let mut prev = before.symbols.iter().filter(|p| p.name == sym.name && p.owner == sym.owner && p.kind == sym.kind);
@@ -92,6 +107,9 @@ impl Index {
                     }
                     if !sym.kind.is_callable() {
                         continue;
+                    }
+                    if lang == Lang::Python && p.is_some() && sym.parent.is_none() && sym.owner.is_none() {
+                        continue; // Python module calls need site identity, not deduplicated graph edges.
                     }
                     if !matches!(lang, Lang::Python | Lang::Rust | Lang::Go | Lang::TypeScript | Lang::Tsx) || prev.next().is_some() {
                         report.skipped += 1;
@@ -140,6 +158,7 @@ impl Index {
                             report.checked_calls += 1;
                             if n != now {
                                 report.diagnostics.insert(Diagnostic {
+                                    column: None,
                                     file: self.files[caller.file as usize].path.clone(),
                                     line: func.start_position().row as u32 + 1,
                                     kind: "arity",
@@ -162,6 +181,7 @@ impl Index {
                 report.removed.push(path.to_owned());
             }
         }
+        python.review(self, &mut report);
         Ok((targets, report))
     }
 
@@ -181,6 +201,7 @@ impl Index {
             for f in &self.files {
                 for r in f.contracts.iter().filter(|r| r.key == c.key && !r.defines) {
                     report.diagnostics.insert(Diagnostic {
+                        column: None,
                         file: f.path.clone(),
                         line: r.line,
                         kind: "removed_contract",
@@ -209,6 +230,7 @@ impl Index {
                 };
                 for c in crate::parse::extract(&f.path, f.lang, &src).calls.into_iter().filter(|c| !c.member && c.name == s.name) {
                     report.diagnostics.insert(Diagnostic {
+                        column: None,
                         file: f.path.clone(),
                         line: c.line,
                         kind: "possible_removed_reference",

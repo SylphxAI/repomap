@@ -89,6 +89,8 @@ impl Index {
         out.targets.extend(verification.removed.iter().cloned());
         if !verification.diagnostics.is_empty() {
             out.risk = "high";
+        } else if !verification.incomplete.is_empty() && out.risk != "high" {
+            out.risk = "unknown";
         }
         out.verification = Some(verification);
         Ok(out)
@@ -244,18 +246,21 @@ impl ImpactResult {
         }
         if let Some(v) = &self.verification {
             let _ = writeln!(o, "Structural review: {} calls checked, {} checks skipped", v.checked_calls, v.skipped);
-            for d in &v.diagnostics {
-                let _ = writeln!(o, "- {}:{} {} {}", d.file, d.line, d.kind, d.detail);
+            let notes = v.incomplete.iter().chain(&v.python_calls);
+            let omitted = (v.python_calls.len() + v.incomplete.len()).saturating_sub(20);
+            for d in v.diagnostics.iter().chain(notes.take(20)) {
+                let _ = write!(o, "- {}:{}", d.file, d.line);
+                if let Some(column) = d.column {
+                    let _ = write!(o, ":{column}");
+                }
+                let _ = writeln!(o, " {} {}", d.kind, d.detail);
+            }
+            if omitted > 0 {
+                let _ = writeln!(o, "{omitted} more Python review notes (see JSON)");
             }
         }
-        let titles = [
-            "Direct callers (will break if the contract changes)",
-            "Indirect (depth 2)",
-            "Indirect (depth 3)",
-            "Depth 4",
-            "Depth 5",
-            "Depth 6",
-        ];
+        let titles =
+            ["Direct callers (graph, not confirmed breaks)", "Indirect (depth 2)", "Indirect (depth 3)", "Depth 4", "Depth 5", "Depth 6"];
         for (i, level) in self.by_depth.iter().enumerate() {
             let _ = writeln!(o, "\n## {}", titles[i.min(5)]);
             for s in level {
