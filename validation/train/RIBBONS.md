@@ -1,0 +1,7 @@
+# Can learning statement boundaries yield exact edits?
+
+Manual bench.yml. Open DEV only; baseline, training and DEV sets as INTERVAL.md. No text model, pretraining or labels at inference. Per path, 41 line features from LENS, five dilated residual convolution layers combine local expression structure and report matches ±31 lines. Learn the joint distribution of start and width (through 16 plus overflow), with two auxiliary tasks: predict ends and inclusive edit mass. Supervision = every captured training path with existing edit intervals. Group by log length, each path has equal target mass, 9 fixed epochs.
+
+Read plan with native slots/path multiplicity and line ceiling. Options: retain originals, pick most likely intervals, or combine a surrounding scope with those picks. Utility per path: probability of overlapping a random edit (overflow truncated to first 17 lines) discounted by length plus six times exact mass (overflow doesn’t count), discounted by path rank. No use of post-edit source for selection. Count exact any, all, multi, overlap, matched multiline labels separately. Planner time excludes feature extraction, I/O and retrieval. Weights artifact for replay only.
+
+Screening gate: ≥5pp higher exact any than native on both report panels among old-hunk cases; higher multi exact any, higher exact any than point planning (51571855002) and no overlap loss on both. No blind evaluation or release from a negative screen. Report history subjects separately. A subject diagnostic reuses the fixes from the first report set.
