@@ -1,0 +1,10 @@
+kedro-org/kedro
+huggingface/datasets
+python-poetry/poetry
+conan-io/conan
+Textualize/textual
+pdm-project/pdm
+pallets/click
+encode/httpx
+boto/botocore
+sanic-org/sanic

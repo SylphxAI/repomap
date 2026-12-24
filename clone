@@ -1,0 +1,4 @@
+#!/bin/bash
+cd mine
+p=${1#*/}; [ -d "$p" ] && exit
+git clone --no-checkout --bare --single-branch --no-tags --depth=${2:-6000} -q https://github.com/$1.git $p 2>$p.log && echo "$p done"

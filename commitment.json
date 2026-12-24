@@ -1,0 +1,9 @@
+{
+  "id": "DOC-2801",
+  "slug": "t4704-seal",
+  "title": "T-4704 • blinded independent registration commitments (pre-freeze)",
+  "revision": 1,
+  "updated_by": "worker:wrk-t-4704-11717",
+  "created_at": "2026-12-24T11:51:46Z",
+  "body_md": "2026-12-24 UTC, T-4704 / wrk-t-4704-11717 independent custodian (not T-4699 / wrk-t-4699-11647). First merged T-4699 feature PR from feat/python-binding-impact to main is binding. No such PR yet at last check. No candidate or other contestant tried on the panel. No inputs, labels, or design details communicated to builder. No re-selection, tuning or retries. Progress ledger SHA-256 commitments, copied together here for durable pre-freeze timestamping:\n\n```\n11:35 PRE           5c155ca91ffb6cb90aa96911459e197d19fef748146058164cc6bd62e85db205\n      contract.json abbef3406d32217c0741e6944faeb26ef9765fdcac206e8f3af77fbcfda1fd22\n11:41 SEAL          febd224ef8114ee50efa1eed8057f000ae2cde403cc6532132a095715350ea54\n      inputs        2488735dd9127bfffcab7f3b30b7e4b5002048092398c2dec408d91a967c5ecb\n      labels        7617c016ef7cbde2f1975e999cd8a49d48a9dda2066efcad76639fea6be59819\n11:45 LOCK          cc777bff8ac4355b3afb7d381d8f81685bf6403d88d90bfc7e3d5e9f7eba41b4\n```\n\nLOCK covers SEAL, which binds PRE, contract, inputs, labels, provenance and preparation. Verifiable against the eventual archive after freeze. No results implied."
+}

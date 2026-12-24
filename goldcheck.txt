@@ -1,0 +1,21 @@
+H {'ansible/ansible': 10, 'apache/airflow': 10, 'dagster-io/dagster': 10, 'getsentry/sentry': 10, 'microsoft/azure-cli': 10, 'openstack/nova': 10, 'pytorch/pytorch': 10, 'rapidsai/cudf': 10, 'ray-project/ray': 10, 'zulip/zulip': 10}
+{'decoy': 67, 'default-change': 2, 'history': 100, 'import': 31, 'keywords': 70, 'kind-change': 3, 'local': 69, 'mixed': 10, 'multi-break': 45, 'prior': 50, 'rename-or-add': 70, 'rename-or-remove': 50, 'typed': 72, 'untyped': 29}
+B decoy True True 67
+B prior False False 50
+B real True False 195
+B real True True 37
+R decoy True True 67
+R prior False False 50
+R real True True 232
+C {'Textualize/textual': 10, 'boto/botocore': 10, 'conan-io/conan': 10, 'encode/httpx': 10, 'huggingface/datasets': 10, 'kedro-org/kedro': 10, 'pallets/click': 10, 'pdm-project/pdm': 10, 'python-poetry/poetry': 10, 'sanic-org/sanic': 10}
+{'decoy': 67, 'default': 20, 'default-change': 20, 'import': 87, 'keywords': 42, 'kind-change': 60, 'local': 13, 'mixed': 100, 'multi-break': 77, 'prior': 50, 'rename': 20, 'rename-or-add': 20, 'rename-or-remove': 20, 'shared-line': 9, 'slash': 20, 'star': 40, 'typed': 70, 'untyped': 35}
+B decoy True True 67
+B neighbour True True 80
+B prior False False 50
+B real True False 261
+B real True True 31
+R decoy True True 67
+R neighbour True True 80
+R prior False False 50
+R real True True 292
+All 400 static reviews cross-checked including target, location, validity, stale/repair and coverage; 8 dynamic held apart.

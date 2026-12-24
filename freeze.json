@@ -1,0 +1,11 @@
+[
+  {
+    "number": 228,
+    "created_at": "2026-12-24T12:01:48Z",
+    "merged_at": "2026-12-24T12:18:21Z",
+    "merge_commit_sha": "e4b28697caf389c70062c60e466fd3fb3305ad6b",
+    "base": "main",
+    "head": "feat/python-binding-impact",
+    "sha": "0dabe75c3f9cb3dc05e85f91fecd3085fd4e69e4"
+  }
+]
