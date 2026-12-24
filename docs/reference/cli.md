@@ -15,6 +15,7 @@ repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
 repomap impact --oracle [-C root] <path:line#name | --batch>
 repomap setup --harness
 repomap context --query TASK [--seen anchors.json] [--tokens N] [--json]
+repomap context --live --query TASK [--buffer RELPATH] [--limit N] [--json]
 repomap edit [--apply] < request.json
 repomap impact --changed [--tests-only] [--json]
 repomap index [dir] --snapshot DIR --json
@@ -53,6 +54,42 @@ Use a path relative to the root (with `/` separators), the first line of the dec
 Use `--batch` for repeated queries. Send one plain target per line on stdin and read one JSON line per answer. The first request pays for the scan. Restart after edits: the graph stays fixed until EOF. This mode scans one root without a compiler, network, model or persistent cache. It accepts only `-C` or `--root`, `--batch` and the optional `--json`, not the regular impact filters or workspace options.
 
 Tests are files reached through callers, not commands or proof that other tests can safely be skipped. Dynamic dispatch, generated code and custom test discovery can change the result. For language coverage, exclusions and measured accuracy see the [oracle benchmarks](https://github.com/SylphxAI/repomap/tree/main/bench/oracle).
+
+## Search with an unsaved file
+
+```sh
+repomap context --live --query 'refund invoice' --buffer src/store.ts --json < /tmp/unsaved.ts
+```
+
+For repeated edits keep `repomap mcp --root DIR` running. Pass these arguments
+on the existing `context` tool:
+
+```json
+{
+  "live": true, "query": "refund invoice", "format": "json", "limit": 10,
+  "buffer": {"path": "src/store.ts", "source": "export function refundInvoice() {}"}
+}
+```
+
+`buffer` is optional. Supply the complete UTF-8 text (up to 1,000,000 bytes)
+for one indexed file, using its root-relative path with `/` separators. Only
+that request sees the replacement. Nothing is written to the source file.
+Live queries use one root, ignore workspace discovery and take `limit` (1–100,
+default 10) instead of `tokens` or `seen`.
+
+Each ranked hit has a `file` and a one-based `start` line. `uses` points to
+possible dependencies and `impact` to possible consumers (up to three each).
+The relation's `line` is in the consumer. These are direct static candidates,
+not proof of runtime calls: a name needs one owning file within its scope.
+Evidence includes JS/TS calls, Go calls into C in the same directory and
+matching HTTP or SQL contracts. Ambiguity and bounded graph traversal can
+omit edges. Use regular `impact` for transitive analysis.
+
+The first live query builds a file-level index. MCP reuses it and reparses
+only the submitted buffer until it observes a disk change or the embedding
+model arrives. Watch notifications are asynchronous. Without a watcher, and
+on the one-shot CLI, each request builds from disk. `semantic` indicates
+whether the query used the local model; set `REPOMAP_EMBED=0` to disable it.
 
 ## Share one index on Unix
 
