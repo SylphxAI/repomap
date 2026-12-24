@@ -49,3 +49,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B, no cloud inference. Charged prompt + generated 
 ## Positive development result still under study
 
 [Line-constrained read plans](train/results/51571855002) improve exact and overlap on every open DEV panel without increasing raw lines or changing file slots. On multi-file edits, any exact old range moves 10→30/261 for subjects, 4→6/41 for reports and 2→4/40 for Python. Still no complete multi-file exact hits in either report panel. Frozen model, offline simulation only; success must survive a semantic and cost audit and a new sealed trial, not another pass over retired panels.
+
+**Update:** [Prospective D+ reader trial](reads) passed its primary test: exact any 7→13/240 (+2.50 pp, paired 95% interval +0.83 to +4.58) on 48 new projects across 16 languages. Multi exact any 2→4/144, exact all old 0→1/144, inconclusive. No path changes; −5.6% lines, but median 59.56 ms added client computation and reads. This is a research client, not part of #225.
