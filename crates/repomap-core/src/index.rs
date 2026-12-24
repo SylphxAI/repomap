@@ -187,8 +187,10 @@ pub struct Index {
     pub deferred: Vec<DeferredDir>,
 }
 
+type CacheEntries = HashMap<String, CacheEntry>;
+
 #[derive(Serialize, Deserialize)]
-struct CacheFile<T = HashMap<String, CacheEntry>> {
+struct CacheFile<T = CacheEntries> {
     version: u32,
     /// Embedding model the chunk vectors came from ("" for none).
     embed: String,
@@ -202,15 +204,33 @@ struct CacheEntry {
     facts: FileFacts,
 }
 
-// Postcard structs are consecutive fields. Read only the fixed schema prefix
-// before interpreting any variable-sized records with this build's FileFacts.
-fn decode_entries(bytes: &[u8], model_id: &str) -> Option<HashMap<String, CacheEntry>> {
+fn decode_entries(bytes: &[u8], model_id: &str) -> Option<CacheEntries> {
+    decode_cache(bytes, model_id, false).map(|(entries, _)| entries)
+}
+
+// Postcard structs are consecutive fields. Check the fixed schema prefix
+// before decoding variable-sized records or hashing an obsolete cache.
+fn decode_cache(bytes: &[u8], model_id: &str, graph_cache: bool) -> Option<(CacheEntries, Option<[u8; 32]>)> {
     let ((version, embed), body) = postcard::take_from_bytes::<(u32, &str)>(bytes).ok()?;
     if version != CACHE_VERSION || embed != model_id {
         return None;
     }
-    let (entries, rest) = postcard::take_from_bytes(body).ok()?;
-    rest.is_empty().then_some(entries)
+    let decode = || {
+        let (entries, rest) = postcard::take_from_bytes(body).ok()?;
+        rest.is_empty().then_some(entries)
+    };
+    let hash = || snapshot::digest(bytes);
+    if !graph_cache || bytes.len() < 1024 * 1024 {
+        return Some((decode()?, graph_cache.then(hash)));
+    }
+    // Overlap the two full passes on large caches. Both borrow the same
+    // immutable bytes, even if another process replaces facts.bin.
+    std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new().spawn_scoped(scope, hash);
+        let entries = decode()?;
+        let digest = worker.map_or_else(|_| hash(), |job| job.join().unwrap());
+        Some((entries, Some(digest)))
+    })
 }
 
 /// Product-wide cache root, also used by the one-time CLI star hint.
@@ -266,18 +286,10 @@ impl Index {
 
         let cache_path = cache_dir(&root).join("facts.bin");
         let graph_cache = opts.use_cache && snapshot::enabled(candidates.len());
-        let mut digest = None;
-        let mut cache: HashMap<String, CacheEntry> = if opts.use_cache {
-            std::fs::read(&cache_path)
-                .ok()
-                .and_then(|b| {
-                    let entries = decode_entries(&b, model_id)?;
-                    digest = graph_cache.then(|| snapshot::digest(&b));
-                    Some(entries)
-                })
-                .unwrap_or_default()
+        let (mut cache, mut digest) = if opts.use_cache {
+            std::fs::read(&cache_path).ok().and_then(|b| decode_cache(&b, model_id, graph_cache)).unwrap_or_default()
         } else {
-            HashMap::new()
+            Default::default()
         };
 
         let t1 = Instant::now();
