@@ -1,0 +1,250 @@
+{
+  "binary": "a081d1275b1a9c9012129c982a2dfd983a137778acca069361d7e1b5894cdb41",
+  "host": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "rayon_threads": 4,
+  "complete": true,
+  "rows": [
+    {
+      "query": "purge_policy_498617",
+      "kind": "identifier",
+      "ms": 5.3048290000106135,
+      "top": "shard0498/handler498617.py"
+    },
+    {
+      "query": "rotate message 95798",
+      "kind": "words",
+      "ms": 5.9593579999841495,
+      "top": "shard0095/handler95798.py"
+    },
+    {
+      "query": "where to load the cookie value",
+      "kind": "description",
+      "ms": 5.634135999969203,
+      "top": "shard0000/handler79.py"
+    },
+    {
+      "query": "forward_cart_290160",
+      "kind": "identifier",
+      "ms": 4.771436999988055,
+      "top": "shard0290/handler290160.py"
+    },
+    {
+      "query": "store packet 387341",
+      "kind": "words",
+      "ms": 5.599333000020579,
+      "top": "shard0387/handler387341.py"
+    },
+    {
+      "query": "where to parse the order value",
+      "kind": "description",
+      "ms": 5.731622999974206,
+      "top": "shard0000/handler22.py"
+    },
+    {
+      "query": "resolve_request_81703",
+      "kind": "identifier",
+      "ms": 5.943983999998181,
+      "top": "shard0081/handler81703.py"
+    },
+    {
+      "query": "update ledger 178884",
+      "kind": "words",
+      "ms": 5.8503480000240415,
+      "top": "shard0178/handler178884.py"
+    },
+    {
+      "query": "where to evaluate the cart value",
+      "kind": "description",
+      "ms": 5.42134500000202,
+      "top": "shard0000/handler465.py"
+    },
+    {
+      "query": "create_packet_373246",
+      "kind": "identifier",
+      "ms": 4.7177910000186785,
+      "top": "shard0373/handler373246.py"
+    },
+    {
+      "query": "purge order 470427",
+      "kind": "words",
+      "ms": 5.11677399998689,
+      "top": "shard0470/handler470427.py"
+    },
+    {
+      "query": "where to rotate the request value",
+      "kind": "description",
+      "ms": 5.740728000034778,
+      "top": "shard0000/handler208.py"
+    },
+    {
+      "query": "load_ledger_164789",
+      "kind": "identifier",
+      "ms": 4.387631999975383,
+      "top": "shard0164/handler164789.py"
+    },
+    {
+      "query": "forward cookie 261970",
+      "kind": "words",
+      "ms": 6.009323000000677,
+      "top": "shard0261/handler261970.py"
+    },
+    {
+      "query": "where to store the record value",
+      "kind": "description",
+      "ms": 4.965265999999247,
+      "top": "shard0000/handler151.py"
+    },
+    {
+      "query": "parse_account_456332",
+      "kind": "identifier",
+      "ms": 5.107090000024073,
+      "top": "shard0456/handler456332.py"
+    },
+    {
+      "query": "resolve policy 53513",
+      "kind": "words",
+      "ms": 5.512061999979778,
+      "top": "shard0053/handler53513.py"
+    },
+    {
+      "query": "where to update the message value",
+      "kind": "description",
+      "ms": 5.375874999970165,
+      "top": "shard0000/handler194.py"
+    },
+    {
+      "query": "evaluate_cookie_247875",
+      "kind": "identifier",
+      "ms": 4.894994000039787,
+      "top": "shard0247/handler247875.py"
+    },
+    {
+      "query": "create record 345056",
+      "kind": "words",
+      "ms": 6.040159999997741,
+      "top": "shard0000/handler356.py"
+    },
+    {
+      "query": "where to purge the account value",
+      "kind": "description",
+      "ms": 5.944505000002209,
+      "top": "shard0000/handler37.py"
+    },
+    {
+      "query": "rotate_policy_39418",
+      "kind": "identifier",
+      "ms": 1383.3125479999921,
+      "top": "shard0039/handler39418.py"
+    },
+    {
+      "query": "load message 136599",
+      "kind": "words",
+      "ms": 4.833576999999423,
+      "top": "shard0136/handler136599.py"
+    },
+    {
+      "query": "where to forward the ledger value",
+      "kind": "description",
+      "ms": 5.080138000039369,
+      "top": "shard0000/handler380.py"
+    },
+    {
+      "query": "store_cart_330961",
+      "kind": "identifier",
+      "ms": 4.475345000003017,
+      "top": "shard0330/handler330961.py"
+    },
+    {
+      "query": "parse packet 428142",
+      "kind": "words",
+      "ms": 5.195041999968453,
+      "top": "shard0000/handler142.py"
+    },
+    {
+      "query": "where to resolve the order value",
+      "kind": "description",
+      "ms": 4.805153999996037,
+      "top": "shard0000/handler123.py"
+    },
+    {
+      "query": "update_request_122504",
+      "kind": "identifier",
+      "ms": 4.456586000003426,
+      "top": "shard0122/handler122504.py"
+    },
+    {
+      "query": "evaluate ledger 219685",
+      "kind": "words",
+      "ms": 4.7451720000140085,
+      "top": "shard0219/handler219685.py"
+    },
+    {
+      "query": "where to create the cart value",
+      "kind": "description",
+      "ms": 5.1308650000123635,
+      "top": "shard0000/handler166.py"
+    },
+    {
+      "query": "purge_packet_414047",
+      "kind": "identifier",
+      "ms": 4.31258800000478,
+      "top": "shard0414/handler414047.py"
+    },
+    {
+      "query": "rotate order 11228",
+      "kind": "words",
+      "ms": 5.230385999993814,
+      "top": "shard0001/handler1128.py"
+    },
+    {
+      "query": "where to load the request value",
+      "kind": "description",
+      "ms": 4.669067999998333,
+      "top": "shard0000/handler9.py"
+    },
+    {
+      "query": "forward_message_205590",
+      "kind": "identifier",
+      "ms": 4.293230000030235,
+      "top": "shard0205/handler205590.py"
+    },
+    {
+      "query": "store cookie 302771",
+      "kind": "words",
+      "ms": 4.9925270000130695,
+      "top": "shard0302/handler302771.py"
+    },
+    {
+      "query": "where to parse the record value",
+      "kind": "description",
+      "ms": 4.868037999983699,
+      "top": "shard0000/handler52.py"
+    }
+  ],
+  "generation_s": 24.31428324699999,
+  "build_s": 15.548714689000008,
+  "index": {
+    "cached": 0,
+    "call_edges": 0,
+    "chunks": 500000,
+    "code_files": 500000,
+    "communities": 500,
+    "deferred_fixture_dirs": [],
+    "deferred_fixture_files": 0,
+    "file_edges": 0,
+    "files": 500000,
+    "graph_ms": 4059,
+    "model": "potion-code-16M-v2",
+    "parse_ms": 7826,
+    "parsed": 500000,
+    "relinked_graph_rows": 500000,
+    "reused_graph_rows": 0,
+    "reused_ranking": false,
+    "snapshot": null,
+    "symbols": 500000,
+    "terms": 1500515,
+    "total_ms": 14530,
+    "walk_ms": 1139
+  },
+  "median": 5.123819499999627
+}
