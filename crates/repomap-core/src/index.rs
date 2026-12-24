@@ -394,16 +394,6 @@ impl Index {
     }
 }
 
-#[cfg(test)]
-fn write_cache(path: &Path, file: &CacheFile<HashMap<&str, &CacheEntry>>) -> Result<()> {
-    snapshot::publish(path, file, true, false).map(|_| ())
-}
-
-#[cfg(test)]
-fn assemble(root: PathBuf, kept: Vec<(&Candidate, CacheEntry)>) -> Index {
-    assemble_with_snapshot(root, kept, None, None)
-}
-
 fn assemble_with_snapshot(
     root: PathBuf,
     mut kept: Vec<(&Candidate, CacheEntry)>,
