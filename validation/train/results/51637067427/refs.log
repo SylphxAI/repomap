@@ -1,0 +1,47 @@
+8516c14185200d2a54401214adbec0c03a108d16
+git version 2.56.1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: x86_64-unknown-linux-gnu
+release: 1.101.0
+LLVM version: 23.1.8
+Python 3.11.18
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface_hub==0.36.2
+idna==3.22
+Jinja2==3.1.6
+lightgbm==4.6.0
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+packaging==26.4
+PyYAML==6.0.5
+regex==2026.12.23
+requests==2.34.2
+safetensors==0.6.2
+scipy==1.15.3
+sympy==1.14.0
+tokenizers==0.22.1
+torch==2.8.0+cpu
+tqdm==4.70.2
+transformers==4.57.3
+typing_extensions==4.16.0
+urllib3==2.8.1
+5cbaa27b7f2bc2a3a25043c140b2de9190bb46c8e82543ad3544a79c5c565715  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+ace2fcdf91602bebe9ed3b374fbec86d62a1eb210e19b6e0d68ac75cdd6fce74  bundles.py
+ec0fb196b1571cf2dda639bdca01a8d9e9e22da0bee8cb8e70f1b35a156d9c88  bundles_eval.py
+681ac0f590f0442bd29ee2505d0f6fdc35a40a36be6b6e49ccc5aee0bce7bca5  intent.py
+38138a10869dfc15dbeb2475ecbf760ab707101dc6e96f2f47f261b3769af695  intent_eval.py
+11e78a6a21686c7403584afd6af5e5e417e94042dd28a87e4573448213a0d80c  python_dev/panel.py
+c934bf465bd70c68fef3da801157b32fb6f18759485daea6491209039e22ca44  run.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+dc822e2ec7ac0e20d35c5157731f92bf086c0605951155309db5c229c3d69ccb  out/summary.json
