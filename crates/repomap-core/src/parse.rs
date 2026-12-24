@@ -164,18 +164,18 @@ thread_local! {
 const MAX_CHUNK_LINES: u32 = 150;
 const WINDOW: u32 = 60;
 
+pub(crate) fn git_blob(src: &str) -> String {
+    use sha1::Digest;
+    let mut blob = sha1::Sha1::new();
+    blob.update(format!("blob {}\0", src.len()));
+    blob.update(src);
+    blob.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
     let mut facts = structure(path, lang, src, &line_starts);
-    use sha1::Digest;
-    let blob = sha1::Sha1::new()
-        .chain_update(format!("blob {}\0", src.len()))
-        .chain_update(src)
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    facts.blob = blob;
+    facts.blob = git_blob(src);
     facts.digest = crate::surgery::digest(src);
     facts.chunks = chunks::build_chunks(path, src, &line_starts, &facts.symbols);
     facts

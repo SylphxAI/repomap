@@ -39,6 +39,7 @@ Commands:
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for a structural gate, --tests-only for test paths)
+  impact --go-tests     Advisory native Go test commands as JSON for edits since --base (default HEAD)
   impact --oracle       Exact symbol impact as JSON: pass path:line#name or --batch for one target per stdin line
   edit                  Preview JSON replacement on stdin (--apply writes on Unix)
   db [table]            Database map: tables, keys, indexes and the code that queries them
@@ -177,6 +178,21 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let args = Args::parse(raw);
+    if args.flag("go-tests").is_some() {
+        if cmd != "impact"
+            || !args.positional.is_empty()
+            || (args.flag("root").is_some() && args.flag("C").is_some())
+            || !args.flags.iter().all(|(k, v)| match k.as_str() {
+                "go-tests" | "json" => v == "true",
+                "C" | "root" | "base" => !v.is_empty(),
+                _ => false,
+            })
+        {
+            bail!("usage: repomap impact --go-tests [-C MODULE_ROOT] [--base REF] [--json]");
+        }
+        println!("{}", repomap_core::graph::go_tests::plan(&args.root(), args.flag("base").unwrap_or("HEAD")));
+        return Ok(());
+    }
     if args.flag("oracle").is_some() || args.flag("batch").is_some() {
         return oracle::run(&cmd, &args);
     }

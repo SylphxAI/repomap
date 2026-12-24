@@ -1,6 +1,6 @@
 {
   "name": "repomap-workspace",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "repomap monorepo: Rust engine (crates/), npm packages (packages/), graph UI (ui/), docs (docs/).",

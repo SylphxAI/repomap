@@ -12,6 +12,7 @@ repomap search <query…> [--path P] [--kind K] [--limit N] [--json]
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
+repomap impact --go-tests [-C module-root] [--base REF] [--json]
 repomap impact --oracle [-C root] <path:line#name | --batch>
 repomap setup --harness
 repomap context --query TASK [--seen anchors.json] [--tokens N] [--json]
@@ -54,6 +55,28 @@ Use a path relative to the root (with `/` separators), the first line of the dec
 Use `--batch` for repeated queries. Send one plain target per line on stdin and read one JSON line per answer. The first request pays for the scan. Restart after edits: the graph stays fixed until EOF. This mode scans one root without a compiler, network, model or persistent cache. It accepts only `-C` or `--root`, `--batch` and the optional `--json`, not the regular impact filters or workspace options.
 
 Tests are files reached through callers, not commands or proof that other tests can safely be skipped. Dynamic dispatch, generated code and custom test discovery can change the result. For language coverage, exclusions and measured accuracy see the [oracle benchmarks](https://github.com/SylphxAI/repomap/tree/main/bench/oracle).
+
+### Go test plans
+
+Run `repomap impact --go-tests` at a Git-tracked Go module root after editing a function or method body. It compares files on disk (including staged edits) to a local revision, default `HEAD`. It reads Git objects and Go source locally without starting Go, downloading a model, writing an index or running project code. Output is always JSON:
+
+```json
+{"scope":"selected","reason":"references to changed Go declarations","advisory":true,"commands":[["go","test","-count=1","-json","-run","^(TestDecode|TestRoundTrip)$","."]]}
+```
+
+Run each `commands` entry directly as argv, **not shell text**, in the same trusted module with an unchanged working tree and locally available dependencies. For example, in Python:
+
+```python
+import json, subprocess
+plan = json.loads(subprocess.check_output(["repomap", "impact", "--go-tests"]))
+for argv in plan["commands"]:
+    subprocess.run(argv, check=True)
+```
+
+The native runner emits JSON events including the actual test names. Check for execution, not just a successful exit. Treat errors, missing tests and empty runs as unresolved. A `full` plan includes a reason and `go test -count=1 -json ./...`, for example on a missing base, new Go file, signature edit, ambiguous test name or no named match. This covers the current module, not other modules in a workspace.
+
+Selection follows possible references by name across the module, including callbacks, selectors and external test packages. It can include unrelated namesakes, examples and fuzz seeds. It is not type checking or coverage: reflection, implicit dispatch, build configuration, non-Go inputs, generated code and shared state can hide dependencies. Only use it for early feedback on Go source edits, never to skip required CI.
+
 
 ## Search with an unsaved file
 

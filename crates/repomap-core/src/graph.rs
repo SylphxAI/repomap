@@ -7,6 +7,7 @@ mod communities;
 pub(crate) mod delta;
 mod edit;
 pub use edit::{GraphEditor, GraphView};
+pub mod go_tests;
 mod interfaces;
 pub mod oracle;
 mod resolver;
