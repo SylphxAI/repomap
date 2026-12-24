@@ -18,3 +18,7 @@ python -B deltas_fit.py "$out" "$currents" "$out/screen.json"
 ```
 
 Indices can be collected in parallel. Mosaic's input bounds apply on both sides: nonempty ≤256 KiB and ≤2,048 lines with no NUL. For each identifier count distinct same-token parts only once. The outside ordering is solely by `sum(direct_vote + .5 * joint_vote) / sqrt(valid_edits + 1)` with path ties, skipping all native candidates. No scoring measurements for empty slates other than counting them as misses. An initial training collection aborted before fitting: the Currents activity counter expected path sets rather than the new change mapping. The adapter now explicitly constructs sets and the fit requires bitwise equal numeric native features and labels to the prior collection.
+
+## Screen verdict: reject
+
+[Screen](deltas/screen.json): 1,189 complete on 1,922 vs 1,108 native (119 wins, 38 losses), **tied** subject-based control (19 wins, 19 losses). Multi-file complete 220/661 vs 191 native and 217 control. Neither +5pp nor an advantage over both reference systems. Among 19,092 paths offered outside the existing pool, only 44 targets across all reports. With perfect selection from the enlarged pool at most 30 additional reports now have all their targets available (1,586→1,616). No evidence yet that these extra options would be useful within a real ten-file budget. No further testing.

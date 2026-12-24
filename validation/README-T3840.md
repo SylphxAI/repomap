@@ -91,3 +91,7 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 * [Normalized edit-set likelihood](train/SETS.md) on the same training screen: 1,108→1,204/1,922 (+4.9948pp), multi 191→229. Six wins and one loss vs marginal ranking on the same predictions. Missed the gate without rounding, so not advanced.
 
 * [Python caller obligations](train/results/51658924873) improved over collapsed caller expansion (133→135) but neither had more than two possible additional complete hits with these offers. Native 141/182; rejected.
+
+## Training screens, not benchmarks
+
+On six reused development projects from the 23-project Story training material, native complete-file hits 1,108/1,922 (191/661 multi). [Lattice](train/LATTICE.md) 1,196 (225), [Sets](train/SETS.md) 1,204 (229) and [edit index](train/DELTAS.md) 1,189 (220) all missed their gates. Sets missed +5pp by **one** hit. No advancement or benchmark evaluation.
