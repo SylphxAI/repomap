@@ -5,7 +5,7 @@ path components are used solely for equality tests within the current list.
 """
 from collections import Counter
 
-import views
+import views, cross
 import numpy as np
 from scipy.optimize import minimize
 from scipy.special import softmax
@@ -53,7 +53,7 @@ def _design(files):
                 'content', 'best_line', 'body_only', 'coverage'):
         v = col(key)
         out.extend((np.sqrt(v), relative(v)))
-    for key in views.KEYS:
+    for key in views.KEYS + cross.KEYS:
         v = col(key)
         out.extend((np.sqrt(v), relative(v)))
     name = relative(np.maximum(col('symbol_best'), col('stem')))

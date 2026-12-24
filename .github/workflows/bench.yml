@@ -27,6 +27,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install --only-binary=:all: -r requirements.txt
+          export ENCODER_DIR="$RUNNER_TEMP/encoder"
+          echo "ENCODER_DIR=$ENCODER_DIR" >> "$GITHUB_ENV"
+          mkdir "$ENCODER_DIR"
+          base=https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a
+          for file in tokenizer.json onnx/model_quint8_avx2.onnx; do
+            curl -q --proto '=https' --proto-redir '=https' --retry 2 -fsSL "$base/$file" -o "$ENCODER_DIR/${file##*/}"
+          done
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked

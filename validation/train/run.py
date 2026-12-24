@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 import learn
 from issue import reports
-import regions, views
+import regions, views, cross
 import paired
 import transfer
 from collections import Counter
@@ -36,6 +36,7 @@ def capture(binary, files, cases):
         rows = [json.loads(r) for r in raw.splitlines()]
         dev.require(len(rows) == len(cases), 'wrong response count')
         for row, (q, gold) in zip(rows, cases):
+            cross.augment(q, row['files'])
             row['features'] = regions.capture(q, files, {'raw':row['raw']})
             row['files'] = [dict(path=f['path'], x=f['x']) for f in row['files']]
             views.augment(q, files, row['files'])
@@ -119,6 +120,7 @@ def main():
         summary['oof'], model = train(binary, Path(tmp), args.out)
         print('collecting open DEV', flush=True)
         summary.update(evaluate(binary, Path(tmp), model))
+        summary['encoder'] = cross.stats()
         (args.out / 'summary.json').write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n')
 
 

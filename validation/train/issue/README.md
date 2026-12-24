@@ -68,3 +68,18 @@ slots and predicted widths, as well as subject and held-out project folds.
 Multi counts tasks with multiple changed files, not necessarily multiple
 files with replaced lines. These are separate comparisons, **not** an estimate
 of a combined ranker. Do not promote marginal or inconsistent effects.
+
+## Local semantic counterfactual
+
+Compare with `fad074a` on identical releases and snapshots. Treat the first
+64 WordPieces of the report as a question and each candidate path, symbol
+and excerpt (up to 128 document tokens) as a potential answer. Use the
+frozen Apache-2.0 MS MARCO MiniLM L6 v2 quantized model listed in bench.yml,
+validated by SHA-256 before offline use. It was trained for passage search,
+not localization; public language pretraining overlap unknown. No executable
+model repo, remote inference or product dependency. Add its bounded logit,
+margin and percentile to transfer.py. Keep query views and unchanged region
+estimator; regions are independent and do **not** use these new features.
+Primary All@10 on open DEV reports; check held-out projects, multi, subjects,
+top-one, MRR and added CPU cost (tokenization and inference excluding model
+load). No tuning or promotion based on marginal or inconsistent effects.
