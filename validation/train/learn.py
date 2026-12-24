@@ -186,6 +186,8 @@ def evaluate(rows, model, stats):
         for kind, paths in [("baseline", baseline), ("learned", learned)]:
             rr = next((1 / i for i, p in enumerate(paths, 1) if p in gold), 0)
             stats[kind, "mrr"] += rr
+            stats[kind, "acc@1"] += rr == 1
+            stats[kind, "multi_acc@1"] += multi and rr == 1
             if multi:
                 stats[kind, "multi_mrr"] += rr
             for k in (1, 5, 10):
@@ -195,6 +197,11 @@ def evaluate(rows, model, stats):
         if any(gold.values()):
             stats["span_queries"] += 1
             labels = [matches(line, gold.get(path, [])) for _, path, line in spans]
+            if "raw" in row:
+                stats["raw_count"] += 1
+                raw = [matches(line, gold.get(line["path"], [])) for line in row["raw"][:10]]
+                stats["raw_exact"] += max(raw, default=0) == 2
+                stats["raw_overlap"] += max(raw, default=0) >= 1
             for name, threshold in [("exact", 2), ("overlap", 1)]:
                 stats[name + "@10"] += max(labels[:10], default=0) >= threshold
                 stats[name + "_candidates"] += max(labels, default=0) >= threshold
@@ -209,7 +216,7 @@ def report(stats):
         result[kind] = {
             prefix + metric: rate((kind, prefix + metric), count)
             for prefix, count in [("", "queries"), ("multi_", "multi")]
-            for metric in ("mrr", "all@1", "all@5", "all@10")
+            for metric in ("mrr", "acc@1", "all@1", "all@5", "all@10")
         }
     result["ceiling"] = {
         key: rate(key + "_candidates", count)
@@ -223,6 +230,8 @@ def report(stats):
     }
     for k in (1, 5, 10):
         result["ceiling"][f"all@{k}"] = rate(f"all@{k}_candidates", "queries")
+    if stats['raw_count'] == stats['span_queries']:
+        result['baseline'].update({key + '@10': rate('raw_' + key, 'span_queries') for key in ('exact', 'overlap')})
     result["learned"].update({key: rate(key, "span_queries") for key in ("exact@10", "overlap@10")})
     return result
 

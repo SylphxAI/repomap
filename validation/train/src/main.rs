@@ -153,7 +153,8 @@ fn collect(index: &Index, query: &str) -> Value {
             json!({"path": f.hits[0].1.file, "x": file_features(index, &files, i, &q), "lines": lines})
         })
         .collect::<Vec<_>>();
-    json!({"files": rows})
+    let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();
+    json!({"files": rows, "raw": spans})
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
