@@ -1,0 +1,5 @@
+# Conditional source surprisal
+
+Rather than ask whether the issue is similar to a source excerpt, measure how much it helps to predict that excerpt. Frozen 2022 CodeGen 350M multi. Compare the total nats needed to emit a path and snippet (first 48 tokens) with and without a short task description (128 tokens). Divide the difference by square root of snippet token count. Same top-24 path candidates, controls, 2-challenger rule and diagnostics as DENSE.md. Test prefix-cache equivalence to full next-token logits including padding and boundary positions. CPU only, offline scoring, no pickle, remote code or generated text. Model predates SWE-bench but cannot exclude pre-training exposure to some inputs.
+
+Open issue development cases only (82 and 182); even at this small size decoding costs make testing against every history subject expensive. Advance to broader screening only on +5 pp complete and higher multi on both. This tests a signal, not product latency or a deployable reranker. Never a test on the blind or SWE data. Manual bench.yml as pinned here.
