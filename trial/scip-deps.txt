@@ -1,0 +1,8 @@
+# Build time, from trial/ (Debian, Python 3.12, Node >=22.23.4 on 22.x):
+# RUN npm install --prefix /opt/scip --save-exact --ignore-scripts --no-audit --no-fund @sourcegraph/scip-typescript@0.6.2 @sourcegraph/scip-python@0.6.8 typescript@6.0.3 @scip-code/scip@0.10.0 @bufbuild/protobuf@2.17.0
+# ENV PATH="/opt/scip/node_modules/.bin:${PATH}"
+# RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r scip-deps.txt
+# No protoc, source-repo dependency installation, or runtime network needed.
+protobuf==6.33.6 \
+    --hash=sha256:e9db7e292e0ab79dd108d7f1a94fe31601ce1ee3f7b79e0692043423020b0593 \
+    --hash=sha256:e2afbae9b8e1825e3529f88d514754e094278bb95eadc0e199751cdd9a2e82a2

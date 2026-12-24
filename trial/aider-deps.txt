@@ -1,0 +1,8 @@
+# CPython 3.12 bookworm. Aider pins its full runtime dependency set exactly.
+# Docker: ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+# RUN python -m pip install --only-binary=:all: -r trial/aider-deps.txt && python -I trial/aider_map.py --prepare
+aider-chat==0.86.2
+grep-ast==0.9.0
+tree-sitter==0.25.2
+tree-sitter-language-pack==0.13.0
+tiktoken==0.12.0
