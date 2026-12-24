@@ -14,3 +14,59 @@ jobs:
         with:
           persist-credentials: false
       - run: bash trial/prepare.sh
+  evaluate:
+    if: startsWith(github.event.head_commit.message, 'evaluate:') && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      CANDIDATE: UNSET
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: feat/incremental-context
+          path: frozen
+          fetch-depth: 0
+      - name: Require exact first freeze and committed seal
+        working-directory: frozen
+        run: |
+          first=$(git log --reverse --first-parent --format='%H %s' | awk '/^[0-9a-f]+ freeze: T-4105/ && !seen++ {print $1}')
+          test "$first" = "$CANDIDATE"
+          git -c advice.detachedHead=false checkout --detach "$CANDIDATE"
+          git log -1 --format='%H %s'
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 90598248aff0e4f02251f25225f1426907ce884c:trial/seal.json)" = "$(git -C .. rev-parse HEAD:trial/seal.json)"
+          test "$(git rev-parse 90598248aff0e4f02251f25225f1426907ce884c:trial/PROTOCOL.md)" = "$(git -C .. rev-parse HEAD:trial/PROTOCOL.md)"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: frozen
+      - name: Build exact subject and smoke all five on inert input
+        run: |
+          (cd frozen && cargo build --release --locked -p sylphx-repomap)
+          cp frozen/target/release/repomap candidate
+          bash trial/prepare.sh
+      - name: Predict once, then lock
+        env:
+          T4107_PANEL: ${{ secrets.T4107_PANEL }}
+        run: .venv/bin/python -B trial/run.py receipt/locked
+      - name: Verify and score
+        run: |
+          python3 -B trial/score.py receipt/locked >receipt/summary.json
+          (cd receipt && sha256sum environment.txt package-lock.json binaries-and-source.sha256 locked/* summary.json | tee SHA256SUMS)
+          sha256sum receipt/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && hashFiles('receipt/locked/lock.json') != ''
+        with:
+          name: T4107-locked
+          retention-days: 90
+          path: receipt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure() && hashFiles('partial.enc') != ''
+        with:
+          name: T4107-partial
+          path: partial.enc

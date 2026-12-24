@@ -6,17 +6,16 @@ import json
 import os
 import select
 import subprocess as sp
+import sys
 import tempfile
 import threading
-import time
 import uuid
 from pathlib import Path
 
 import tiktoken
 from panel import encoded, sha, reconstruct, digest
 from workload import WARM, cases, scale, schedule
-
-ENGINES = ['candidate','v2','aider','rg','scip']
+from score import ENGINES
 
 
 def utc():
@@ -106,9 +105,12 @@ def observe(engine,files,requests,mode,enc):
             except (TimeoutError,EOFError,BrokenPipeError) as e:
                 row['failure'] = type(e).__name__
             finally:
-                proc.stdin.close()
-                if 'failure' not in row:
-                    proc.wait(timeout=45)
+                try:
+                    proc.stdin.close()
+                    if 'failure' not in row:
+                        proc.wait(timeout=45)
+                except (BrokenPipeError,sp.TimeoutExpired):
+                    row['cleanup'] = 'forced'
         finally:
             rss.stop.set()
             sp.run(['docker','rm','-f',ident],stdout=sp.DEVNULL,check=True)
@@ -130,16 +132,17 @@ def run(data,sources,out,smoke=False):
         yield 'scale','scale',*scale(data['seed'])
     with (out/'results.jsonl').open('xb') as f:
         for i,(ident,mode,fs,requests) in enumerate(inputs()):
+            projection = digest(fs)
             for n in range(len(ENGINES)):
                 engine = ENGINES[(i+n)%len(ENGINES)]
                 if smoke and engine=='candidate' and not Path('candidate').is_file():
                     continue
                 obs = observe(engine,fs,requests,mode,enc)
-                f.write(encoded(dict(session=ident,projection=digest(fs),**obs)))
+                f.write(encoded(dict(session=ident,projection=projection,**obs)))
                 f.flush()
                 if smoke:
                     print(obs,flush=True)
-                    assert 'error' not in obs['warm'] and all('ns' in r for r in obs['rows'])
+                    assert 'error' not in obs['warm'] and len(obs['rows'])==1 and 'ns' in obs['rows'][0]
             print('session group completed',i+1,flush=True)
     if smoke:
         return
@@ -168,5 +171,25 @@ if __name__=='__main__':
         assert all(data[k]==v for k,v in schedule(data,sources).items())
         run(data,sources,opts.out)
     else:
+        # Nothing but group numbers on stdout until lock. On harness failure
+        # quarantine partial observations; never upload raw partials.
+        from cryptography.fernet import Fernet
         from seal import unseal
-        run(*unseal(),opts.out)
+        key = Fernet(os.environ.pop('T4107_PANEL'))
+        try:
+            data, sources = unseal(key)
+            # Include the exact owner tree in the prior-material overlap veto.
+            from panel import git
+            tree = git('frozen','ls-tree','-r',os.environ['CANDIDATE'])
+            oids = sorted({line.split()[2] for line in tree.splitlines() if b' blob ' in line})
+            text = git('frozen','cat-file','--batch',data=b'\n'.join(oids)+b'\n').lower()
+            assert all(p['repo'].lower().encode() not in text for p in data['projects'])
+            assert all(t['query'].lower().encode() not in text for t in data['localization'])
+            del text
+            print('Seal, reconstruction and candidate tree overlap checks passed.',flush=True)
+            run(data,sources,opts.out)
+        except BaseException:
+            partial = opts.out/'results.jsonl'
+            if partial.exists():
+                Path('partial.enc').write_bytes(key.encrypt(partial.read_bytes()))
+            sys.exit('Coordinator failure; no unlocked records published')
