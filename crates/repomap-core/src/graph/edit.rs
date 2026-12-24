@@ -29,22 +29,20 @@ pub struct GraphView<'a> {
 impl Index {
     /// Prepare a graph-only editing session for a repository-relative path.
     /// Setup resolves imports and recovers forwarding facts once, not on each edit.
+    /// Kotlin and files read as resolver configuration are not editable.
     /// Discard the session and rebuild on other edits or configuration changes.
     pub fn edit_graph(&self, path: &str) -> Result<GraphEditor<'_>> {
         let file = *self.path_ix.get(path).context("file not indexed")?;
-        ensure!(self.files[file as usize].lang.is_some(), "not a code file");
+        let i = file as usize;
+        let lang = self.files[i].lang.context("not a code file")?;
+        // Kotlin parsing inserts semicolons that shift source byte offsets.
+        ensure!(lang != Lang::Kotlin, "Kotlin byte offsets unavailable");
         ensure!(std::env::var_os("REPOMAP_BINDINGS").is_none(), "unsupported binding configuration");
         ensure!(self.forwards.len() == self.files.len() && self.imports_raw.len() == self.files.len(), "missing graph facts");
-        let i = file as usize;
         let mut imports = bindings::Imports::default();
         let mut forwarding = HashMap::new();
-        if !self.imports_raw[i].is_empty() {
-            let resolver = resolver::Resolver::new(self);
-            // A failed config read can silently turn a mapped import into an unbound call.
-            if matches!(self.files[i].lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript)) {
-                ensure!(!resolver.aliases.stale, "alias configuration changed; rebuild index");
-            }
-            let facts = FileFacts { lang: self.files[i].lang, imports: self.imports_raw[i].clone(), ..Default::default() };
+        if let Some(resolver) = resolver::Resolver::for_editor(self, file)? {
+            let facts = FileFacts { lang: Some(lang), imports: self.imports_raw[i].clone(), ..Default::default() };
             imports = bindings::Imports::with_slots(&resolver, file, &facts, true);
             // Only modules reachable through an import can forward a bound call.
             let mut pending = imports.files.clone();
@@ -64,7 +62,7 @@ impl Index {
             }
         }
         let mut go = Vec::new();
-        if self.files[i].lang == Some(Lang::Go) {
+        if lang == Lang::Go {
             for (j, entry) in self.files.iter().enumerate() {
                 if j != i && entry.lang == Some(Lang::Go) && self.forwards[j].is_some() && parent_dir(&entry.path) == parent_dir(path) {
                     go.push((j, FileFacts { go: self.forwarding_facts(j)?.go, ..Default::default() }));

@@ -1,3 +1,4 @@
+use super::aliases::Aliases;
 use super::*;
 
 pub(super) struct Resolver<'a> {
@@ -12,7 +13,7 @@ pub(super) struct Resolver<'a> {
     by_stem_name: HashMap<&'a str, Vec<u32>>,
     /// every trailing segment run of a dir (`a/b/c` -> `c`, `b/c`, `a/b/c`) -> dirs
     dir_suffix: HashMap<String, Vec<&'a str>>,
-    pub(super) aliases: super::aliases::Aliases,
+    aliases: Aliases,
     /// npm workspace package name -> package dir
     js_packages: Vec<(String, String)>,
     /// Go module path -> directory, longer names first for nested modules.
@@ -23,6 +24,34 @@ pub(super) struct Resolver<'a> {
 
 impl<'a> Resolver<'a> {
     pub(super) fn new(index: &'a Index) -> Self {
+        let aliases = Aliases::load(index, |id| index.verified_source(id).ok());
+        Self::build(index, aliases, |id| std::fs::read_to_string(index.root.join(&index.files[id as usize].path)).ok())
+    }
+
+    pub(super) fn for_editor(index: &'a Index, file: u32) -> anyhow::Result<Option<Self>> {
+        // Unlike a best-effort build, the editor must resolve against the exact
+        // indexed inputs. Parse the verified bytes, never reopen the file.
+        let mut error = None;
+        let mut read = |id| {
+            if error.is_some() {
+                return None;
+            }
+            if id == file {
+                error = Some("cannot edit resolver configuration; rebuild index");
+                return None;
+            }
+            index.verified_source(id).inspect_err(|_| error = Some("resolver input changed; rebuild index")).ok()
+        };
+        // Even a buffer without imports can be a transitive `extends` target.
+        let aliases = Aliases::load(index, &mut read);
+        let resolver = (!index.imports_raw[file as usize].is_empty()).then(|| Self::build(index, aliases, read));
+        if let Some(message) = error {
+            anyhow::bail!(message);
+        }
+        Ok(resolver)
+    }
+
+    fn build(index: &'a Index, aliases: Aliases, mut read_manifest: impl FnMut(u32) -> Option<String>) -> Self {
         let mut by_filename: HashMap<&str, Vec<u32>> = HashMap::new();
         let mut by_stem_path: HashMap<String, Vec<u32>> = HashMap::new();
         let mut by_dir: HashMap<&str, Vec<u32>> = HashMap::new();
@@ -38,7 +67,7 @@ impl<'a> Resolver<'a> {
                 by_dir.entry(parent_dir(&f.path)).or_default().push(i as u32);
             }
             if name == "package.json" && !f.path.contains("node_modules/") {
-                if let Ok(txt) = std::fs::read_to_string(index.root.join(&f.path)) {
+                if let Some(txt) = read_manifest(i as u32) {
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
                         if let Some(n) = v.get("name").and_then(|n| n.as_str()) {
                             js_packages.push((n.to_string(), parent_dir(&f.path).to_string()));
@@ -47,7 +76,7 @@ impl<'a> Resolver<'a> {
                 }
             }
             if bindings && name == "go.mod" {
-                if let Ok(text) = std::fs::read_to_string(index.root.join(&f.path)) {
+                if let Some(text) = read_manifest(i as u32) {
                     let module = text.lines().find_map(|line| {
                         let mut words = line.split_whitespace();
                         if words.next()? != "module" {
@@ -61,7 +90,7 @@ impl<'a> Resolver<'a> {
                 }
             }
             if name == "Cargo.toml" {
-                if let Ok(txt) = std::fs::read_to_string(index.root.join(&f.path)) {
+                if let Some(txt) = read_manifest(i as u32) {
                     let mut in_pkg = false;
                     for line in txt.lines() {
                         let l = line.trim();
@@ -100,18 +129,7 @@ impl<'a> Resolver<'a> {
             v.sort_by_key(|d| (d.len(), *d));
         }
         go_modules.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
-        Resolver {
-            index,
-            aliases: super::aliases::Aliases::load(index),
-            by_filename,
-            by_stem_path,
-            by_dir,
-            by_stem_name,
-            dir_suffix,
-            js_packages,
-            crates,
-            go_modules,
-        }
+        Resolver { index, aliases, by_filename, by_stem_path, by_dir, by_stem_name, dir_suffix, js_packages, crates, go_modules }
     }
 
     fn file(&self, path: &str) -> Option<u32> {

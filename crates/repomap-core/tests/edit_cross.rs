@@ -158,3 +158,99 @@ fn stale_inherited_alias_config_must_not_silently_drop_a_call() {
     assert_eq!(full.sym_out[id as usize].len(), 1);
     same_row(before.iter(), &full.sym_out[id as usize], &full.sym_edges);
 }
+
+#[test]
+fn preparing_imports_requires_the_indexed_manifest_revision() {
+    for (manifest, content, caller, source, target, library) in [
+        (
+            "package.json",
+            r#"{"name":"@demo/lib"}"#,
+            "client.ts",
+            "import {save} from '@demo/lib'; function invoke() { save(); }",
+            "src/index.ts",
+            "export function save() {}",
+        ),
+        (
+            "Cargo.toml",
+            "[package]\nname = \"demo-lib\"\n",
+            "client.rs",
+            "use demo_lib::save; fn invoke() { save(); }",
+            "src/lib.rs",
+            "pub fn save() {}",
+        ),
+        (
+            "go.mod",
+            "module demo.net/lib\n",
+            "client.go",
+            "package main\nimport \"demo.net/lib\"\nfunc invoke() { lib.Save() }\n",
+            "lib.go",
+            "package lib\nfunc Save() {}\n",
+        ),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let path = root.join("pkg").join(manifest);
+        fs::create_dir_all(root.join("pkg/src")).unwrap();
+        fs::write(&path, content).unwrap();
+        fs::write(root.join(caller), source).unwrap();
+        fs::write(root.join("pkg").join(target), library).unwrap();
+        let base = Index::build(root, &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let editor = base.edit_graph(caller).unwrap();
+        let view = editor.replace(source).unwrap();
+        let dst = base.path_ix[&format!("pkg/{target}")];
+        assert!(view.dependencies(base.path_ix[caller]).any(|e| e.to == dst && e.imports == 1), "{manifest}");
+
+        // Same size, different module identity. Neither this nor a missing
+        // manifest may silently fall back to another resolution heuristic.
+        fs::write(&path, content.replace("demo", "fake")).unwrap();
+        assert!(base.edit_graph(caller).is_err(), "changed {manifest}");
+        fs::remove_file(&path).unwrap();
+        assert!(base.edit_graph(caller).is_err(), "missing {manifest}");
+        #[cfg(unix)]
+        {
+            // Matching bytes at a redirected path are not a verified source.
+            let copy = root.join("copy");
+            fs::write(&copy, content).unwrap();
+            std::os::unix::fs::symlink(copy, &path).unwrap();
+            assert!(base.edit_graph(caller).is_err(), "redirected {manifest}");
+        }
+    }
+}
+
+#[test]
+fn inherited_config_is_not_an_editable_buffer_even_without_imports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config = r#"{"compilerOptions":{"paths":{"@lib":["./left"]}}}"#;
+    fs::write(root.join("tsconfig.json"), r#"{"extends":"./shared"}"#).unwrap();
+    fs::write(root.join("shared.json"), r#"{"extends":"./base.py"}"#).unwrap();
+    fs::write(root.join("base.py"), config).unwrap();
+    fs::write(root.join("other.py"), config).unwrap();
+    fs::write(root.join("left.ts"), "export function save() {}").unwrap();
+    fs::write(root.join("right.ts"), "export function save() {}").unwrap();
+    fs::write(root.join("client.ts"), "import {save} from '@lib'; function invoke() { save(); }").unwrap();
+    let build = || Index::build(root, &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+    let base = build();
+    let target = |index: &Index| {
+        let caller = index.by_name["invoke"][0];
+        let edge = &index.sym_edges[index.sym_out[caller as usize][0] as usize];
+        index.symbols[edge.to as usize].file
+    };
+    assert_eq!(target(&base), base.path_ix["left.ts"]);
+    let changed = config.replace("left", "right");
+    assert!(base.edit_graph("other.py").unwrap().replace(&changed).is_ok());
+    assert!(base.edit_graph("base.py").is_err());
+    // No Python declarations or imports change, but a different caller does.
+    fs::write(root.join("base.py"), changed).unwrap();
+    let full = build();
+    assert_eq!(target(&full), full.path_ix["right.ts"]);
+}
+
+#[test]
+fn kotlin_synthetic_semicolons_preclude_exact_buffer_offsets() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("Point.kt"), "class Point { val x = 1 }\nfun later() = 2\n").unwrap();
+    let base = Index::build(tmp.path(), &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+    assert!(base.by_name.contains_key("later"));
+    assert!(base.edit_graph("Point.kt").is_err());
+}
