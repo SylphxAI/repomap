@@ -92,6 +92,12 @@ fn portable_base_equals_live_and_never_changes() {
         c.env("REPOMAP_BASE", &base);
         c
     };
+    let map = ["map", "--json"];
+    let (shared, live) = (read(mounted().args(map)), read(cli(&copy).args(map)));
+    for key in ["call_edges", "key_symbols", "modules"] {
+        assert!(!live[key].is_null());
+        assert_eq!(shared[key], live[key]);
+    }
     let search = ["search", "charge number", "--json"];
     assert_eq!(read(mounted().args(search)), read(cli(&copy).args(search)));
     assert_eq!(read(mounted().args(["index", "--json"]))["parsed"], 0);

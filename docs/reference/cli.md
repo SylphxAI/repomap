@@ -12,6 +12,7 @@ repomap search <query…> [--path P] [--kind K] [--limit N] [--json]
 repomap context <target> [--code-lines N] [--json]
 repomap trace <from> [to] [--callers] [--depth N] [--json]
 repomap impact [target…] [--changed] [--base REF] [--depth N] [--json]
+repomap impact --oracle [-C root] <path:line#name | --batch>
 repomap setup --harness
 repomap context --query TASK [--seen anchors.json] [--tokens N] [--json]
 repomap edit [--apply] < request.json
@@ -39,6 +40,19 @@ Any command accepts `--include-fixtures` (or `REPOMAP_INCLUDE_FIXTURES=1`) to in
 `--workspace a,b` (or a `repomap.workspace.toml`) names several repository roots for the query commands. `map`, `search`, `context`, `trace` and `impact` join across them; `db` answers once per repository. It is free and needs no licence.
 
 `-C/--root` sets the repository for the query commands (the default is the current directory). With no arguments, and stdin not a terminal, `repomap` runs the MCP server.
+
+## Ask about a definition
+
+```sh
+repomap impact --oracle -C . 'src/api.ts:12#send'
+printf '%s\n' 'src/api.ts:12#send' 'src/api.ts:34#receive' | repomap impact --oracle --batch
+```
+
+Use a path relative to the root (with `/` separators), the first line of the declaration (starting at 1) and its simple name. The reply is JSON: `target`, number of indexed `files`, direct `callers`, `implementors` and affected `tests`. Lists are sorted and contain no duplicates. Calls outside functions use `path:1#<module>`. An unknown or ambiguous definition returns an `error` object.
+
+Use `--batch` for repeated queries. Send one plain target per line on stdin and read one JSON line per answer. The first request pays for the scan. Restart after edits: the graph stays fixed until EOF. This mode scans one root without a compiler, network, model or persistent cache. It accepts only `-C` or `--root`, `--batch` and the optional `--json`, not the regular impact filters or workspace options.
+
+Tests are files reached through callers, not commands or proof that other tests can safely be skipped. Dynamic dispatch, generated code and custom test discovery can change the result. For language coverage, exclusions and measured accuracy see the [oracle benchmarks](https://github.com/SylphxAI/repomap/tree/main/bench/oracle).
 
 ## Share one index on Unix
 

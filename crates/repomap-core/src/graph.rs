@@ -8,6 +8,7 @@ pub(crate) mod delta;
 mod edit;
 pub use edit::{GraphEditor, GraphView};
 mod interfaces;
+pub mod oracle;
 mod resolver;
 pub use communities::*;
 

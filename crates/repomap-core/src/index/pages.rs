@@ -37,6 +37,7 @@ struct Pages {
     data: Arc<Mmap>,
     nav: Range<usize>,
     count: usize,
+    map_counts: OnceLock<(usize, Vec<usize>)>,
     rows: Vec<Page>,
 }
 
@@ -97,7 +98,7 @@ impl Symbols {
             rows.push((take()?, OnceLock::new()));
         }
         ensure!(offset == span.end, "unexpected metadata tail");
-        Ok(Self { owned: Vec::new(), pages: Some(Box::new(Pages { data, nav, count, rows })) })
+        Ok(Self { owned: Vec::new(), pages: Some(Box::new(Pages { data, nav, count, rows, map_counts: OnceLock::new() })) })
     }
     pub fn len(&self) -> usize {
         self.pages.as_ref().map_or(self.owned.len(), |p| p.count)
@@ -133,6 +134,20 @@ impl std::ops::Index<usize> for Symbols {
 }
 
 impl Index {
+    // A map needs inbound degrees, not the name table, Git history or all
+    // symbol pages. Cache only counts on a mount, keeping the wire format.
+    pub(crate) fn map_counts(&self, ids: &[u32]) -> (usize, Vec<usize>) {
+        if let Some(nav) = self.navigation.get() {
+            return (nav.sym_edges.len(), ids.iter().map(|&i| nav.sym_in[i as usize].len()).collect());
+        }
+        let pages = self.symbols.pages.as_ref().expect("missing navigation");
+        let (total, degrees) = pages.map_counts.get_or_init(|| {
+            let nav: Navigation = postcard::from_bytes(&pages.data[pages.nav.clone()]).expect("corrupt trusted navigation");
+            (nav.sym_edges.len(), nav.sym_in.iter().map(Vec::len).collect())
+        });
+        (*total, ids.iter().map(|&i| degrees[i as usize]).collect())
+    }
+
     // The base is consumed only as the source of edges when rebinding.
     // Query-only name tables and Git metadata belong to the new live index.
     pub(super) fn prior_edges(self) -> Result<Self> {
@@ -149,6 +164,7 @@ impl Deref for Index {
         self.navigation.get_or_init(|| {
             let p = self.symbols.pages.as_ref().expect("missing navigation");
             let mut nav: Navigation = postcard::from_bytes(&p.data[p.nav.clone()]).expect("corrupt trusted navigation");
+            nav.names_lower.reserve_exact(self.symbols.len());
             for (i, s) in self.symbols.iter().enumerate() {
                 nav.by_name.entry(s.name.clone()).or_default().push(i as u32);
                 nav.names_lower.push(s.name.to_ascii_lowercase());

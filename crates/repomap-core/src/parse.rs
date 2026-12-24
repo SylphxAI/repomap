@@ -154,6 +154,7 @@ pub(crate) mod sites;
 enum Mode<'a> {
     Full,
     Graph(Option<&'a BufferTree>),
+    Oracle(&'a mut Vec<(String, String)>),
 }
 
 thread_local! {
@@ -179,7 +180,7 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     if lang.is_some() || path.ends_with(".sql") {
         facts.contracts = crate::contracts::extract(path, src);
     }
-    facts.chunks = build_chunks(path, src, &line_starts, &facts.symbols);
+    facts.chunks = chunks::build_chunks(path, src, &line_starts, &facts.symbols);
     facts
 }
 
@@ -197,9 +198,9 @@ fn definitions(lang: Option<Lang>, src: &str, line_starts: &[usize], facts: &mut
         if lang == Lang::Kotlin {
             // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
             let fixed = kotlin_semicolons(src);
-            parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, mode);
+            syntax::parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, mode);
         } else {
-            parse_code(lang, src, line_starts, facts, mode);
+            syntax::parse_code(lang, src, line_starts, facts, mode);
         }
     }
 }
@@ -491,9 +492,9 @@ void prototype(int arg);
 pub(crate) mod arity;
 mod bindings;
 mod go;
+mod go_receiver;
 mod receiver;
 mod reexports;
 mod syntax;
-use syntax::parse_code;
+pub(crate) use syntax::oracle_facts;
 mod chunks;
-use chunks::build_chunks;
