@@ -1,0 +1,371 @@
+{
+  "ambiguous": {
+    "n": 78,
+    "packages": 29,
+    "rg": {
+      "solve": 9,
+      "first": 7,
+      "invalid": 0,
+      "visible": 78,
+      "auto": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 149,
+      "y": 183,
+      "n": 837,
+      "mixed": 80,
+      "changed": 31,
+      "prompt": 42656,
+      "output": 733,
+      "tokens": 43389
+    },
+    "vs_rg": {
+      "wtl": [
+        15,
+        62,
+        1
+      ],
+      "delta_pp": [
+        17.95,
+        9.09,
+        27.06
+      ],
+      "saved_pct": [
+        24.97,
+        16.42,
+        33.33
+      ]
+    },
+    "trace": {
+      "solve": 13,
+      "first": 10,
+      "invalid": 0,
+      "visible": 60,
+      "auto": 12,
+      "error": 0,
+      "fallback": 29,
+      "calls": 146,
+      "y": 173,
+      "n": 692,
+      "mixed": 79,
+      "changed": 40,
+      "prompt": 38348,
+      "output": 659,
+      "tokens": 39007
+    },
+    "vs_trace": {
+      "wtl": [
+        12,
+        64,
+        2
+      ],
+      "delta_pp": [
+        12.82,
+        5.06,
+        20.78
+      ],
+      "saved_pct": [
+        16.54,
+        8.53,
+        24.75
+      ]
+    },
+    "impact": {
+      "solve": 23,
+      "first": 21,
+      "invalid": 0,
+      "visible": 72,
+      "auto": 51,
+      "error": 0,
+      "fallback": 13,
+      "calls": 135,
+      "y": 154,
+      "n": 542,
+      "mixed": 67,
+      "changed": 39,
+      "prompt": 32557,
+      "output": 556,
+      "tokens": 33113
+    },
+    "vs_impact": {
+      "wtl": [
+        1,
+        76,
+        1
+      ],
+      "delta_pp": [
+        0.0,
+        -3.95,
+        3.85
+      ],
+      "saved_pct": [
+        1.69,
+        -1.08,
+        5.06
+      ]
+    },
+    "sites": {
+      "solve": 23,
+      "first": 21,
+      "invalid": 0,
+      "visible": 71,
+      "auto": 57,
+      "error": 0,
+      "fallback": 13,
+      "calls": 135,
+      "y": 165,
+      "n": 509,
+      "mixed": 72,
+      "changed": 44,
+      "prompt": 32009,
+      "output": 546,
+      "tokens": 32555
+    }
+  },
+  "simple": {
+    "n": 55,
+    "packages": 55,
+    "rg": {
+      "solve": 24,
+      "first": 24,
+      "invalid": 0,
+      "visible": 55,
+      "auto": 55,
+      "error": 0,
+      "fallback": 0,
+      "calls": 86,
+      "y": 135,
+      "n": 143,
+      "mixed": 55,
+      "changed": 7,
+      "prompt": 16809,
+      "output": 276,
+      "tokens": 17085
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        55,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.85,
+        0.19,
+        1.71
+      ]
+    },
+    "trace": {
+      "solve": 24,
+      "first": 24,
+      "invalid": 0,
+      "visible": 49,
+      "auto": 49,
+      "error": 0,
+      "fallback": 7,
+      "calls": 86,
+      "y": 128,
+      "n": 132,
+      "mixed": 50,
+      "changed": 9,
+      "prompt": 16300,
+      "output": 264,
+      "tokens": 16564
+    },
+    "vs_trace": {
+      "wtl": [
+        0,
+        55,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -2.27,
+        -6.04,
+        0.62
+      ]
+    },
+    "impact": {
+      "solve": 24,
+      "first": 24,
+      "invalid": 0,
+      "visible": 50,
+      "auto": 50,
+      "error": 0,
+      "fallback": 8,
+      "calls": 86,
+      "y": 128,
+      "n": 144,
+      "mixed": 51,
+      "changed": 11,
+      "prompt": 16666,
+      "output": 274,
+      "tokens": 16940
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        55,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "sites": {
+      "solve": 24,
+      "first": 24,
+      "invalid": 0,
+      "visible": 50,
+      "auto": 50,
+      "error": 0,
+      "fallback": 8,
+      "calls": 86,
+      "y": 128,
+      "n": 144,
+      "mixed": 51,
+      "changed": 11,
+      "prompt": 16666,
+      "output": 274,
+      "tokens": 16940
+    }
+  },
+  "pooled": {
+    "n": 133,
+    "packages": 56,
+    "rg": {
+      "solve": 33,
+      "first": 31,
+      "invalid": 0,
+      "visible": 133,
+      "auto": 55,
+      "error": 0,
+      "fallback": 0,
+      "calls": 235,
+      "y": 318,
+      "n": 980,
+      "mixed": 135,
+      "changed": 38,
+      "prompt": 59465,
+      "output": 1009,
+      "tokens": 60474
+    },
+    "vs_rg": {
+      "wtl": [
+        15,
+        117,
+        1
+      ],
+      "delta_pp": [
+        10.53,
+        5.11,
+        15.89
+      ],
+      "saved_pct": [
+        18.15,
+        11.3,
+        24.67
+      ]
+    },
+    "trace": {
+      "solve": 37,
+      "first": 34,
+      "invalid": 0,
+      "visible": 109,
+      "auto": 61,
+      "error": 0,
+      "fallback": 36,
+      "calls": 232,
+      "y": 301,
+      "n": 824,
+      "mixed": 129,
+      "changed": 49,
+      "prompt": 54648,
+      "output": 923,
+      "tokens": 55571
+    },
+    "vs_trace": {
+      "wtl": [
+        12,
+        119,
+        2
+      ],
+      "delta_pp": [
+        7.52,
+        2.88,
+        12.0
+      ],
+      "saved_pct": [
+        10.93,
+        5.13,
+        16.89
+      ]
+    },
+    "impact": {
+      "solve": 47,
+      "first": 45,
+      "invalid": 0,
+      "visible": 122,
+      "auto": 101,
+      "error": 0,
+      "fallback": 21,
+      "calls": 221,
+      "y": 282,
+      "n": 686,
+      "mixed": 118,
+      "changed": 50,
+      "prompt": 49223,
+      "output": 830,
+      "tokens": 50053
+    },
+    "vs_impact": {
+      "wtl": [
+        1,
+        131,
+        1
+      ],
+      "delta_pp": [
+        0.0,
+        -2.26,
+        2.22
+      ],
+      "saved_pct": [
+        1.11,
+        -0.7,
+        3.31
+      ]
+    },
+    "sites": {
+      "solve": 47,
+      "first": 45,
+      "invalid": 0,
+      "visible": 121,
+      "auto": 107,
+      "error": 0,
+      "fallback": 21,
+      "calls": 221,
+      "y": 293,
+      "n": 653,
+      "mixed": 123,
+      "changed": 55,
+      "prompt": 48675,
+      "output": 820,
+      "tokens": 49495
+    }
+  }
+}
