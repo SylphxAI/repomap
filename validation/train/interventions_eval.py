@@ -18,7 +18,8 @@ def main():
         for repo,base,files,cases,work in panel.samples(Path(root)):
             rows=capture(binary,files,cases,paths_only=True)
             for (q,gold),row in zip(cases,rows,strict=True):
-                paths=[f['path'] for f in row['files']]
+                paths=list(dict.fromkeys(h['path'] for h in row['raw']))
+                dev.require(paths,'empty slate')
                 enabled,slate=interventions.rank(files,q,paths)
                 raw={(h['path'],h['start'],h['end']) for h in row['raw'][:10]}
                 labels={(p,a,b) for p,ranges in gold.items() for a,b in ranges}
