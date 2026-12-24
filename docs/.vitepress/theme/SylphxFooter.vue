@@ -20,9 +20,9 @@ const site = computed(() => theme.value.sylphx as {
 })
 
 const family = [
-  { name: 'anymd', href: 'https://anymd.sylphx.com/?utm_source=repomap&utm_medium=docs_halo' },
+  { name: 'anymd', href: 'https://anymd.sylphx.com/' },
   { name: 'repomap', href: 'https://sylphxai.github.io/repomap/' },
-  { name: 'lockdocs', href: 'https://lockdocs.sylphx.com/?utm_source=repomap&utm_medium=docs_halo' },
+  { name: 'lockdocs', href: 'https://lockdocs.sylphx.com/' },
   { name: 'firestore_odm', href: 'https://sylphxai.github.io/firestore_odm/' },
   { name: 'Google Photos Delete Tool', href: 'https://sylphxai.github.io/Google-Photos-Delete-Tool/' },
 ]
@@ -39,7 +39,7 @@ const href = (link: string) => (link.startsWith('/') ? withBase(link) : link)
       </nav>
       <nav class="sx-footer__row" aria-label="More from Sylphx">
         <span class="sx-footer__label">More from Sylphx</span>
-        <a v-for="p in others" :key="p.href" :href="p.href">{{ p.name }}</a>
+        <a v-for="p in others" :key="p.href" :href="p.href" rel="noreferrer">{{ p.name }}</a>
       </nav>
       <p class="sx-footer__legal">
         © {{ year }} Sylphx Limited. Registered in England and Wales, company no. 16438428.

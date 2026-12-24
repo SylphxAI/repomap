@@ -216,8 +216,8 @@ Issues and PRs are welcome, and new language support is especially useful: add a
 Built by [Sylphx](https://sylphx.com).
 
 <!-- generated:also-from -->
-- [**anymd**](https://anymd.sylphx.com/?utm_source=repomap&utm_medium=readme_halo): Any file (PDF, Word, PowerPoint, Excel, EPUB, HTML, images) to clean Markdown for AI agents.
-- [**lockdocs**](https://lockdocs.sylphx.com/?utm_source=repomap&utm_medium=readme_halo): Exact-version library docs from your lockfile. Local, offline, no rate limits.
+- [**anymd**](https://anymd.sylphx.com/): Any file (PDF, Word, PowerPoint, Excel, EPUB, HTML, images) to clean Markdown for AI agents.
+- [**lockdocs**](https://lockdocs.sylphx.com/): Exact-version library docs from your lockfile. Local, offline, no rate limits.
 - [**skills**](https://github.com/SylphxAI/skills): Battle-tested agent skills for Claude Code and Codex, installed in one command.
 - [**readme-mark**](https://github.com/SylphxAI/readme-mark): Beautiful README images from one URL: banners, badges, icons and stats cards.
 
