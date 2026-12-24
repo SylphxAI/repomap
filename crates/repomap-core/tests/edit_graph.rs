@@ -46,7 +46,8 @@ fn overlays_match_clean_links_and_refuse_changed_declarations() {
     let root = tmp.path();
     for (path, code) in [
         ("a.ts", "export function before(){return left()}\n"),
-        ("exports.ts", "export {right as remote} from './impl';\n"),
+        ("exports.ts", "export {right as remote} from './bridge';\n"),
+        ("bridge.ts", "export * from './impl';\n"),
         ("impl.ts", "export function left(){}\nexport function right(){}\n"),
         ("z.ts", "export function after(){return left()}\n"),
     ] {
@@ -58,7 +59,7 @@ fn overlays_match_clean_links_and_refuse_changed_declarations() {
     let base = build(root);
     let editor = base.edit_graph("main.ts").unwrap();
     let run = base.by_name["run"][0];
-    for expression in ["get()", "left()+get()", "0", "left()"] {
+    for expression in ["get()", "left()+get()+get()", "0", "left()"] {
         let source = format!("{prefix}\nfunction run(){{\n return {expression};\n}}\n");
         let view = editor.replace(&source).unwrap();
         fs::write(&buffer, &source).unwrap();
@@ -86,4 +87,33 @@ fn overlays_match_clean_links_and_refuse_changed_declarations() {
     }
     assert!(editor.replace("function run(){}\n").is_err());
     assert!(editor.replace("").is_err());
+}
+
+#[test]
+fn many_callers_share_a_single_import_and_count_repeated_calls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let buffer = root.join("client.ts");
+    let source = |body: &str| {
+        let mut src = String::from("import {task} from './tasks'; import './tasks.ts';\n");
+        for n in 0..32 {
+            src.push_str(&format!("function caller{n}(){{{body}}}\n"));
+        }
+        src
+    };
+    fs::write(root.join("tasks.ts"), "export function task(){}\n").unwrap();
+    fs::write(&buffer, source("")).unwrap();
+    let base = build(root);
+    let editor = base.edit_graph("client.ts").unwrap();
+    let changed = source("task();task();");
+    let view = editor.replace(&changed).unwrap();
+    fs::write(&buffer, &changed).unwrap();
+    let full = build(root);
+    let task = base.by_name["task"][0];
+    let row: Vec<_> = view.dependencies(0).collect();
+    assert_eq!(row.len(), 1);
+    assert_eq!((row[0].imports, row[0].calls), (1, 64));
+    assert_eq!(serde_json::to_value(row).unwrap(), serde_json::to_value(&full.file_edges).unwrap());
+    assert_eq!(view.incoming(task).count(), 32);
+    assert_eq!(serde_json::to_value(view.incoming(task).collect::<Vec<_>>()).unwrap(), serde_json::to_value(&full.sym_edges).unwrap());
 }

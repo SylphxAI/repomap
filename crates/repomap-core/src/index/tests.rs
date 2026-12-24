@@ -75,6 +75,20 @@ mod fixture_tests {
     }
 
     #[test]
+    fn nested_fixtures_below_real_tests_and_excluded_source_dirs() {
+        let mut paths = many("π/tests/unit/fixtures", 10);
+        paths.extend(many("π/tests/unit/fixtures/nested", 10));
+        paths.extend((0..4).map(|i| format!("π/tests/unit/{i}.test.ts")));
+        paths.extend(many("testdata/ordinary", 10));
+        paths.extend((0..2).map(|i| format!("testdata/{i}.test.ts")));
+        paths.extend(many("src/tests/unit", 10));
+        paths.extend(many("tests/lib/sub", 10));
+        paths.extend(many("tests/source/sub", 10));
+        paths.extend(many("tests/src/sub/test/data", 10));
+        assert_eq!(trees(&paths, 10), vec![("tests/src/sub/test/data".into(), 10), ("π/tests/unit/fixtures".into(), 20)]);
+    }
+
+    #[test]
     fn real_tests_and_source_stay_indexed() {
         let many_f = |fmt: &dyn Fn(usize) -> String| -> Vec<String> { (0..1000).map(fmt).collect() };
         let java = many_f(&|i| format!("src/test/java/a/b/X{i}Test.java"));

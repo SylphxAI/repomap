@@ -9,8 +9,10 @@ use anyhow::{ensure, Context, Result};
 pub struct GraphEditor<'a> {
     index: &'a Index,
     file: u32,
-    forwarding: Vec<FileFacts>,
-    imports: Vec<bindings::Imports>,
+    imports: bindings::Imports,
+    imported: HashSet<u32>,
+    forwarding: HashMap<usize, (Vec<crate::parse::ExportFact>, bindings::Imports)>,
+    go: Vec<(usize, FileFacts)>,
 }
 
 /// Exact adjacency and symbol locations after a successful buffer replacement.
@@ -32,31 +34,47 @@ impl Index {
         ensure!(self.files[file as usize].lang.is_some(), "not a code file");
         ensure!(std::env::var_os("REPOMAP_BINDINGS").is_none(), "unsupported binding configuration");
         ensure!(self.forwards.len() == self.files.len() && self.imports_raw.len() == self.files.len(), "missing graph facts");
-        let resolver = resolver::Resolver::new(self);
-        let mut forwarding = Vec::with_capacity(self.files.len());
-        let mut imports = Vec::with_capacity(self.files.len());
-        for (i, entry) in self.files.iter().enumerate() {
-            let mut facts = FileFacts::default();
-            // FileFacts are dropped after assembly. Only forwarding modules
-            // and Go method sets affect other files' call resolution.
-            if i != file as usize && self.forwards[i].is_some() {
-                let source = self.verified_source(i as u32)?;
-                let parsed = crate::parse::extract(&entry.path, entry.lang, &source);
-                ensure!(delta::forwarding(&parsed) == self.forwards[i], "forwarding changed; rebuild index");
-                facts.go = parsed.go;
-                facts.reexports = parsed.reexports;
+        let i = file as usize;
+        let mut imports = bindings::Imports::default();
+        let mut forwarding = HashMap::new();
+        if !self.imports_raw[i].is_empty() {
+            let resolver = resolver::Resolver::new(self);
+            let facts = FileFacts { lang: self.files[i].lang, imports: self.imports_raw[i].clone(), ..Default::default() };
+            imports = bindings::Imports::with_slots(&resolver, file, &facts, true);
+            // Only modules reachable through an import can forward a bound call.
+            let mut pending = imports.files.clone();
+            while let Some(id) = pending.pop() {
+                let j = id as usize;
+                if id == file || self.files[j].lang == Some(Lang::Go) || self.forwards[j].is_none() || forwarding.contains_key(&j) {
+                    continue;
+                }
+                let parsed = self.forwarding_facts(j)?;
+                let slots = bindings::Imports::with_slots(&resolver, id, &parsed, true);
+                for export in &parsed.reexports {
+                    if let Some(slot) = export.import {
+                        pending.extend_from_slice(slots.files_for(slot));
+                    }
+                }
+                forwarding.insert(j, (parsed.reexports, slots));
             }
-            // Even previously unused imports may acquire their first call.
-            if i == file as usize || !facts.reexports.is_empty() {
-                facts.lang = entry.lang;
-                facts.imports.clone_from(&self.imports_raw[i]);
-                imports.push(bindings::Imports::with_slots(&resolver, i as u32, &facts, true));
-            } else {
-                imports.push(bindings::Imports::default());
-            }
-            forwarding.push(facts);
         }
-        Ok(GraphEditor { index: self, file, forwarding, imports })
+        let mut go = Vec::new();
+        if self.files[i].lang == Some(Lang::Go) {
+            for (j, entry) in self.files.iter().enumerate() {
+                if j != i && entry.lang == Some(Lang::Go) && self.forwards[j].is_some() && parent_dir(&entry.path) == parent_dir(path) {
+                    go.push((j, FileFacts { go: self.forwarding_facts(j)?.go, ..Default::default() }));
+                }
+            }
+        }
+        let imported = imports.files.iter().copied().collect();
+        Ok(GraphEditor { index: self, file, forwarding, imports, imported, go })
+    }
+    fn forwarding_facts(&self, i: usize) -> Result<FileFacts> {
+        let entry = &self.files[i];
+        let source = self.verified_source(i as u32)?;
+        let parsed = crate::parse::extract(&entry.path, entry.lang, &source);
+        ensure!(delta::forwarding(&parsed) == self.forwards[i], "forwarding changed; rebuild index");
+        Ok(parsed)
     }
 }
 
@@ -90,10 +108,46 @@ impl GraphEditor<'_> {
             );
             symbols.push(new);
         }
-        let mut facts: Vec<_> = self.forwarding.iter().collect();
-        facts[i] = &parsed;
-        let pass = if bindings::refines(index, &parsed) { Pass::Edit } else { Pass::Broad };
-        let (calls, dependencies) = edges(index, &facts, &self.imports, i..i + 1, pass, None);
+        let empty = FileFacts::default();
+        let mut facts;
+        let refinement = if !bindings::refines(index, &parsed) {
+            None
+        } else if entry.lang == Some(Lang::Go) {
+            facts = vec![&empty; index.files.len()];
+            facts[i] = &parsed;
+            for (j, f) in &self.go {
+                facts[*j] = f;
+            }
+            Some(interfaces::Interfaces::new(index, &facts))
+        } else {
+            Some(interfaces::Interfaces::default())
+        };
+        let mut calls = Vec::new();
+        let mut counts = std::collections::BTreeMap::<u32, u32>::new();
+        for &to in &self.imported {
+            counts.insert(to, 0);
+        }
+        CallScratch::default().link(
+            index,
+            i,
+            &parsed,
+            &self.imports,
+            refinement.as_ref(),
+            |j| {
+                if j == i {
+                    return Some((entry.lang, parsed.reexports.as_slice(), &self.imports));
+                }
+                let (exports, slots) = self.forwarding.get(&j)?;
+                Some((index.files[j].lang, exports.as_slice(), slots))
+            },
+            |j| self.imported.contains(&(j as u32)),
+            |j| *counts.entry(j as u32).or_default() += 1,
+            &mut calls,
+        );
+        let dependencies = counts
+            .into_iter()
+            .map(|(to, calls)| FileEdge { from: file, to, imports: u32::from(self.imported.contains(&to)), calls })
+            .collect();
         Ok(GraphView { index, file, symbols, calls, dependencies })
     }
 }
