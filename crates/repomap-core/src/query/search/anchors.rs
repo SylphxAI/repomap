@@ -20,11 +20,14 @@ fn declarations(index: &Index, q: &str, terms: &QueryTerms, path_ok: impl Fn(u32
     let mut anchors = Vec::new();
     let mut seen = HashSet::new();
     let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '_' | ':' | '.' | '#' | '\\' | '$');
-    for (offset, _) in q.match_indices(|c: char| !separator(c)).take(8192) {
-        if offset > 0 && !q[..offset].ends_with(separator) {
+    let mut end = 0;
+    for part in q.split_inclusive(separator).take(8192) {
+        let offset = end;
+        end += part.len();
+        let token = part.trim_end_matches(separator);
+        if !(3..=200).contains(&token.len()) {
             continue;
         }
-        let token = q[offset..].split(separator).next().unwrap_or_default();
         let name = token.trim_end_matches(['.', ':']);
         let qualified = name.contains(['.', ':', '#', '\\']);
         let call = q[offset + token.len()..].starts_with('(');
@@ -36,7 +39,6 @@ fn declarations(index: &Index, q: &str, terms: &QueryTerms, path_ok: impl Fn(u32
         // fragments, line numbers and accidental scopes such as URLs.
         let leaf = name.rsplit(['.', ':', '#', '\\']).next().unwrap_or_default();
         if !(3..=64).contains(&leaf.len())
-            || name.len() > 200
             || !name.is_ascii()
             || name.contains('$')
             || name.starts_with(['.', ':', '#', '\\'])
@@ -84,7 +86,10 @@ pub(super) fn refine(index: &Index, q: &str, terms: &QueryTerms, rows: &mut Vec<
         positions.entry(file).or_insert(pos);
     }
     let locations = lines::locations(q);
-    for (&file, &anchor) in &files {
+    let mut ordered: Vec<_> = files.keys().copied().collect();
+    ordered.sort_unstable();
+    for file in ordered {
+        let anchor = files[&file];
         let n = file as usize;
         let linked = index.file_out[n].iter().chain(&index.file_in[n]).take(256).any(|&edge| {
             let e = &index.file_edges[edge as usize];
@@ -120,5 +125,72 @@ pub(super) fn refine(index: &Index, q: &str, terms: &QueryTerms, rows: &mut Vec<
             rows[pos].1 = candidate();
         }
     }
-    rows[1..].sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+    rows[1..].sort_by(|a, b| b.2.total_cmp(&a.2));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project() -> (tempfile::TempDir, Index) {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, src) in [
+            ("hot.ts", "export class Hot {\n  restart() {}\n  commit() {}\n}\n"),
+            ("cold.ts", "export class Cold {\n  commit() {}\n}\n"),
+            ("wire.rs", "pub fn receive_frame() {}\n"),
+            ("client.ts", "import { storeFrame } from './storage';\nexport function sendFrame() { storeFrame(); }\n"),
+            ("storage.ts", "export function storeFrame() {}\n"),
+        ] {
+            std::fs::write(dir.path().join(path), src).unwrap();
+        }
+        let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        (dir, index)
+    }
+
+    fn row(index: &Index, name: &str, score: f32) -> Row {
+        let id = exact::definition(index, name, |_, _| true).unwrap();
+        let s = &index.symbols[id as usize];
+        (s.file, Cand { start: s.start, end: s.end, sym: Some(id), score, matched: vec![] }, score)
+    }
+
+    #[test]
+    fn scopes_recover_missing_files_and_disambiguate_common_members() {
+        let (_dir, i) = project();
+        let q = "Failure after handoff\n`Cold#commit` and Hot.commit() after wire::receive_frame()";
+        let mut rows = vec![row(&i, "Cold.commit", 1.), row(&i, "Hot.restart", 0.1)];
+        refine(&i, q, &crate::qterms::analyze(q), &mut rows, |_| true);
+        let names: Vec<_> = rows.iter().map(|(_, c, _)| i.symbols[c.sym.unwrap() as usize].qualified()).collect();
+        assert_eq!(names, ["Cold.commit", "Hot.commit", "receive_frame"]);
+        assert!(rows.windows(2).all(|pair| pair[0].2 >= pair[1].2));
+        let opts = SearchOptions { path: Some("cold.ts".into()), ..Default::default() };
+        let results = i.search(q, &opts);
+        assert_eq!(results.hits.len(), 1);
+        assert_eq!(results.hits[0].file, "cold.ts");
+    }
+
+    #[test]
+    fn preserve_explicit_locations_and_reject_wrong_scopes() {
+        let (_dir, i) = project();
+        let q = "Malformed output\nUnknown.commit() and commit() and other::receive_frame()";
+        assert!(declarations(&i, q, &crate::qterms::analyze(q), |_| true).is_empty());
+        let mut rows = vec![row(&i, "Hot.restart", 1.)];
+        let q = "Hot.commit() fails\nsee hot.ts:2";
+        refine(&i, q, &crate::qterms::analyze(q), &mut rows, |_| true);
+        assert_eq!(rows[0].1.start, 2);
+    }
+
+    #[test]
+    fn connected_calls_vote_once_per_file() {
+        let (_dir, i) = project();
+        let rank = |q| {
+            let mut rows = vec![row(&i, "sendFrame", 1.), row(&i, "Hot.restart", 0.5), row(&i, "storeFrame", 0.4)];
+            refine(&i, q, &crate::qterms::analyze(q), &mut rows, |_| true);
+            rows.into_iter().map(|(f, _, s)| (f, s)).collect::<Vec<_>>()
+        };
+        let single = rank("Frame error\nsendFrame() calls storeFrame()");
+        assert_eq!(single, rank("Frame error\nsendFrame() calls storeFrame() storeFrame() storeFrame()"));
+        assert_eq!(single[0], (i.path_ix["client.ts"], 1.));
+        assert_eq!(single[1].0, i.path_ix["storage.ts"]);
+        assert_eq!(rank("Frame error\nstoreFrame()")[1].0, i.path_ix["hot.ts"]);
+    }
 }
