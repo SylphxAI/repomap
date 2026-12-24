@@ -72,3 +72,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 ## Identifying the edit inside an existing context
 
 [Prospective D+ mark study](marks) on 96 new projects / 16 languages passed both prespecified exact-any tests. One learned mark per result: 56/480 vs native coordinates 15 and lexical highlights 35. Multi-file exact-any 39/288 vs 11 and 24. **Zero** multi exact-all. Mark-only overlap 100 vs 229 native; retain surrounding contexts. Added median 85.82 ms including reads for both clients. No change in file rank or context length. Not shipped.
+
+[Locked Verified replication](replication/results/51633726164) partially transferred: exact-any 28→51/500, multi 2→6/71 but lexical 45 and **6**, respectively. Misses the gate. Multi exact-all still 0. Overlap-any 279→112 for the marks alone. Retain all contexts. No change to 437/500 file localization. Not shipped.
