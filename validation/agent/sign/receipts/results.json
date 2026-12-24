@@ -1,0 +1,335 @@
+{
+  "ambiguous": {
+    "n": 87,
+    "packages": 24,
+    "rg": {
+      "solve": 0,
+      "invalid": 12,
+      "visible": 87,
+      "auto": 0,
+      "all_batch": 73,
+      "exact_edits": 0,
+      "error": 0,
+      "fallback": 0,
+      "calls": 87,
+      "prompt": 28041,
+      "output": 2135,
+      "tokens": 30176
+    },
+    "vs_rg": {
+      "wtl": [
+        24,
+        63,
+        0
+      ],
+      "delta_pp": [
+        27.59,
+        15.12,
+        41.03
+      ],
+      "saved_pct": [
+        40.9,
+        34.41,
+        46.39
+      ]
+    },
+    "trace": {
+      "solve": 4,
+      "invalid": 18,
+      "visible": 53,
+      "auto": 8,
+      "all_batch": 66,
+      "exact_edits": 6,
+      "error": 0,
+      "fallback": 37,
+      "calls": 87,
+      "prompt": 20561,
+      "output": 2493,
+      "tokens": 23054
+    },
+    "vs_trace": {
+      "wtl": [
+        21,
+        65,
+        1
+      ],
+      "delta_pp": [
+        22.99,
+        11.49,
+        35.37
+      ],
+      "saved_pct": [
+        22.64,
+        11.83,
+        32.94
+      ]
+    },
+    "impact": {
+      "solve": 18,
+      "invalid": 21,
+      "visible": 73,
+      "auto": 62,
+      "all_batch": 64,
+      "exact_edits": 43,
+      "error": 0,
+      "fallback": 3,
+      "calls": 87,
+      "prompt": 15297,
+      "output": 2800,
+      "tokens": 18097
+    },
+    "vs_impact": {
+      "wtl": [
+        6,
+        81,
+        0
+      ],
+      "delta_pp": [
+        6.9,
+        1.12,
+        15.15
+      ],
+      "saved_pct": [
+        1.45,
+        -0.76,
+        4.35
+      ]
+    },
+    "sites": {
+      "solve": 24,
+      "invalid": 24,
+      "visible": 73,
+      "auto": 70,
+      "all_batch": 61,
+      "exact_edits": 48,
+      "error": 0,
+      "fallback": 3,
+      "calls": 87,
+      "prompt": 14868,
+      "output": 2966,
+      "tokens": 17834
+    }
+  },
+  "simple": {
+    "n": 35,
+    "packages": 35,
+    "rg": {
+      "solve": 6,
+      "invalid": 11,
+      "visible": 35,
+      "auto": 35,
+      "all_batch": 23,
+      "exact_edits": 23,
+      "error": 0,
+      "fallback": 0,
+      "calls": 35,
+      "prompt": 6120,
+      "output": 1304,
+      "tokens": 7424
+    },
+    "vs_rg": {
+      "wtl": [
+        0,
+        34,
+        1
+      ],
+      "delta_pp": [
+        -2.86,
+        -8.57,
+        0.0
+      ],
+      "saved_pct": [
+        5.08,
+        1.4,
+        9.45
+      ]
+    },
+    "trace": {
+      "solve": 5,
+      "invalid": 10,
+      "visible": 33,
+      "auto": 33,
+      "all_batch": 24,
+      "exact_edits": 22,
+      "error": 0,
+      "fallback": 6,
+      "calls": 35,
+      "prompt": 6057,
+      "output": 1262,
+      "tokens": 7319
+    },
+    "vs_trace": {
+      "wtl": [
+        1,
+        33,
+        1
+      ],
+      "delta_pp": [
+        0.0,
+        -8.57,
+        8.57
+      ],
+      "saved_pct": [
+        3.72,
+        -0.29,
+        8.31
+      ]
+    },
+    "impact": {
+      "solve": 5,
+      "invalid": 9,
+      "visible": 30,
+      "auto": 30,
+      "all_batch": 25,
+      "exact_edits": 21,
+      "error": 0,
+      "fallback": 2,
+      "calls": 35,
+      "prompt": 5858,
+      "output": 1174,
+      "tokens": 7032
+    },
+    "vs_impact": {
+      "wtl": [
+        0,
+        35,
+        0
+      ],
+      "delta_pp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saved_pct": [
+        -0.21,
+        -2.51,
+        2.21
+      ]
+    },
+    "sites": {
+      "solve": 5,
+      "invalid": 9,
+      "visible": 30,
+      "auto": 30,
+      "all_batch": 25,
+      "exact_edits": 21,
+      "error": 0,
+      "fallback": 2,
+      "calls": 35,
+      "prompt": 5858,
+      "output": 1189,
+      "tokens": 7047
+    }
+  },
+  "pooled": {
+    "n": 122,
+    "packages": 35,
+    "rg": {
+      "solve": 6,
+      "invalid": 23,
+      "visible": 122,
+      "auto": 35,
+      "all_batch": 96,
+      "exact_edits": 23,
+      "error": 0,
+      "fallback": 0,
+      "calls": 122,
+      "prompt": 34161,
+      "output": 3439,
+      "tokens": 37600
+    },
+    "vs_rg": {
+      "wtl": [
+        24,
+        97,
+        1
+      ],
+      "delta_pp": [
+        18.85,
+        8.93,
+        29.1
+      ],
+      "saved_pct": [
+        33.83,
+        27.02,
+        39.22
+      ]
+    },
+    "trace": {
+      "solve": 9,
+      "invalid": 28,
+      "visible": 86,
+      "auto": 41,
+      "all_batch": 90,
+      "exact_edits": 28,
+      "error": 0,
+      "fallback": 43,
+      "calls": 122,
+      "prompt": 26618,
+      "output": 3755,
+      "tokens": 30373
+    },
+    "vs_trace": {
+      "wtl": [
+        22,
+        98,
+        2
+      ],
+      "delta_pp": [
+        16.39,
+        7.41,
+        25.86
+      ],
+      "saved_pct": [
+        18.08,
+        9.43,
+        26.85
+      ]
+    },
+    "impact": {
+      "solve": 23,
+      "invalid": 30,
+      "visible": 103,
+      "auto": 92,
+      "all_batch": 89,
+      "exact_edits": 64,
+      "error": 0,
+      "fallback": 5,
+      "calls": 122,
+      "prompt": 21155,
+      "output": 3974,
+      "tokens": 25129
+    },
+    "vs_impact": {
+      "wtl": [
+        6,
+        116,
+        0
+      ],
+      "delta_pp": [
+        4.92,
+        0.79,
+        10.74
+      ],
+      "saved_pct": [
+        0.99,
+        -0.81,
+        3.11
+      ]
+    },
+    "sites": {
+      "solve": 29,
+      "invalid": 33,
+      "visible": 103,
+      "auto": 100,
+      "all_batch": 86,
+      "exact_edits": 69,
+      "error": 0,
+      "fallback": 5,
+      "calls": 122,
+      "prompt": 20726,
+      "output": 4155,
+      "tokens": 24881
+    }
+  }
+}
