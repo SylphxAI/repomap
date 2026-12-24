@@ -1,0 +1,630 @@
+{
+  "bootstrap": {
+    "draws": 10000,
+    "seed": 20261223,
+    "strata": "cohort",
+    "unit": "repo"
+  },
+  "cohorts": {
+    "A": {
+      "candidate": {
+        "all1": 6,
+        "all10": 27,
+        "all5": 19,
+        "any10": 38,
+        "errors": 0,
+        "exact": 0,
+        "line": 22,
+        "multi10": 13,
+        "ndcg": 0.6519,
+        "raw10": 27,
+        "timing": {
+          "first_ms": 125.2164258621633,
+          "n": 40,
+          "rss_mib": 52.478515625,
+          "warm_ms": 2.04416923224926
+        },
+        "top1": 19
+      },
+      "insertion_only_n": 3,
+      "multi_n": 24,
+      "n": 40,
+      "paired": {
+        "all1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all5": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "any10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "exact": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "line": {
+          "ci95_pp": [
+            0.0,
+            12.5
+          ],
+          "delta_pp": 5.0,
+          "losses": 0,
+          "n": 40,
+          "ties": 38,
+          "wins": 2
+        },
+        "multi10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 24,
+          "ties": 24,
+          "wins": 0
+        },
+        "ndcg": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0.0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "raw10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "top1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        }
+      },
+      "prior": {
+        "all1": 6,
+        "all10": 27,
+        "all5": 19,
+        "any10": 38,
+        "errors": 0,
+        "exact": 0,
+        "line": 20,
+        "multi10": 13,
+        "ndcg": 0.6519,
+        "raw10": 27,
+        "timing": {
+          "first_ms": 124.08729642629623,
+          "n": 40,
+          "rss_mib": 49.7099609375,
+          "warm_ms": 1.6861697658896446
+        },
+        "top1": 19
+      }
+    },
+    "B": {
+      "candidate": {
+        "all1": 6,
+        "all10": 25,
+        "all5": 20,
+        "any10": 36,
+        "errors": 0,
+        "exact": 1,
+        "line": 21,
+        "multi10": 11,
+        "ndcg": 0.6117,
+        "raw10": 24,
+        "timing": {
+          "first_ms": 124.63450664654374,
+          "n": 40,
+          "rss_mib": 52.4638671875,
+          "warm_ms": 1.4237337745726109
+        },
+        "top1": 18
+      },
+      "insertion_only_n": 2,
+      "multi_n": 24,
+      "n": 40,
+      "paired": {
+        "all1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all5": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "any10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "exact": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "line": {
+          "ci95_pp": [
+            0.0,
+            7.5
+          ],
+          "delta_pp": 2.5,
+          "losses": 0,
+          "n": 40,
+          "ties": 39,
+          "wins": 1
+        },
+        "multi10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 24,
+          "ties": 24,
+          "wins": 0
+        },
+        "ndcg": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0.0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "raw10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "top1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        }
+      },
+      "prior": {
+        "all1": 6,
+        "all10": 25,
+        "all5": 20,
+        "any10": 36,
+        "errors": 0,
+        "exact": 1,
+        "line": 20,
+        "multi10": 11,
+        "ndcg": 0.6117,
+        "raw10": 24,
+        "timing": {
+          "first_ms": 129.56500938162208,
+          "n": 40,
+          "rss_mib": 49.779296875,
+          "warm_ms": 1.2963395565748215
+        },
+        "top1": 18
+      }
+    },
+    "C": {
+      "candidate": {
+        "all1": 3,
+        "all10": 22,
+        "all5": 13,
+        "any10": 36,
+        "errors": 0,
+        "exact": 1,
+        "line": 19,
+        "multi10": 9,
+        "ndcg": 0.4862,
+        "raw10": 20,
+        "timing": {
+          "first_ms": 298.5998811200261,
+          "n": 40,
+          "rss_mib": 60.6728515625,
+          "warm_ms": 1.364974770694971
+        },
+        "top1": 10
+      },
+      "insertion_only_n": 2,
+      "multi_n": 24,
+      "n": 40,
+      "paired": {
+        "all1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "all5": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "any10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "exact": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "line": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "multi10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 24,
+          "ties": 24,
+          "wins": 0
+        },
+        "ndcg": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0.0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "raw10": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        },
+        "top1": {
+          "ci95_pp": [
+            0.0,
+            0.0
+          ],
+          "delta_pp": 0,
+          "losses": 0,
+          "n": 40,
+          "ties": 40,
+          "wins": 0
+        }
+      },
+      "prior": {
+        "all1": 3,
+        "all10": 22,
+        "all5": 13,
+        "any10": 36,
+        "errors": 0,
+        "exact": 1,
+        "line": 19,
+        "multi10": 9,
+        "ndcg": 0.4862,
+        "raw10": 20,
+        "timing": {
+          "first_ms": 312.35799472779036,
+          "n": 40,
+          "rss_mib": 57.61328125,
+          "warm_ms": 1.3489588163793087
+        },
+        "top1": 10
+      }
+    }
+  },
+  "overall": {
+    "candidate": {
+      "all1": 15,
+      "all10": 74,
+      "all5": 52,
+      "any10": 110,
+      "errors": 0,
+      "exact": 2,
+      "line": 62,
+      "multi10": 33,
+      "ndcg": 0.5833,
+      "raw10": 71,
+      "timing": {
+        "first_ms": 161.05458047240973,
+        "n": 120,
+        "rss_mib": 55.3095703125,
+        "warm_ms": 1.6693701036274433
+      },
+      "top1": 47
+    },
+    "insertion_only_n": 7,
+    "multi_n": 72,
+    "n": 120,
+    "paired": {
+      "all1": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "all10": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "all5": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "any10": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "exact": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "line": {
+        "ci95_pp": [
+          0.0,
+          5.0
+        ],
+        "delta_pp": 2.5,
+        "losses": 0,
+        "n": 120,
+        "ties": 117,
+        "wins": 3
+      },
+      "multi10": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 72,
+        "ties": 72,
+        "wins": 0
+      },
+      "ndcg": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0.0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "raw10": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      },
+      "top1": {
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "delta_pp": 0,
+        "losses": 0,
+        "n": 120,
+        "ties": 120,
+        "wins": 0
+      }
+    },
+    "prior": {
+      "all1": 15,
+      "all10": 74,
+      "all5": 52,
+      "any10": 110,
+      "errors": 0,
+      "exact": 2,
+      "line": 59,
+      "multi10": 33,
+      "ndcg": 0.5833,
+      "raw10": 71,
+      "timing": {
+        "first_ms": 170.83044117316604,
+        "n": 120,
+        "rss_mib": 53.158203125,
+        "warm_ms": 1.516843680292368
+      },
+      "top1": 47
+    }
+  }
+}
