@@ -25,9 +25,12 @@ pub(super) struct Imports {
 
 impl Imports {
     pub fn resolve(resolver: &Resolver, file: u32, facts: &FileFacts, lexical: bool) -> Self {
+        let bound = lexical && (!facts.bindings.is_empty() || facts.reexports.iter().any(|e| e.import.is_some()));
+        Self::with_slots(resolver, file, facts, bound)
+    }
+    pub fn with_slots(resolver: &Resolver, file: u32, facts: &FileFacts, bound: bool) -> Self {
         let mut result = Self::default();
         let Some(lang) = facts.lang else { return result };
-        let bound = lexical && (!facts.bindings.is_empty() || facts.reexports.iter().any(|e| e.import.is_some()));
         if bound {
             result.ends.reserve(facts.imports.len());
         }

@@ -238,6 +238,10 @@ fn root_slug(root: &Path) -> String {
 }
 
 impl Index {
+    pub(crate) fn accepts_buffer(src: &str) -> bool {
+        !src.is_empty() && src.len() as u64 <= walk::MAX_FILE_BYTES && !looks_generated(src)
+    }
+
     pub fn build(root: &Path, opts: &BuildOptions) -> Result<Index> {
         Self::refresh(root, opts, None)
     }
@@ -394,18 +398,7 @@ fn assemble_with_snapshot(
     for (i, (c, e)) in kept.iter_mut().enumerate() {
         let base = symbols.len() as u32;
         for s in std::mem::take(&mut e.facts.symbols) {
-            symbols.push(Symbol {
-                arity: s.arity,
-                bytes: s.bytes,
-                name: s.name,
-                kind: s.kind,
-                file: i as u32,
-                start: s.start,
-                end: s.end,
-                owner: s.owner,
-                parent: s.parent.map(|p| p + base),
-                signature: s.signature,
-            });
+            symbols.push(Symbol::from_fact(s, i as u32, base));
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
