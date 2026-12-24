@@ -1,0 +1,23 @@
+# Pre-run plan: local Go client migration
+
+Question: can an offline coding model use the direct-caller query in `bf30095` (#226, not new ranking or #225) to solve more multi-file migrations for fewer inference tokens than 2.0 `trace --callers` (`f1ae924`) or exact text lookup, given identical client tools? This is a new, prospective development experiment, not a sealed repository study or a SWE-bench solve measure. No training. The trigger is an API change, not natural-language bug localization.
+
+## Population frozen before any arm outputs
+
+Go 1.27.4 linux/amd64, CGO disabled. `packages.txt`: 54 installed standard library packages (at least two active production Go files), excluding the 19 package IDs from `bench/oracle/go`, internal packages and several special-purpose families. Read-only, no execution of package or model code. `scope.go` checks each active Go source package with same-package tests as a unit, no external tests, assembly, reverse dependencies, generated rewrites or build variants. Each task renames an exported concrete production method M with a body to MUpdated. Include direct selector-call users only, 1–8 by compiler object identity with at least one in a different file. Require unchanged package and known-good edit to pass go/types and no client edits to fail. This excludes many difficult cases such as non-call references and method sets broken by renaming. `go/types` is **not** a retrieval source; it supplies inclusion, evaluation, and one real compiler diagnostic after a failed edit.
+
+Observed frame counts before arm runs: 365 eligible changes, 118 with 2–16 same-name calls including at least one different binding, 204 with no decoys, 43 larger than 16 sites. Primary: **50 disambiguation tasks**, deterministic SHA order up to four per package. Secondary sanity check: 27 no-decoy tasks, one per eligible package. Mixed total 77, 29 packages, deliberately not prevalence weighted. Frozen sample hash `647a93729ccd2fd7f08d23402f30d92f2d611f5594b6b64753869d60de440bbe`. No selection on retrieval outcomes. Stdlib sources may be in model training data.
+
+## Arms and scoring
+
+* `rg`: exact literal name matches followed by a Go syntax-only selector call filter. No comments, declarations, or substring decoys.
+* `trace`: use 2.0 trace rooted at the exact declaration line, depth 1, same syntax projection limited to returned caller declarations.
+* `impact`: same projection over `impact --oracle` direct callers (local graph, no compiler, despite flag name).
+
+All get the declaration change, package and same row format, no tool name, original file:line and one short excerpt per candidate. Syntax locations are Go parser offsets. Same greedy Qwen2.5-Coder-1.5B-Instruct Q4_K_M client (llama.cpp CPU, see `../serve.sh` for pinned hashes), one grammar-constrained edit action on the menu (ALL, NONE, or distinct lower-case IDs), plus one replacement on type error if candidates exist. No extra reads, fallback or retries. Compiler diagnostics do not expand the menu. The tool applies the requested renames only, in memory. Missing retrieval, invalid selections, wrong, partial and extra edits all cost a failure. Record all tool use even on failures. No trial claims on incomplete usage. A solve requires both exact match to every compiler-bound client site with no extras and type success on the edited package. Not an executed unit test, external compatibility check or proof of program equivalence.
+
+Report paired W/T/L, exact successes, sum of all prompt (including cached) + completion tokens (including retries), retrieval coverage, first-turn and also deterministic always-ALL control to isolate agent contribution. Primary comparisons on the fixed 50 against **both** alternatives; target more solves and at least 30% fewer total tokens separately against each, with package-cluster resampling for uncertainty. Report secondary and pooled outcomes even if negative. No median token reductions on successes alone. Inference token totals exclude tool computation, indexing and local diagnostics not sent to model. No claims of universal agent efficiency.
+
+## Repeat
+
+Build with `cargo build --locked --release -p sylphx-repomap` at the two revisions (copy binaries separately). Start `bash ../serve.sh` from here, wait for the local server. Downloads only for provisioning; no cloud inference. Python 3.11.2, rg 13.0.0, Go as above. With a fresh `../.local/gochange`, run `python3 -B trial.py /absolute/old /absolute/new`. Private captures include source excerpts and server responses, not for redistribution. Hardware, batching, cache and floating point execution may affect greedy choices. For aggregate verification use the published redacted event receipts.
