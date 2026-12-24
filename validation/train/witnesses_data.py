@@ -14,11 +14,15 @@ from witnesses import TestIndex,attribute,score
 PANEL = (1,5,9,13,17,21)
 
 
-def extract(args,i):
+def extract(args,i,masked=False):
     repo,pin,ext = cf.PINS[i]
     work = args.bare/repo.replace('/','_')
     result = {}
-    index = TestIndex()
+    if masked:
+        from cloze import Calls
+        index = Calls()
+    else:
+        index = TestIndex()
     dest = args.out/str(i)
     check = json.loads((cf.ROOT/'currents/screen.json').read_bytes())['digests'][str(i)]
     if sha256((args.ref/f'{i}.data').read_bytes()).hexdigest()!=check:
@@ -31,7 +35,7 @@ def extract(args,i):
         native = [s['path'] for s in row['files']]
         index.refresh(files)
         source = currents.history(work,parent,files)
-        examples,names = [attribute(source,hits) for hits in index.rank(q)]
+        examples,names = index.rank(q) if masked else [attribute(source,hits) for hits in index.rank(q)]
         gold = cases[0][1]
         if native:
             x,m = currents.design(q,source,row['files'],row['pairs'][0])
@@ -44,6 +48,8 @@ def extract(args,i):
             print('training',i,j,flush=True)
     if result[repo]!=cf.EXPECTED[repo] or next(ref,None) is not None:
         raise ValueError('input drift')
+    if masked:
+        totals = {k.replace("examples","calls").replace("names","definitions"):v for k,v in totals.items()}
     with dest.open('x') as f:
         json.dump(totals,f,sort_keys=True)
     print('done',i,flush=True)
@@ -65,6 +71,7 @@ if __name__=='__main__':
     p.add_argument('--binary',type=Path)
     p.add_argument('--ref',type=Path)
     p.add_argument('--indices',nargs='+',type=int,choices=PANEL)
+    p.add_argument('--masked',action='store_true')
     args = p.parse_args()
     if args.indices:
         if os.getenv('NATIVE')!='1':
@@ -72,6 +79,6 @@ if __name__=='__main__':
         args.binary = args.binary.resolve(strict=True)
         cf.src.check()
         for i in args.indices:
-            extract(args,i)
+            extract(args,i,args.masked)
     else:
         aggregate(args.out)
