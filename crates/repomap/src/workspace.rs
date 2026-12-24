@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use notify::event::{AccessKind, AccessMode};
-use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use repomap_core::index::live::{LiveIndex, LiveResult};
 use repomap_core::{BuildOptions, Index};
 use std::collections::HashMap;
@@ -72,6 +72,13 @@ fn changes_index(root: &Path, event: &Event) -> bool {
     event.paths.is_empty() || event.paths.iter().any(|p| path_affects_index(root, p))
 }
 
+// Subscribe only to potential changes. Filtering opens in the callback is
+// too late: concurrent readers can overflow each other's OS queues, which
+// correctly forces a full recheck even when nothing was written.
+fn watch_config() -> Config {
+    Config::default().with_follow_symlinks(false).with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE)
+}
+
 fn watch(root: &Path, dirty: Arc<AtomicBool>, live_dirty: Arc<AtomicBool>) -> notify::Result<RecommendedWatcher> {
     let watched = root.to_path_buf();
     let callback = move |result: notify::Result<Event>| {
@@ -80,7 +87,7 @@ fn watch(root: &Path, dirty: Arc<AtomicBool>, live_dirty: Arc<AtomicBool>) -> no
             live_dirty.store(true, Ordering::Release);
         }
     };
-    let mut watcher = RecommendedWatcher::new(callback, Config::default().with_follow_symlinks(false))?;
+    let mut watcher = RecommendedWatcher::new(callback, watch_config())?;
     watcher.watch(root, RecursiveMode::Recursive)?;
     Ok(watcher)
 }
@@ -260,6 +267,9 @@ mod tests {
 
     #[test]
     fn reads_do_not_trigger_rechecks() {
+        let mask = watch_config().event_kinds();
+        assert!(!mask.intersects(EventKindMask::ACCESS_OPEN | EventKindMask::ACCESS_CLOSE_NOWRITE));
+        assert!(mask.contains(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE));
         let root = Path::new("repo");
         assert!(!changes_index(root, &Event::new(EventKind::Access(AccessKind::Open(AccessMode::Any)))));
         assert!(!changes_index(root, &Event::new(EventKind::Access(AccessKind::Close(AccessMode::Read)))));
