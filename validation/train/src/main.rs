@@ -143,7 +143,11 @@ fn collect(index: &Index, query: &str) -> Value {
             let result=index.search(query, &SearchOptions{limit:HITS,include_tests,snippet_lines:0,..Default::default()});
             let mut rows=repomap_core::query::signals::take();
             let files=result.hits.iter().filter_map(|h| rows.remove(&index.path_ix[&h.file]).map(|x|json!({"path":h.file,"x":x}))).collect::<Vec<_>>();
-            assert!(rows.is_empty());
+            // Site refinement can insert extra spans for existing files and
+            // truncate the tail. Compare exactly the returned slate, not a
+            // larger pre-refinement superset.
+            let distinct = result.hits.iter().map(|h| &h.file).collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(files.len(), distinct.len());
             passes.push(files);
         }
         let tests=index.files.iter().filter(|f| f.is_test).map(|f| &f.path).collect::<Vec<_>>();
