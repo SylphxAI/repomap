@@ -1,0 +1,226 @@
+{
+  "report": {
+    "raw_all": {
+      "queries": 70,
+      "exact_any": 6,
+      "exact_all": 0,
+      "overlap_any": 35,
+      "overlap_all": 13,
+      "intervals": 308,
+      "exact": 6,
+      "overlap": 82,
+      "predicted_lines": 86894
+    },
+    "raw_multi": {
+      "queries": 41,
+      "exact_any": 6,
+      "exact_all": 0,
+      "overlap_any": 25,
+      "overlap_all": 6,
+      "intervals": 232,
+      "exact": 6,
+      "overlap": 66,
+      "predicted_lines": 51448
+    },
+    "local_all": {
+      "queries": 70,
+      "exact_any": 8,
+      "exact_all": 0,
+      "overlap_any": 19,
+      "overlap_all": 0,
+      "intervals": 308,
+      "exact": 9,
+      "overlap": 22,
+      "predicted_lines": 1302
+    },
+    "local_multi": {
+      "queries": 41,
+      "exact_any": 8,
+      "exact_all": 0,
+      "overlap_any": 18,
+      "overlap_all": 0,
+      "intervals": 232,
+      "exact": 9,
+      "overlap": 21,
+      "predicted_lines": 797
+    },
+    "learned_all": {
+      "queries": 70,
+      "exact_any": 15,
+      "exact_all": 3,
+      "overlap_any": 20,
+      "overlap_all": 4,
+      "intervals": 308,
+      "exact": 22,
+      "overlap": 31,
+      "predicted_lines": 832
+    },
+    "learned_multi": {
+      "queries": 41,
+      "exact_any": 12,
+      "exact_all": 0,
+      "overlap_any": 16,
+      "overlap_all": 1,
+      "intervals": 232,
+      "exact": 18,
+      "overlap": 26,
+      "predicted_lines": 515
+    },
+    "prior_all": {
+      "queries": 70,
+      "exact_any": 11,
+      "exact_all": 2,
+      "overlap_any": 15,
+      "overlap_all": 3,
+      "intervals": 308,
+      "exact": 16,
+      "overlap": 25,
+      "predicted_lines": 700
+    },
+    "prior_multi": {
+      "queries": 41,
+      "exact_any": 10,
+      "exact_all": 1,
+      "overlap_any": 13,
+      "overlap_all": 1,
+      "intervals": 232,
+      "exact": 15,
+      "overlap": 23,
+      "predicted_lines": 410
+    },
+    "blend_all": {
+      "queries": 70,
+      "exact_any": 12,
+      "exact_all": 2,
+      "overlap_any": 30,
+      "overlap_all": 8,
+      "intervals": 308,
+      "exact": 17,
+      "overlap": 64,
+      "predicted_lines": 46573
+    },
+    "blend_multi": {
+      "queries": 41,
+      "exact_any": 10,
+      "exact_all": 0,
+      "overlap_any": 22,
+      "overlap_all": 3,
+      "intervals": 232,
+      "exact": 14,
+      "overlap": 55,
+      "predicted_lines": 29642
+    }
+  },
+  "subject": {
+    "raw_all": {
+      "queries": 70,
+      "exact_any": 5,
+      "exact_all": 0,
+      "overlap_any": 40,
+      "overlap_all": 16,
+      "intervals": 308,
+      "exact": 5,
+      "overlap": 86,
+      "predicted_lines": 142384
+    },
+    "raw_multi": {
+      "queries": 41,
+      "exact_any": 4,
+      "exact_all": 0,
+      "overlap_any": 24,
+      "overlap_all": 6,
+      "intervals": 232,
+      "exact": 4,
+      "overlap": 66,
+      "predicted_lines": 83043
+    },
+    "local_all": {
+      "queries": 70,
+      "exact_any": 18,
+      "exact_all": 3,
+      "overlap_any": 23,
+      "overlap_all": 4,
+      "intervals": 308,
+      "exact": 22,
+      "overlap": 30,
+      "predicted_lines": 10690
+    },
+    "local_multi": {
+      "queries": 41,
+      "exact_any": 11,
+      "exact_all": 1,
+      "overlap_any": 13,
+      "overlap_all": 1,
+      "intervals": 232,
+      "exact": 15,
+      "overlap": 20,
+      "predicted_lines": 6145
+    },
+    "learned_all": {
+      "queries": 70,
+      "exact_any": 20,
+      "exact_all": 6,
+      "overlap_any": 25,
+      "overlap_all": 8,
+      "intervals": 308,
+      "exact": 33,
+      "overlap": 45,
+      "predicted_lines": 814
+    },
+    "learned_multi": {
+      "queries": 41,
+      "exact_any": 14,
+      "exact_all": 2,
+      "overlap_any": 16,
+      "overlap_all": 2,
+      "intervals": 232,
+      "exact": 26,
+      "overlap": 32,
+      "predicted_lines": 479
+    },
+    "prior_all": {
+      "queries": 70,
+      "exact_any": 18,
+      "exact_all": 6,
+      "overlap_any": 22,
+      "overlap_all": 6,
+      "intervals": 308,
+      "exact": 28,
+      "overlap": 36,
+      "predicted_lines": 700
+    },
+    "prior_multi": {
+      "queries": 41,
+      "exact_any": 14,
+      "exact_all": 2,
+      "overlap_any": 15,
+      "overlap_all": 2,
+      "intervals": 232,
+      "exact": 24,
+      "overlap": 29,
+      "predicted_lines": 410
+    },
+    "blend_all": {
+      "queries": 70,
+      "exact_any": 18,
+      "exact_all": 4,
+      "overlap_any": 37,
+      "overlap_all": 12,
+      "intervals": 308,
+      "exact": 23,
+      "overlap": 79,
+      "predicted_lines": 68076
+    },
+    "blend_multi": {
+      "queries": 41,
+      "exact_any": 12,
+      "exact_all": 1,
+      "overlap_any": 22,
+      "overlap_all": 3,
+      "intervals": 232,
+      "exact": 16,
+      "overlap": 59,
+      "predicted_lines": 36645
+    }
+  }
+}
