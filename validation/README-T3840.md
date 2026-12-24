@@ -97,3 +97,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 On six reused development projects from the 23-project Story training material, native complete-file hits 1,108/1,922 (191/661 multi). [Lattice](train/LATTICE.md) 1,196 (225), [Sets](train/SETS.md) 1,204 (229) and [edit index](train/DELTAS.md) 1,189 (220) all missed their gates. Sets missed +5pp by **one** hit. No advancement or benchmark evaluation.
 
 [Redundancy adjustment](train/VOTES.md) tied Lattice at 1,196 complete, multi 230 vs 225. Only one more complete hit than permuted weights. Rejected.
+
+[Cross-encoder](train/ALIGN.md) 1,182 vs 1,213 control. Rejected. [Caller-origin migration](https://github.com/SylphxAI/repomap/tree/d594315/validation/agent/origin/receipts) 119 new targets in reused projects: zero solves across all six arms, even on simple tasks. Don't mistake high menu accuracy (54/71 primary) or -27.24% agent tokens vs trace for a solve win.
