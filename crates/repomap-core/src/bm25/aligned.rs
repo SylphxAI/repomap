@@ -51,6 +51,11 @@ impl Bm25 {
                 Term { postings, factor: weight * idf, mask: 1 << i }
             })
             .collect();
+        // The last winner of a sorted prefix can only improve as later
+        // tiles arrive. Use its full tie-break key to reject losers without
+        // buffering or partitioning them. Never use a partial term score.
+        let mut score_cutoff = None;
+        let mut file_cutoff = None;
         let mut scores = Vec::new();
         let mut files = Vec::new();
         let mut buf = [Pair::default(); TILE];
@@ -70,7 +75,9 @@ impl Bm25 {
                     let norm = 1.0 - B + B * c.len as f32 / self.avg_len;
                     let row = &mut buf[i];
                     row.chunk += term.factor * (tf * (K1 + 1.0) / (tf + K1 * norm));
-                    row.file += term.factor * (tf * (k1_file + 1.0) / (tf + k1_file * norm));
+                    if file_limit != 0 {
+                        row.file += term.factor * (tf * (k1_file + 1.0) / (tf + k1_file * norm));
+                    }
                     row.matches |= term.mask;
                 }
             }
@@ -80,15 +87,25 @@ impl Bm25 {
                     *bits &= *bits - 1;
                     let pair = std::mem::take(&mut buf[i]);
                     let coverage = pair.matches.count_ones() as f32 / n_terms as f32;
-                    scores.push(Score { chunk: (start + i) as u32, value: pair.chunk * (0.5 + coverage), matches: pair.matches });
-                    files.push((self.chunks[start + i].file, pair.file));
+                    let score = Score { chunk: (start + i) as u32, value: pair.chunk * (0.5 + coverage), matches: pair.matches };
+                    if score_cutoff.as_ref().is_none_or(|c| by_score(&score, c).is_lt()) {
+                        scores.push(score);
+                    }
+                    if file_limit != 0 {
+                        let file = (self.chunks[start + i].file, pair.file);
+                        if file_cutoff.as_ref().is_none_or(|c| by_file(&file, c).is_lt()) {
+                            files.push(file);
+                        }
+                    }
                 }
             }
             if scores.len() > limit * 4 + TILE {
                 top(&mut scores, limit, by_score);
+                score_cutoff = scores.last().copied();
             }
             if files.len() > file_limit * 4 + TILE {
                 top(&mut files, file_limit, by_file);
+                file_cutoff = files.last().copied();
             }
         }
         winners(scores, files, lists, limit, file_limit)

@@ -33,7 +33,7 @@ fn cpp_callable(mut node: tree_sitter::Node) -> Option<(Option<tree_sitter::Node
     }
 }
 
-pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, with_sites: bool) {
+pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, mode: Mode<'_>) {
     let tree = PARSERS.with(|cell| {
         let mut map = cell.borrow_mut();
         let parser = map.entry(lang).or_insert_with(|| {
@@ -41,10 +41,13 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
             p.set_language(&lang.grammar()).expect("grammar version");
             p
         });
-        parser.parse(src, None)
+        match mode {
+            Mode::Graph(Some(buffer)) => buffer.parse(parser, src),
+            _ => parser.parse(src, None),
+        }
     });
     let Some(tree) = tree else { return };
-    if with_sites {
+    if matches!(mode, Mode::Full) {
         facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
     }
     facts.valid_syntax = !tree.root_node().has_error();

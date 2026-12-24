@@ -147,7 +147,14 @@ pub struct FileFacts {
     pub chunks: Vec<Chunk>,
 }
 
+mod buffer;
+pub(crate) use buffer::BufferTree;
 pub(crate) mod sites;
+
+enum Mode<'a> {
+    Full,
+    Graph(Option<&'a BufferTree>),
+}
 
 thread_local! {
     static PARSERS: RefCell<HashMap<Lang, Parser>> = RefCell::new(HashMap::new());
@@ -168,7 +175,7 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         .map(|b| format!("{b:02x}"))
         .collect();
     let mut facts = FileFacts { blob, digest: crate::surgery::digest(src), lang, lines, ..Default::default() };
-    definitions(lang, src, &line_starts, &mut facts, true);
+    definitions(lang, src, &line_starts, &mut facts, Mode::Full);
     if lang.is_some() || path.ends_with(".sql") {
         facts.contracts = crate::contracts::extract(path, src);
     }
@@ -178,21 +185,21 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
 
 // A held graph edit does not produce search chunks, site maps, contracts or a
 // cache record. Keep the actual definition and binding passes identical.
-pub(crate) fn graph_facts(lang: Option<Lang>, src: &str) -> FileFacts {
+pub(crate) fn graph_facts(lang: Option<Lang>, src: &str, buffer: Option<&BufferTree>) -> FileFacts {
     let starts = line_starts(src);
     let mut facts = FileFacts { lang, lines: starts.len() as u32, ..Default::default() };
-    definitions(lang, src, &starts, &mut facts, false);
+    definitions(lang, src, &starts, &mut facts, Mode::Graph(buffer));
     facts
 }
 
-fn definitions(lang: Option<Lang>, src: &str, line_starts: &[usize], facts: &mut FileFacts, with_sites: bool) {
+fn definitions(lang: Option<Lang>, src: &str, line_starts: &[usize], facts: &mut FileFacts, mode: Mode<'_>) {
     if let Some(lang) = lang {
         if lang == Lang::Kotlin {
             // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
             let fixed = kotlin_semicolons(src);
-            parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, with_sites);
+            parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, mode);
         } else {
-            parse_code(lang, src, line_starts, facts, with_sites);
+            parse_code(lang, src, line_starts, facts, mode);
         }
     }
 }

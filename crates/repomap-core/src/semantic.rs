@@ -235,20 +235,27 @@ impl Dense {
         // For sparse or filtered queries keep the compact, mask-based path.
         let mut scored: Vec<(u32, f32)> =
             if unfiltered && self.s.len() <= u32::MAX as usize && self.present >= self.s.len() - self.s.len() / LANES {
-                let block = |tile: usize| {
+                let pairs = 0..tiles.len().div_ceil(2);
+                let block = |pair: usize| {
+                    let tile = pair * 2;
                     let first = tile * LANES;
-                    let scales = &self.s[first..self.s.len().min(first + LANES)];
-                    let dots = dot_tile(query, &columns[tile * self.dims..(tile + 1) * self.dims]);
-                    let mut rows = [(u32::MAX, 0.0); LANES];
+                    let scales = &self.s[first..self.s.len().min(first + 2 * LANES)];
+                    let left = &columns[tile * self.dims..(tile + 1) * self.dims];
+                    let dots = if scales.len() > LANES {
+                        lanes::dot_pair(query, left, &columns[(tile + 1) * self.dims..(tile + 2) * self.dims])
+                    } else {
+                        [dot_tile(query, left), [0.; LANES]]
+                    };
+                    let mut rows = [(u32::MAX, 0.0); 2 * LANES];
                     for (lane, &scale) in scales.iter().enumerate() {
                         if scale != 0.0 {
-                            rows[lane] = ((first + lane) as u32, dots[lane] * scale);
+                            rows[lane] = ((first + lane) as u32, dots.as_flattened()[lane] * scale);
                         }
                     }
                     rows
                 };
                 let blocks: Vec<_> =
-                    if parallel { tiles.into_par_iter().with_min_len(64).map(block).collect() } else { tiles.map(block).collect() };
+                    if parallel { pairs.into_par_iter().with_min_len(32).map(block).collect() } else { pairs.map(block).collect() };
                 let mut rows = blocks.into_flattened();
                 rows.truncate(self.s.len());
                 if self.present < self.s.len() {

@@ -6,7 +6,6 @@ fn build(root: &Path) -> Index {
 }
 
 #[test]
-#[ignore = "synthetic held-buffer timing; run in release with --ignored --nocapture"]
 fn held_edit_latency() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

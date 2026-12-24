@@ -2,7 +2,10 @@ use super::*;
 use serde_json::Value;
 
 #[derive(Default)]
-pub(super) struct Aliases(Vec<(String, Vec<Rule>)>);
+pub(super) struct Aliases {
+    configs: Vec<(String, Vec<Rule>)>,
+    pub(super) stale: bool,
+}
 
 struct Rule {
     prefix: String,
@@ -13,11 +16,12 @@ struct Rule {
 impl Aliases {
     pub(super) fn load(index: &Index) -> Self {
         let mut configs = Vec::new();
+        let mut stale = false;
         for (i, f) in index.files.iter().enumerate() {
             if !matches!(f.path.rsplit('/').next(), Some("tsconfig.json" | "jsconfig.json")) {
                 continue;
             }
-            let Some(options) = project(index, i as u32, 0) else { continue };
+            let Some(options) = project(index, i as u32, 0, &mut stale) else { continue };
             let dir = parent_dir(&f.path);
             let (declared, paths) = options.paths.unwrap_or_default();
             let base = options.base.as_deref().unwrap_or(&declared);
@@ -41,11 +45,11 @@ impl Aliases {
             configs.push((dir.to_owned(), rules));
         }
         configs.sort_by_key(|(d, _)| std::cmp::Reverse(d.len()));
-        Self(configs)
+        Self { configs, stale }
     }
     pub(super) fn resolve(&self, dir: &str, spec: &str, probe: impl Fn(&str) -> Option<u32>) -> Option<u32> {
         let (_, rules) =
-            self.0.iter().find(|(d, _)| d.is_empty() || dir == d || dir.strip_prefix(d).is_some_and(|s| s.starts_with('/')))?;
+            self.configs.iter().find(|(d, _)| d.is_empty() || dir == d || dir.strip_prefix(d).is_some_and(|s| s.starts_with('/')))?;
         for r in rules {
             let Some(rest) = spec.strip_prefix(&r.prefix) else { continue };
             let capture = match &r.suffix {
@@ -112,18 +116,18 @@ struct Options {
     paths: Option<(String, Value)>,
 }
 
-fn project(index: &Index, id: u32, depth: u8) -> Option<Options> {
+fn project(index: &Index, id: u32, depth: u8, stale: &mut bool) -> Option<Options> {
     if depth > 8 {
         return None;
     }
     let file = &index.files[id as usize];
     let dir = parent_dir(&file.path);
-    let config = jsonc(&index.verified_source(id).ok()?)?;
+    let config = jsonc(&index.verified_source(id).inspect_err(|_| *stale = true).ok()?)?;
     let mut result = Options::default();
     if let Some(spec) = config["extends"].as_str().filter(|p| p.starts_with("./") || p.starts_with("../")) {
         let path = relative(dir, spec)?;
         if let Some(&parent) = index.path_ix.get(&path).or_else(|| index.path_ix.get(&format!("{path}.json"))) {
-            result = project(index, parent, depth + 1)?;
+            result = project(index, parent, depth + 1, stale)?;
         }
     }
     let opts = &config["compilerOptions"];
