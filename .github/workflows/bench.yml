@@ -1,4 +1,4 @@
-name: Sequence boundary model on open DEV
+name: Screen behavioral interventions on open Python DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -46,15 +46,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
-          LENS: '1'
+          WITNESS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B ribbons_eval.py target/release/repomap-features out
-          sha256sum ribbons.py lens.py budget.py regions.py ribbons_eval.py paired.py short.py run.py native.py subject_dev.py training.py out/model.safetensors out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B interventions_eval.py target/release/repomap-features out
+          sha256sum interventions.py interventions_eval.py paired.py short.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
             validation/train/out/refs.log
-            validation/train/out/model.safetensors
