@@ -32,7 +32,7 @@ def scale(v):
 
 
 class Ranker(nn.Module):
-    def __init__(self,arm):
+    def __init__(self,arm,extra=0):
         super().__init__()
         if arm not in ARMS:
             raise ValueError(arm)
@@ -44,7 +44,7 @@ class Ranker(nn.Module):
         if self.terms:
             self.project = nn.Sequential(nn.Linear(DM if self.graph else NX,16),nn.ReLU())
             self.compare = nn.Sequential(nn.Linear(48,16),nn.ReLU())
-        self.node = nn.Sequential(nn.Linear(width+32*self.terms,48),nn.ReLU(),nn.Dropout(.15))
+        self.node = nn.Sequential(nn.Linear(width+32*self.terms+extra,48),nn.ReLU(),nn.Dropout(.15))
         if self.graph:
             self.register_buffer('edge_center',torch.zeros(EDGE))
             self.register_buffer('edge_std',torch.ones(EDGE))
@@ -88,17 +88,19 @@ class Ranker(nn.Module):
         weight = self.attend(message).masked_fill(~mask,-10000.).softmax(2)
         return torch.cat([message.amax(2),(weight*message).sum(2)],2)
 
-    def encode(self,x,m,z,valid):
+    def encode(self,x,m,z,valid,extra=None):
         a = ((scale(self.inputs(x))-self.center)/self.std).clamp(-4,4)
         if self.terms:
             a = torch.cat([a,self.matches(z,valid)],2)
+        if extra is not None:
+            a = torch.cat([a,extra],2)
         h = self.node(a)
         if self.graph:
             h = torch.cat([h,self.edges(h,m,valid)],2)
         return h
 
-    def forward(self,x,m,z,valid):
-        h = self.encode(x,m,z,valid)
+    def forward(self,x,m,z,valid,extra=None):
+        h = self.encode(x,m,z,valid,extra)
         return self.score(h).squeeze(-1).masked_fill(~valid,-10000.)
 
 
