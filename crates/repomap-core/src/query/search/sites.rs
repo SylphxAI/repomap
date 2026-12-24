@@ -1,6 +1,7 @@
 //! Narrow an edit request to a statement only with explicit source evidence.
 //! The symbol and the write anchor always retain the complete declaration.
 use super::*;
+mod evidence;
 pub(super) type Sources = HashMap<u32, Option<String>>;
 pub(super) fn refine(index: &Index, q: &str, terms: &crate::qterms::QueryTerms, hits: &mut Vec<SearchHit>, report: bool, limit: usize) {
     let mut files = Sources::new();
@@ -20,9 +21,9 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
     if request.is_none() && q.len() <= 128 && !q.contains(['\n', '\r']) {
         return;
     }
-    let terms = query_words(request.unwrap_or_else(|| q.lines().next().unwrap_or(q)));
+    let evidence = evidence::Evidence::new(request.unwrap_or_else(|| q.lines().next().unwrap_or(q)), q);
     let positions = lines::locations(q);
-    if terms.len() < 2 && positions.is_empty() {
+    if !evidence.useful() && positions.is_empty() {
         return;
     }
     for h in hits.iter_mut().take(10) {
@@ -39,7 +40,7 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
             continue;
         };
         let Some(body) = src.get(sym.bytes.clone()) else { continue };
-        let mut best = (0, 0);
+        let mut best = (0, 0, false);
         let mut tied = false;
 
         for (i, line) in body.split_inclusive('\n').enumerate() {
@@ -48,15 +49,9 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
             }
             let line_no = sym.start + i as u32;
             let named = positions.iter().any(|p| p.line == line_no && p.matches(&h.file));
-            let low = line.to_ascii_lowercase();
-            let matched = terms.iter().filter(|w| low.contains(w.as_str())).collect::<Vec<_>>();
-            let strong = matched.iter().any(|w| w.contains('_') || w.len() >= 10);
-            if !named && matched.len() < 2 && !strong {
-                continue;
-            }
-            let weight = if named { usize::MAX } else { matched.iter().map(|w| w.len().min(16)).sum() };
+            let (weight, explicit) = if named { (usize::MAX, true) } else { evidence.score(line) };
             if weight > best.0 {
-                best = (weight, line_no);
+                best = (weight, line_no, explicit);
                 tied = false;
             } else if best.0 == weight {
                 tied = true;
@@ -70,7 +65,7 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
             // A unique matching line in a long report does not localize
             // the rest of a multiline expression. Keep the enclosing unit
             // unless the caller supplied a location or a direct edit request.
-            if span.0 == span.1 || request.is_some() || best.0 == usize::MAX {
+            if span.0 == span.1 || request.is_some() || best.2 {
                 (h.start, h.end) = span;
             }
         }
