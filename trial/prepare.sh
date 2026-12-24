@@ -11,3 +11,6 @@ echo 'df93307cdf4d3ade475a604e0370a5136004f31909cd66755b7277ea2be6597f  models/p
 chmod -R a+rX models
 docker build -t trial trial
 python3 trial/smoke.py v2 scip rg aider
+python3 -m venv .venv
+.venv/bin/pip install -q tiktoken==0.12.0 cryptography
+.venv/bin/python trial/run.py --smoke dev
