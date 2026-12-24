@@ -1,0 +1,102 @@
+{
+  "manifest": "921eccc57720b23d7b012c609a9067ddd73956c95b2a104c909a89fe7309b445",
+  "provenance": "baseline f1ae924b00324149ce53b9a07256b5a65618d17b\ncandidate 7a1856db3c8b3981b9cc19dd3bd616c09a5a280c\nrustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\na081d1275b1a9c9012129c982a2dfd983a137778acca069361d7e1b5894cdb41  pair/baseline\n0972233fc4a3ed272a0c764beed95aae548acbc7161af2aa3a8ebe65bce623cd  pair/candidate\n",
+  "totals": {
+    "top1": {
+      "baseline": 310,
+      "candidate": 310,
+      "wins": 0,
+      "ties": 500,
+      "losses": 0,
+      "n": 500
+    },
+    "hit5": {
+      "baseline": 437,
+      "candidate": 438,
+      "wins": 2,
+      "ties": 497,
+      "losses": 1,
+      "n": 500
+    },
+    "hit10": {
+      "baseline": 466,
+      "candidate": 468,
+      "wins": 2,
+      "ties": 498,
+      "losses": 0,
+      "n": 500
+    },
+    "all1": {
+      "baseline": 268,
+      "candidate": 268,
+      "wins": 0,
+      "ties": 500,
+      "losses": 0,
+      "n": 500
+    },
+    "all5": {
+      "baseline": 403,
+      "candidate": 404,
+      "wins": 2,
+      "ties": 497,
+      "losses": 1,
+      "n": 500
+    },
+    "all10": {
+      "baseline": 437,
+      "candidate": 439,
+      "wins": 2,
+      "ties": 498,
+      "losses": 0,
+      "n": 500
+    },
+    "multi10": {
+      "baseline": 40,
+      "candidate": 40,
+      "wins": 0,
+      "ties": 71,
+      "losses": 0,
+      "n": 71
+    },
+    "raw10": {
+      "baseline": 435,
+      "candidate": 436,
+      "wins": 2,
+      "ties": 497,
+      "losses": 1,
+      "n": 500
+    },
+    "line5": {
+      "baseline": 241,
+      "candidate": 250,
+      "wins": 18,
+      "ties": 473,
+      "losses": 9,
+      "n": 500
+    },
+    "line": {
+      "baseline": 279,
+      "candidate": 286,
+      "wins": 15,
+      "ties": 477,
+      "losses": 8,
+      "n": 500
+    },
+    "exact": {
+      "baseline": 28,
+      "candidate": 35,
+      "wins": 9,
+      "ties": 489,
+      "losses": 2,
+      "n": 500
+    },
+    "ndcg": {
+      "baseline": 0.759081159166959,
+      "candidate": 0.7614166391631204,
+      "wins": 14,
+      "ties": 476,
+      "losses": 10,
+      "n": 500
+    }
+  }
+}
