@@ -169,7 +169,7 @@ pub(crate) fn git_blob(src: &str) -> String {
     let mut blob = sha1::Sha1::new();
     blob.update(format!("blob {}\0", src.len()));
     blob.update(src);
-    format!("{:x}", blob.finalize())
+    blob.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
