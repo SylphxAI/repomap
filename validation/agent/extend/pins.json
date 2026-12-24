@@ -1,0 +1,152 @@
+[
+  {
+    "Path": "github.com/armon/go-radix",
+    "Version": "v1.0.0",
+    "Sum": "h1:F4z6KzEeeQIMeLFa97iZU6vupzoecKdU5TX24SNppXI=",
+    "GoModSum": "h1:ufUuZ+zHj4x4TnLV4JWEpy2hxWSpsRywHrMgIH9cCH8="
+  },
+  {
+    "Path": "github.com/asaskevich/govalidator",
+    "Version": "v0.0.0-20230301143203-a9d515a09cc2",
+    "Sum": "h1:DklsrG3dyBCFEj5IhUbnKptjxatkF07cF2ak3yi77so=",
+    "GoModSum": "h1:WaHUgvxTVq04UNunO+XhnAqY/wQc+bxr74GqbsZ/Jqw="
+  },
+  {
+    "Path": "github.com/beevik/etree",
+    "Version": "v1.4.1",
+    "Sum": "h1:PmQJDDYahBGNKDcpdX8uPy1xRCwoCGVUiW669MEirVI=",
+    "GoModSum": "h1:gPNJNaBGVZ9AwsidazFZyygnd+0pAU38N4D+WemwKNs="
+  },
+  {
+    "Path": "github.com/benbjohnson/clock",
+    "Version": "v1.3.5",
+    "Sum": "h1:VvXlSJBzZpA/zum6Sj74hxwYI2DIxRWuNIoXAzHZz5o=",
+    "GoModSum": "h1:J11/hYXuz8f4ySSvYwY0FKfm+ezbsZBKZxNJlLklBHA="
+  },
+  {
+    "Path": "github.com/cenkalti/backoff/v4",
+    "Version": "v4.3.0",
+    "Sum": "h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=",
+    "GoModSum": "h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE="
+  },
+  {
+    "Path": "github.com/clbanning/mxj/v2",
+    "Version": "v2.7.0",
+    "Sum": "h1:WA/La7UGCanFe5NpHF0Q3DNtnCsVoxbPKuyBNHWRyME=",
+    "GoModSum": "h1:hNiWqW14h+kc+MdF9C6/YoRfjEJoR3ou6tn/Qo+ve2s="
+  },
+  {
+    "Path": "github.com/fatih/structs",
+    "Version": "v1.1.0",
+    "Sum": "h1:Q7juDM0QtcnhCpeyLGQKyg4TOIghuNXrkL32pHAUMxo=",
+    "GoModSum": "h1:9NiDSp5zOcgEDl+j00MP/WkGVPOlPRLejGD8Ga6PJ7M="
+  },
+  {
+    "Path": "github.com/go-chi/chi/v5",
+    "Version": "v5.1.0",
+    "Sum": "h1:acVI1TYaD+hhedDJ3r54HyA6sExp3HfXq7QWEEY/xMw=",
+    "GoModSum": "h1:DslCQbL2OYiznFReuXYUmQ2hGd1aDpCnlMNITLSKoi8="
+  },
+  {
+    "Path": "github.com/go-logr/logr",
+    "Version": "v1.4.2",
+    "Sum": "h1:6pFjapn8bFcIbiKo3XT4j/BhANplGihG6tvd+8rYgrY=",
+    "GoModSum": "h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY="
+  },
+  {
+    "Path": "github.com/go-sql-driver/mysql",
+    "Version": "v1.7.1",
+    "Sum": "h1:lUIinVbN1DY0xBg0eMOzmmtGoHwWBbvnWubQUrtU8EI=",
+    "GoModSum": "h1:OXbVy3sEdcQ2Doequ6Z5BW6fXNQTmx+9S1MCJN5yJMI="
+  },
+  {
+    "Path": "github.com/google/btree",
+    "Version": "v1.1.3",
+    "Sum": "h1:CVpQJjYgC4VbzxeGVHfvZrv1ctoYCAI8vbl07Fcxlyg=",
+    "GoModSum": "h1:qOPhT0dTNdNzV6Z/lhRX0YXUafgPLFUh+gZMl761Gm4="
+  },
+  {
+    "Path": "github.com/google/uuid",
+    "Version": "v1.6.0",
+    "Sum": "h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=",
+    "GoModSum": "h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo="
+  },
+  {
+    "Path": "github.com/gorilla/mux",
+    "Version": "v1.8.1",
+    "Sum": "h1:TuBL49tXwgrFYWhqrNgrUNEY92u81SPhu7sTdzQEiWY=",
+    "GoModSum": "h1:AKf9I4AEqPTmMytcMc0KkNouC66V3BtZ4qD5fmWSiMQ="
+  },
+  {
+    "Path": "github.com/gorilla/schema",
+    "Version": "v1.4.1",
+    "Sum": "h1:jUg5hUjCSDZpNGLuXQOgIWGdlgrIdYvgQ0wZtdK1M3E=",
+    "GoModSum": "h1:Dg5SSm5PV60mhF2NFaTV1xuYYj8tV8NOPRo4FggUMnM="
+  },
+  {
+    "Path": "github.com/gorilla/websocket",
+    "Version": "v1.5.3",
+    "Sum": "h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aNNg=",
+    "GoModSum": "h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE="
+  },
+  {
+    "Path": "github.com/julienschmidt/httprouter",
+    "Version": "v1.3.0",
+    "Sum": "h1:U0609e9tgbseu3rBINet9P48AI/D3oJs4dN7jwJOQ1U=",
+    "GoModSum": "h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM="
+  },
+  {
+    "Path": "github.com/patrickmn/go-cache",
+    "Version": "v2.1.0+incompatible",
+    "Sum": "h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=",
+    "GoModSum": "h1:3Qf8kWWT7OJRJbdiICTKqZju1ZixQ/KpMGzzAfe6+WQ="
+  },
+  {
+    "Path": "github.com/pkg/errors",
+    "Version": "v0.9.1",
+    "Sum": "h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=",
+    "GoModSum": "h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0="
+  },
+  {
+    "Path": "github.com/rivo/uniseg",
+    "Version": "v0.4.7",
+    "Sum": "h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=",
+    "GoModSum": "h1:FN3SvrM+Zdj16jyLfmOkMNblXMcoc8DfTHruCPUcx88="
+  },
+  {
+    "Path": "github.com/robfig/cron/v3",
+    "Version": "v3.0.1",
+    "Sum": "h1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=",
+    "GoModSum": "h1:eQICP3HwyT7UooqI/z+Ov+PtYAWygg1TEWWzGIFLtro="
+  },
+  {
+    "Path": "github.com/russross/blackfriday/v2",
+    "Version": "v2.1.0",
+    "Sum": "h1:JIOH55/0cWyOuilr9/qlrm0BSXldqnqwMsf35Ld67mk=",
+    "GoModSum": "h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM="
+  },
+  {
+    "Path": "github.com/segmentio/ksuid",
+    "Version": "v1.0.4",
+    "Sum": "h1:sBo2BdShXjmcugAMwjugoGUdUV0pcxY5mW4xKRn3v4c=",
+    "GoModSum": "h1:/XUiZBD3kVx5SmUOl55voK5yeAbBNNIed+2O73XgrPE="
+  },
+  {
+    "Path": "github.com/shopspring/decimal",
+    "Version": "v1.4.0",
+    "Sum": "h1:bxl37RwXBklmTi0C79JfXCEBD1cqqHt0bbgBAGFp81k=",
+    "GoModSum": "h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME="
+  },
+  {
+    "Path": "github.com/spf13/pflag",
+    "Version": "v1.0.5",
+    "Sum": "h1:iy+VFUOCP1a+8yFto/drg2CJ5u0yRoB7fZw3DKv/JXA=",
+    "GoModSum": "h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg="
+  },
+  {
+    "Path": "gopkg.in/yaml.v3",
+    "Version": "v3.0.1",
+    "Sum": "h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=",
+    "GoModSum": "h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM="
+  }
+]
