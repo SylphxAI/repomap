@@ -5,9 +5,32 @@ mod evidence;
 pub(super) type Sources = HashMap<u32, Option<String>>;
 pub(super) fn refine(index: &Index, q: &str, terms: &crate::qterms::QueryTerms, hits: &mut Vec<SearchHit>, report: bool, limit: usize) {
     let mut files = Sources::new();
-    narrow(index, q, hits, &mut files);
+    let alternatives = narrow(index, q, hits, &mut files);
     if intent::request(q).is_some() {
         focus::expand(index, q, hits, limit, &mut files);
+    } else if report && !alternatives.is_empty() {
+        // A quoted operand can be evidence for a failing operation but not
+        // for its repair. Keep its owner, and offer at most one inspection
+        // site per file, after the first three results, in score order.
+        let mut seen = HashSet::new();
+        let mut inserts = vec![];
+        for (rank, start, end) in alternatives {
+            let slot = (rank + 1).max(3).min(hits.len());
+            if slot + inserts.len() >= limit || inserts.len() == 2 {
+                break;
+            }
+            let h = &hits[rank];
+            if hits.iter().any(|v| v.file == h.file && (v.start, v.end) == (start, end)) || !seen.insert(h.file.as_str()) {
+                continue;
+            }
+            let mut site = inspection(h, start, end);
+            site.score = hits[slot - 1].score;
+            inserts.push((slot, site));
+        }
+        for (slot, site) in inserts.into_iter().rev() {
+            hits.insert(slot, site);
+        }
+        hits.truncate(limit);
     } else if limit > 1 && report {
         if let Some((rank, site)) = operation(index, q, terms, hits, &mut files) {
             hits.insert(rank + 1, site);
@@ -16,17 +39,18 @@ pub(super) fn refine(index: &Index, q: &str, terms: &crate::qterms::QueryTerms, 
     }
 }
 
-fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
+fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) -> Vec<(usize, u32, u32)> {
+    let mut alternatives = vec![];
     let request = intent::request(q);
     if request.is_none() && q.len() <= 128 && !q.contains(['\n', '\r']) {
-        return;
+        return alternatives;
     }
     let evidence = evidence::Evidence::new(request.unwrap_or_else(|| q.lines().next().unwrap_or(q)), q);
     let positions = lines::locations(q);
     if !evidence.useful() && positions.is_empty() {
-        return;
+        return alternatives;
     }
-    for h in hits.iter_mut().take(10) {
+    for (rank, h) in hits.iter_mut().take(10).enumerate() {
         let Some(id) = h.id else { continue };
         let sym = &index.symbols[id as usize];
         if sym.end <= sym.start || sym.kind.is_container() {
@@ -60,16 +84,16 @@ fn narrow(index: &Index, q: &str, hits: &mut [SearchHit], files: &mut Sources) {
         if best.0 == 0 || tied {
             continue;
         }
-        if let Some((end, false)) = f.sites.span(best.1).filter(|(end, _)| *end <= sym.end) {
+        if let Some((end, predicate)) = f.sites.span(best.1).filter(|(end, _)| *end <= sym.end) {
             let span = (best.1, end);
-            // A unique matching line in a long report does not localize
-            // the rest of a multiline expression. Keep the enclosing unit
-            // unless the caller supplied a location or a direct edit request.
-            if span.0 == span.1 || request.is_some() || best.2 {
+            if request.is_none() && best.2 && best.0 != usize::MAX {
+                alternatives.push((rank, span.0, span.1));
+            } else if (!predicate || best.2) && (span.0 == span.1 || request.is_some() || best.2) {
                 (h.start, h.end) = span;
             }
         }
     }
+    alternatives
 }
 
 // A second location describes an operation inside a declaration.
@@ -137,22 +161,23 @@ fn operation(
         if start != end {
             continue;
         }
-        return Some((
-            rank,
-            SearchHit {
-                id: h.id,
-                scip: None,
-                file: h.file.clone(),
-                start,
-                end,
-                symbol: h.symbol.clone(),
-                score: h.score,
-                snippet: vec![],
-                matched: h.matched.clone(),
-            },
-        ));
+        return Some((rank, inspection(h, start, end)));
     }
     None
+}
+
+fn inspection(h: &SearchHit, start: u32, end: u32) -> SearchHit {
+    SearchHit {
+        id: h.id,
+        scip: None,
+        file: h.file.clone(),
+        start,
+        end,
+        symbol: h.symbol.clone(),
+        score: h.score,
+        snippet: vec![],
+        matched: h.matched.clone(),
+    }
 }
 
 #[cfg(test)]
@@ -193,5 +218,25 @@ mod tests {
         assert_eq!(i.search(q, &SearchOptions { limit: 1, ..Default::default() }).hits.len(), 1);
         std::fs::write(path, src.replace("result", "other")).unwrap();
         assert!(i.search(q, &SearchOptions::default()).hits.iter().all(|h| h.start != 2));
+    }
+
+    #[test]
+    fn quoted_operations_in_different_files_keep_both_owners_and_fit_the_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in ["load", "ship"] {
+            let src = format!("def {name}(data):\n    value = try_{name}(data)\n    return value\n");
+            std::fs::write(tmp.path().join(format!("{name}.py")), src).unwrap();
+        }
+        let index = Index::build(tmp.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let q = "load and ship fail\nFails with `try_load` and `try_ship` in this order";
+        for n in 2..=4 {
+            let hits = index.search(q, &SearchOptions { limit: n, ..Default::default() }).hits;
+            assert_eq!(hits.len(), n);
+            assert_ne!(hits[0].file, hits[1].file);
+            for (p, h) in hits.iter().enumerate() {
+                assert_eq!(h.file, hits[p % 2].file);
+                assert_eq!((h.start, h.end), if p < 2 { (1, 3) } else { (2, 2) });
+            }
+        }
     }
 }

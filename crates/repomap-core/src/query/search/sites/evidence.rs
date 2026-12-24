@@ -44,7 +44,7 @@ impl<'a> Evidence<'a> {
         static QUOTED: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r#"(?:`([^`\r\n]{2,160})`|"([^"\r\n]{2,160})"|'([^'\r\n]{2,160})')"#).unwrap());
         let quotes = QUOTED.captures_iter(query).take(16).filter_map(|c| c.iter().skip(1).flatten().next().map(|m| m.as_str())).collect();
-        Self { words: query_words(title), old: old_side(query.lines().next().unwrap_or(title)), quotes }
+        Self { words: query_words(title).into_iter().take(32).collect(), old: old_side(query.lines().next().unwrap_or(title)), quotes }
     }
 
     pub(super) fn useful(&self) -> bool {

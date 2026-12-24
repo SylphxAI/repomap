@@ -39,3 +39,51 @@ fn held_edit_latency() {
         times[499], times[949], times[999]
     );
 }
+
+#[test]
+fn overlays_match_clean_links_and_refuse_changed_declarations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for (path, code) in [
+        ("a.ts", "export function before(){return left()}\n"),
+        ("exports.ts", "export {right as remote} from './impl';\n"),
+        ("impl.ts", "export function left(){}\nexport function right(){}\n"),
+        ("z.ts", "export function after(){return left()}\n"),
+    ] {
+        fs::write(root.join(path), code).unwrap()
+    }
+    let buffer = root.join("main.ts");
+    let prefix = "import {remote as get} from './exports';\n";
+    fs::write(&buffer, format!("{prefix}function run(){{return left()}}\n")).unwrap();
+    let base = build(root);
+    let editor = base.edit_graph("main.ts").unwrap();
+    let run = base.by_name["run"][0];
+    for expression in ["get()", "left()+get()", "0", "left()"] {
+        let source = format!("{prefix}\nfunction run(){{\n return {expression};\n}}\n");
+        let view = editor.replace(&source).unwrap();
+        fs::write(&buffer, &source).unwrap();
+        let full = build(root);
+        if expression == "get()" {
+            assert_eq!(view.outgoing(run).next().unwrap().to, base.by_name["right"][0]);
+        }
+        macro_rules! same {
+            ($a:expr,$b:expr) => {
+                assert_eq!(serde_json::to_value($a).unwrap(), serde_json::to_value($b).unwrap())
+            };
+        }
+        for (i, s) in full.symbols.iter().enumerate() {
+            same!(view.symbol(i as u32), s);
+            same!(view.outgoing(i as u32).collect::<Vec<_>>(), full.sym_edges.iter().filter(|e| e.from as usize == i).collect::<Vec<_>>());
+            same!(view.incoming(i as u32).collect::<Vec<_>>(), full.sym_edges.iter().filter(|e| e.to as usize == i).collect::<Vec<_>>());
+        }
+        for i in 0..full.files.len() as u32 {
+            same!(view.dependencies(i).collect::<Vec<_>>(), full.file_edges.iter().filter(|e| e.from == i).collect::<Vec<_>>());
+            same!(view.dependents(i).collect::<Vec<_>>(), full.file_edges.iter().filter(|e| e.to == i).collect::<Vec<_>>());
+        }
+    }
+    for edit in ["function run(x){}", "function renamed(){}", "", "function run(){}\nfunction other(){}"] {
+        assert!(editor.replace(&format!("{prefix}{edit}\n")).is_err());
+    }
+    assert!(editor.replace("function run(){}\n").is_err());
+    assert!(editor.replace("").is_err());
+}

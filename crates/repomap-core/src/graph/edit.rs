@@ -40,7 +40,7 @@ impl Index {
             // FileFacts are dropped after assembly. Only forwarding modules
             // and Go method sets affect other files' call resolution.
             if i != file as usize && self.forwards[i].is_some() {
-                let source = std::fs::read_to_string(self.root.join(&entry.path))?;
+                let source = self.verified_source(i as u32)?;
                 let parsed = crate::parse::extract(&entry.path, entry.lang, &source);
                 ensure!(delta::forwarding(&parsed) == self.forwards[i], "forwarding changed; rebuild index");
                 facts.go = parsed.go;
