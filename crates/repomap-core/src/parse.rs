@@ -168,20 +168,33 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         .map(|b| format!("{b:02x}"))
         .collect();
     let mut facts = FileFacts { blob, digest: crate::surgery::digest(src), lang, lines, ..Default::default() };
-    if let Some(lang) = lang {
-        if lang == Lang::Kotlin {
-            // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
-            let fixed = kotlin_semicolons(src);
-            parse_code(lang, &fixed, &line_starts_of(&fixed, &line_starts, src), &mut facts);
-        } else {
-            parse_code(lang, src, &line_starts, &mut facts);
-        }
-    }
+    definitions(lang, src, &line_starts, &mut facts, true);
     if lang.is_some() || path.ends_with(".sql") {
         facts.contracts = crate::contracts::extract(path, src);
     }
     facts.chunks = build_chunks(path, src, &line_starts, &facts.symbols);
     facts
+}
+
+// A held graph edit does not produce search chunks, site maps, contracts or a
+// cache record. Keep the actual definition and binding passes identical.
+pub(crate) fn graph_facts(lang: Option<Lang>, src: &str) -> FileFacts {
+    let starts = line_starts(src);
+    let mut facts = FileFacts { lang, lines: starts.len() as u32, ..Default::default() };
+    definitions(lang, src, &starts, &mut facts, false);
+    facts
+}
+
+fn definitions(lang: Option<Lang>, src: &str, line_starts: &[usize], facts: &mut FileFacts, with_sites: bool) {
+    if let Some(lang) = lang {
+        if lang == Lang::Kotlin {
+            // Same lines, so symbol lines stay correct; see `kotlin_semicolons`.
+            let fixed = kotlin_semicolons(src);
+            parse_code(lang, &fixed, &line_starts_of(&fixed, line_starts, src), facts, with_sites);
+        } else {
+            parse_code(lang, src, line_starts, facts, with_sites);
+        }
+    }
 }
 
 /// Workaround for tree-sitter-kotlin 1.1.0 (upstream PRs #11 and #13 are not

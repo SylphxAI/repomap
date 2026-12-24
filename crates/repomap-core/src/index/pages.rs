@@ -31,11 +31,36 @@ pub struct Symbols {
     pages: Option<Box<Pages>>,
 }
 
+type Page = (Range<usize>, OnceLock<Box<[Slot]>>);
+
 struct Pages {
     data: Arc<Mmap>,
     nav: Range<usize>,
     count: usize,
-    rows: Vec<(Range<usize>, OnceLock<Vec<Symbol>>)>,
+    rows: Vec<Page>,
+}
+
+// A lookup used to materialize all 16 definitions (and their strings) per
+// process. Keep the existing wire format. Walk the variable-length records
+// once with borrowed strings, and own only definitions actually requested.
+struct Slot {
+    offset: usize,
+    value: OnceLock<Box<Symbol>>,
+}
+
+fn directory(page: &[u8]) -> postcard::Result<Box<[Slot]>> {
+    // Same field order and types as Symbol, with strings borrowed from page.
+    type View<'a> = (Option<usize>, Range<usize>, &'a str, Kind, u32, u32, u32, Option<&'a str>, Option<u32>, &'a str);
+    let (count, mut rest) = postcard::take_from_bytes::<usize>(page)?;
+    if !(1..=ROWS).contains(&count) {
+        return Err(postcard::Error::DeserializeBadEncoding);
+    }
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push(Slot { offset: page.len() - rest.len(), value: OnceLock::new() });
+        (_, rest) = postcard::take_from_bytes::<View<'_>>(rest)?;
+    }
+    Ok(entries.into_boxed_slice())
 }
 
 impl Symbols {
@@ -67,7 +92,7 @@ impl Symbols {
             Ok(offset - len..offset)
         };
         let nav = take()?;
-        let mut rows = Vec::new();
+        let mut rows = Vec::with_capacity(count.div_ceil(ROWS));
         for _ in 0..count.div_ceil(ROWS) {
             rows.push((take()?, OnceLock::new()));
         }
@@ -85,7 +110,9 @@ impl Symbols {
         let (span, slot) = p.rows.get(i / ROWS)?;
         // Only the pinned trusted publisher writes these pages. The loader
         // has checked the schema, content address and every section length.
-        slot.get_or_init(|| postcard::from_bytes(&p.data[span.clone()]).expect("corrupt trusted symbol page")).get(i % ROWS)
+        let page = &p.data[span.clone()];
+        let entry = slot.get_or_init(|| directory(page).expect("corrupt trusted symbol page")).get(i % ROWS)?;
+        Some(entry.value.get_or_init(|| Box::new(postcard::from_bytes(&page[entry.offset..]).expect("corrupt trusted symbol"))))
     }
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &Symbol> + DoubleEndedIterator {
         (0..self.len()).map(|i| &self[i])
@@ -135,5 +162,42 @@ impl DerefMut for Index {
     fn deref_mut(&mut self) -> &mut Navigation {
         let _ = self.deref();
         self.navigation.get_mut().unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mounted_symbols_only_own_requested_rows_and_round_trip_the_wire_format() {
+        let source = Symbols::owned(
+            (0..ROWS + 3)
+                .map(|i| Symbol {
+                    arity: i.checked_sub(1),
+                    bytes: i..5000 + i,
+                    name: format!("π{i}"),
+                    kind: Kind::Method,
+                    file: i as u32,
+                    start: 5,
+                    end: 130,
+                    owner: (i % 2 == 0).then(|| "Container".to_owned()),
+                    parent: (i > 0).then_some(0),
+                    signature: "text".repeat(i * 5),
+                })
+                .collect(),
+        );
+        let bytes = source.pack(&Navigation::default()).unwrap();
+        let mut map = memmap2::MmapMut::map_anon(bytes.len()).unwrap();
+        map.copy_from_slice(&bytes);
+        let mounted = Symbols::mount(Arc::new(map.make_read_only().unwrap()), 0..bytes.len(), source.len()).unwrap();
+        assert_eq!(mounted[ROWS - 1].name, source[ROWS - 1].name);
+        let rows = &mounted.pages.as_ref().unwrap().rows;
+        assert_eq!(rows[0].1.get().unwrap().iter().filter(|s| s.value.get().is_some()).count(), 1);
+        assert!(rows[1].1.get().is_none());
+        assert!(mounted.get(source.len()).is_none());
+        for (lhs, rhs) in mounted.iter().zip(source.iter()).rev() {
+            assert_eq!(postcard::to_stdvec(lhs).unwrap(), postcard::to_stdvec(rhs).unwrap());
+        }
     }
 }
