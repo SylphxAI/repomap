@@ -7,3 +7,5 @@ Each epoch: ceil(nonempty training queries / 32) steps. Sample two distinct none
 Require ≥5pp more complete, more multi, positive project balance over native; beat project-balanced control, Lattice and Sets in both complete and multi-file complete. Only if passed: refit on all, CI test frozen on open development reports and subjects. Require ≥5pp improvement and more multi on **both** long report panels and beat control; inspect subject shift. No performance or transfer claims from training screens.
 
 `python -B -m unittest test_portable test_lattice; mkdir portable; python -B portable_fit.py /path/to/lattice-matrices portable/screen.json`. `joint` = transfer. `balanced` = control. Same dependencies and receipt interpretation as Lattice.
+
+**Screen failed.** [Receipt](portable/screen.json): 1,195/1,922 complete, 221/661 multi vs native 1,108 and 191 and balanced control **1,207 and 231**. Balancing on its own looks interesting (above Sets by 3 complete and 2 multi on this heavily reused screen), but was not the registered candidate. No promotion of either arm or test on independent data.
