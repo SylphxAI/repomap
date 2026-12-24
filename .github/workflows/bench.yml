@@ -1,4 +1,4 @@
-name: Test a report-term interaction model on open DEV
+name: Screen reverse-call contracts on open Python DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -42,14 +42,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Score frozen term model
+      - name: Compare contract satisfaction to reverse-call expansion
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B tissue_eval.py target/release/repomap-features out
-          sha256sum tissue*.py tissue/* story_eval.py story_model.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B contracts_eval.py target/release/repomap-features out
+          sha256sum contracts*.py valueflow_eval.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
