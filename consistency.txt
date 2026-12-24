@@ -1,0 +1,80 @@
+baseline H cold vs warm {} {} abstain/fail 173 ['H000B', 'H000R', 'H001B'] offsites 0 []
+baseline C cold vs warm {} {} abstain/fail 187 ['C000B', 'C000R', 'C002B'] offsites 0 []
+baseline D cold vs warm {} {} abstain/fail 7 ['D0', 'D2', 'D3'] offsites 0 []
+candidate H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+candidate C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+candidate D cold vs warm {} {} abstain/fail 8 ['D0', 'D1', 'D2'] offsites 0 []
+ty H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+ty C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+ty D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyright H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyright C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyright D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+mypy H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+mypy C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+mypy D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyrefly H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyrefly C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+pyrefly D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+basedpyright H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+basedpyright C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+basedpyright D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+zuban H cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+zuban C cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+zuban D cold vs warm {} {} abstain/fail 0 [] offsites 0 []
+H cold baseline B candidate only / both / rival only / neither 89 11 0 0
+H cold baseline R candidate only / both / rival only / neither 87 13 0 0
+H cold ty B candidate only / both / rival only / neither 0 100 0 0
+H cold ty R candidate only / both / rival only / neither 0 100 0 0
+H cold pyright B candidate only / both / rival only / neither 0 100 0 0
+H cold pyright R candidate only / both / rival only / neither 0 100 0 0
+H cold mypy B candidate only / both / rival only / neither 0 100 0 0
+H cold mypy R candidate only / both / rival only / neither 0 100 0 0
+H cold pyrefly B candidate only / both / rival only / neither 0 100 0 0
+H cold pyrefly R candidate only / both / rival only / neither 0 100 0 0
+H cold basedpyright B candidate only / both / rival only / neither 0 100 0 0
+H cold basedpyright R candidate only / both / rival only / neither 0 100 0 0
+H cold zuban B candidate only / both / rival only / neither 0 100 0 0
+H cold zuban R candidate only / both / rival only / neither 0 100 0 0
+H warm baseline B candidate only / both / rival only / neither 89 11 0 0
+H warm baseline R candidate only / both / rival only / neither 87 13 0 0
+H warm ty B candidate only / both / rival only / neither 0 100 0 0
+H warm ty R candidate only / both / rival only / neither 0 100 0 0
+H warm pyright B candidate only / both / rival only / neither 0 100 0 0
+H warm pyright R candidate only / both / rival only / neither 0 100 0 0
+H warm mypy B candidate only / both / rival only / neither 0 100 0 0
+H warm mypy R candidate only / both / rival only / neither 0 100 0 0
+H warm pyrefly B candidate only / both / rival only / neither 0 100 0 0
+H warm pyrefly R candidate only / both / rival only / neither 0 100 0 0
+H warm basedpyright B candidate only / both / rival only / neither 0 100 0 0
+H warm basedpyright R candidate only / both / rival only / neither 0 100 0 0
+H warm zuban B candidate only / both / rival only / neither 0 100 0 0
+H warm zuban R candidate only / both / rival only / neither 0 100 0 0
+C cold baseline B candidate only / both / rival only / neither 97 3 0 0
+C cold baseline R candidate only / both / rival only / neither 100 0 0 0
+C cold ty B candidate only / both / rival only / neither 0 100 0 0
+C cold ty R candidate only / both / rival only / neither 0 100 0 0
+C cold pyright B candidate only / both / rival only / neither 0 100 0 0
+C cold pyright R candidate only / both / rival only / neither 0 100 0 0
+C cold mypy B candidate only / both / rival only / neither 5 95 0 0
+C cold mypy R candidate only / both / rival only / neither 0 100 0 0
+C cold pyrefly B candidate only / both / rival only / neither 0 100 0 0
+C cold pyrefly R candidate only / both / rival only / neither 0 100 0 0
+C cold basedpyright B candidate only / both / rival only / neither 0 100 0 0
+C cold basedpyright R candidate only / both / rival only / neither 0 100 0 0
+C cold zuban B candidate only / both / rival only / neither 0 100 0 0
+C cold zuban R candidate only / both / rival only / neither 0 100 0 0
+C warm baseline B candidate only / both / rival only / neither 97 3 0 0
+C warm baseline R candidate only / both / rival only / neither 100 0 0 0
+C warm ty B candidate only / both / rival only / neither 0 100 0 0
+C warm ty R candidate only / both / rival only / neither 0 100 0 0
+C warm pyright B candidate only / both / rival only / neither 0 100 0 0
+C warm pyright R candidate only / both / rival only / neither 0 100 0 0
+C warm mypy B candidate only / both / rival only / neither 5 95 0 0
+C warm mypy R candidate only / both / rival only / neither 0 100 0 0
+C warm pyrefly B candidate only / both / rival only / neither 0 100 0 0
+C warm pyrefly R candidate only / both / rival only / neither 0 100 0 0
+C warm basedpyright B candidate only / both / rival only / neither 0 100 0 0
+C warm basedpyright R candidate only / both / rival only / neither 0 100 0 0
+C warm zuban B candidate only / both / rival only / neither 0 100 0 0
+C warm zuban R candidate only / both / rival only / neither 0 100 0 0

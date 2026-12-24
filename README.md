@@ -63,3 +63,25 @@ Compare accuracy, diagnostics and resource distributions, not transient paths, c
 2026-12-24 UTC, independent evaluator wrk-t-4704-11717. Progress-ledger hashes in `commitment.json` (PG document 11:51:46) precede even PR creation (12:01:48). Pre-freeze reduction draft manifest `DRAFT` SHA-256 `562c56ae6242545141421b85b64cf85499473701e77138b317eec069b4f2710e` also progress-stamped while #228 open. `freeze.json` records the first merged feature PR to main (GitHub pull list filtered by head `SylphxAI:feat/python-binding-impact`; merged_at 12:18:21; the Git commit timestamp is earlier). Candidate's only parent is the exact baseline. No pre-freeze exposure of the holdout; no access to builder grading. Custody evidence is task isolation, private worker filesystem and server-timestamped content commitments, not hardware attestation.
 
 The evaluator parked for the delivery signal; worker-local scratch did not persist across that park. **Before any panel runs**, the same custodian recovered the committed scripts from private task history, regenerated the panel from bare Git, revalidated every provenance record and required every sealed byte to match the pre-freeze hashes (including provenance, inputs and labels); `reconstruct.py` additionally regenerated from the pinned selection. No substitution or change of seed. `contest.log` records those gates and the single invocation (runner also checks `SEAL` itself). `goldcheck.py` is an additional post-freeze check on the original labels, using direct AST slot consumption on all projected sites rather than `inspect`, with output in `goldcheck.txt`. Neither provenance check nor reduction executes project code. No search/retrieval tests, prior discovery targets, or builder-selected benchmark materials.
+
+### Receipt audit and reduction
+
+`launch.sh` is a record of the original launch (not the replication entry point): at that time `hold` contained the reduction draft now under `draft/`, and mining intermediates were in the parent directory. `RAW` SHA-256 `de95018b667c4391e40fd4f2809407786b4eb93fe7c5043e0fff78f92819bd4e` covers every per-edit receipt, archived in `c532146cd08a6a2f8ccb87325e43af94a5a4ccf4` before scoring. The pre-freeze draft is retained for comparison, **not** a second score. Only `score.py` differs from its draft: skip 628 blank mypy JSON output lines and, under the locked unclassified-code audit, recognize four mypy `misc` messages saying `gets multiple values for keyword argument` as binding errors, credited like `call-arg` (also separately counted in `rules.txt`, not four additional alarms). No contestant reruns. `tail.py` is post hoc, independently recomputes the warm best-rival interval by fully expanding draws and counts signs, no score or decision rule changes.
+
+For an integrity check including all saved reductions, use a clean copy of the archive and run from its root (GNU coreutils, bash). The three `draft/` files alongside `DRAFT` are historical only. `MANIFEST.sha256` covers all tracked files except itself.
+
+```sh
+set -eu
+sha256sum --quiet -c MANIFEST.sha256 LOCK SEAL RAW
+(cd draft && sha256sum --quiet -c DRAFT)
+python3 -B reconstruct.py
+python3 -B goldcheck.py >goldcheck.txt
+python3 -B audit.py >audit.txt
+python3 -B score.py >rules.txt
+python3 -B paired.py
+python3 -B consistency.py >consistency.txt
+python3 -B tail.py >tail.txt
+sha256sum --quiet -c MANIFEST.sha256
+```
+
+`audit.py` checks the schedule and receipts, explicit input file lists or full product argv, and reconciles candidate locations in `verification.python_calls` plus `diagnostics` to every static target site. `audit.txt` first examples are in schedule order; `rules.txt` uses input order. `consistency.py` compares cold and warm reductions except resource fields and rechecks edit counts, paired outcomes, sets and clearance. Exit 1 with diagnostics isn't a crash. Captured stderr was the product finding notice or a Pyrefly info count. The D rows in generic site-count fields compare to an empty placeholder; use D for non-clearance only, not site accuracy.

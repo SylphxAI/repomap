@@ -1,0 +1,29 @@
+baseline {'stages': 816, 'code 0': 738, 'checked': 378, 'skipped': 888, 'expected coverage': 2816, 'code 1': 78, 'stderr': 78}
+candidate {'stages': 816, 'code 1': 400, 'stderr': 400, 'checked': 2816, 'skipped': 16, 'expected coverage': 2816, 'located': 2816, 'unlocated': 0, 'extraneous': 0, 'code 0': 416}
+ty {'stages': 1632, 'code 0': 628, 'code 1': 1004}
+pyright {'stages': 1632, 'code 0': 628, 'code 1': 1004}
+mypy {'stages': 1632, 'code 0': 628, 'code 1': 1004}
+pyrefly {'stages': 1632, 'code 0': 628, 'stderr': 1632, 'code 1': 1004}
+basedpyright {'stages': 1632, 'code 0': 628, 'code 1': 1004}
+zuban {'stages': 1632, 'code 0': 628, 'code 1': 1004}
+rule basedpyright:reportCallIssue 2548 C055B after
+rule baseline:arity 214 C026B after
+rule candidate:arity 230 C026B after
+rule candidate:binding 682 C055B after
+rule mypy:call-arg 1756 C055B after
+rule mypy:misc-multiple 4 H065B after
+rule pyrefly:bad-argument-count 120 C010B after
+rule pyrefly:bad-keyword-argument 4 H065B after
+rule pyrefly:missing-argument 2632 H030R before
+rule pyrefly:unexpected-keyword 1118 C055B after
+rule pyrefly:unexpected-positional-argument 406 C069B after
+rule pyright:reportCallIssue 2548 C055B after
+rule ty:missing-argument 1396 H030R before
+rule ty:parameter-already-assigned 4 H065B after
+rule ty:positional-only-parameter-as-kwarg 80 C010B after
+rule ty:too-many-positional-arguments 322 C069B after
+rule ty:unknown-argument 1038 C055B after
+rule zuban:call-arg 1746 C055B after
+stderr baseline 'repomap: structural findings require review\n'
+stderr candidate 'repomap: structural findings require review\n'
+stderr pyrefly ' INFO 0 errors\n'

@@ -1,0 +1,10 @@
+H observed ns, best rival -17436641 ty
+largest warm review latencies (ms)
+candidate [(61.25174, 'H031R'), (48.691626, 'H094R'), (42.919863, 'H093B'), (40.744441, 'H025R'), (39.666119, 'H006B')]
+ty [(92.06486, 'H093R'), (65.282622, 'H006B'), (60.356504, 'H053R'), (59.316338, 'H033B'), (58.67231, 'H075R')]
+paired ms (point, 2.5%, 97.5%) [-17.436641, -43.373234, 1.935402] candidate lower/equal/higher draws 9427 0 573 best by draw {'ty': 10000}
+C observed ns, best rival -24095576 ty
+largest warm review latencies (ms)
+candidate [(72.415394, 'C090R'), (66.49696, 'C080R'), (65.149684, 'C077B'), (47.2985, 'C097B'), (45.694127, 'C029R')]
+ty [(154.273091, 'C000B'), (96.26509, 'C090R'), (89.24526, 'C097B'), (65.431308, 'C071B'), (63.788735, 'C031R')]
+paired ms (point, 2.5%, 97.5%) [-24.095576, -108.578964, 3.205724] candidate lower/equal/higher draws 8929 0 1071 best by draw {'ty': 10000}
