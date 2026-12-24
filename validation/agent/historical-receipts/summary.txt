@@ -1,0 +1,6 @@
+physical 32 {'prompt_tokens': 32749, 'completion_tokens': 725, 'total_tokens': 33474}
+old Counter({'format': 4, 'location': 4}) visible 4 {'prompt_tokens': 14096, 'completion_tokens': 295, 'total_tokens': 14391}
+current Counter({'format': 4, 'location': 3, 'invalid': 1}) visible 4 {'prompt_tokens': 14096, 'completion_tokens': 295, 'total_tokens': 14391}
+budgeted Counter({'format': 6, 'location': 2}) visible 1 {'prompt_tokens': 5555, 'completion_tokens': 299, 'total_tokens': 5854}
+current vs old Counter({'tie': 8}) identical prompts 8
+budgeted vs current Counter({'tie': 8}) identical prompts 1
