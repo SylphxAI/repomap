@@ -1,0 +1,3 @@
+# Direct interval ranker below the gate
+
+[Open DEV run](https://github.com/SylphxAI/repomap/actions/runs/51583483642) | [pre-run design](../../INTERVAL.md). Ten raw slots, old-side tasks only. No path changes. On reports, any exact old hunk in ten goes 4→5/70 (+1.4pp); Python 6→13/182 (+3.85pp). Both short of +5pp. Multi any exact 4→5 and 2→5 but complete old multi still zero. Overlap any 34→37 and 78→82. Subjects 16→43/439 exact any, 10→27 multi any. Across these three panels **not one** exact multi-line hunk, despite the pool covering 44/191 such labels on Python alone. No promotion or blind evaluation. `subject_diag` uses the same fixes as the first report panel with different queries. See JSON for paired counts and timing exclusions in design.
