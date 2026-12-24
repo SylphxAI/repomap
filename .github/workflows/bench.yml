@@ -1,10 +1,9 @@
-name: Frozen Python development transfer
+name: Short subject transfer and graph ablation
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
   PYTHONHASHSEED: 0
 permissions:
-  issues: read
   contents: read
 jobs:
   transfer:
@@ -32,16 +31,15 @@ jobs:
           cargo test --release --locked
           mkdir out
           { git rev-parse HEAD; git version; rustc -Vv; python -V; python -m pip freeze; sha256sum target/release/repomap-features ../../scripts/dev_localization.tsv; } > out/refs.log
-      - name: Score frozen model on Python DEV
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Compare bounded retrieval features on open subjects
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B python_transfer.py target/release/repomap-features out
-          sha256sum python_dev/manifest.jsonl results/51542324247/model.json out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B short.py target/release/repomap-features out
+          sha256sum subject_dev.py training.py out/model.json out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
             validation/train/out/refs.log
+            validation/train/out/model.json

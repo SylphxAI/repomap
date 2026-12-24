@@ -2,6 +2,7 @@
 //! what order. Only the leading distinct files pay for source-level features.
 mod lines;
 mod positions;
+mod ownership;
 mod terms;
 
 use repomap_core::{graph::parent_dir, index::Role, query::SearchHit, BuildOptions, Index, SearchOptions};
@@ -146,12 +147,19 @@ fn collect(index: &Index, query: &str) -> Value {
         }
     }
     let q = Terms::new(index, query, &files);
+    let evidence = ownership::evidence(index, query);
     let rows = files
         .iter()
         .enumerate()
         .map(|(i, f)| {
             let lines = if i < DETAILED { lines::candidates(index, f, &q) } else { vec![] };
-            json!({"path": f.hits[0].1.file, "x": file_features(index, &files, i, &q), "lines": lines})
+            let mut x = file_features(index, &files, i, &q);
+            if let Some(row) = evidence.get(&f.id) {
+                for (j, v) in row.iter().enumerate() {
+                    x[format!("graph_{j}")] = json!(v);
+                }
+            }
+            json!({"path": f.hits[0].1.file, "x": x, "lines": lines})
         })
         .collect::<Vec<_>>();
     let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();

@@ -11,7 +11,7 @@ from scipy.optimize import minimize
 from scipy.special import softmax
 
 
-def _design(files):
+def _design(files, graph=False):
     n = len(files)
     rank = np.arange(1., n + 1.)
     prior = -np.log(rank)
@@ -53,7 +53,10 @@ def _design(files):
                 'content', 'best_line', 'body_only', 'coverage'):
         v = col(key)
         out.extend((np.sqrt(v), relative(v)))
-    for key in views.KEYS:
+    keys = list(views.KEYS)
+    if graph:
+        keys.extend(f'graph_{j}' for j in range(8))
+    for key in keys:
         v = col(key)
         out.extend((np.sqrt(v), relative(v)))
     name = relative(np.maximum(col('symbol_best'), col('stem')))
@@ -96,7 +99,7 @@ def _relations(files, anchor):
     return np.asarray(rows, dtype=float)
 
 
-def fit(rows):
+def fit(rows, graph=False):
     """Jointly fit unconditional and companion choices with a rank offset.
 
     Each true file competes against negatives, never against its partners.
@@ -122,7 +125,7 @@ def fit(rows):
         if complete:
             total += w
             multi += w * (len(pos) > 1)
-        prior, x = _design(files)
+        prior, x = _design(files, graph)
         neg = [i for i in range(len(files)) if i not in pos]
         paired = 1 < len(pos) <= 10
         # One anchor per positive, cycling in retrieval order, bounds cost.
@@ -172,7 +175,7 @@ def fit(rows):
     result = minimize(objective, np.zeros(matrix.shape[1]), jac=True, method='L-BFGS-B')
     if not result.success:
         raise RuntimeError('file choice optimizer failed')
-    return {'weights': (result.x[:len(scale)] / scale).tolist(),
+    return {'graph': graph, 'weights': (result.x[:len(scale)] / scale).tolist(),
             'pair': (result.x[len(scale):] * 1.5).tolist(),
             'mix': float(min(.6, (multi + 1.) / (total + 5.)))}
 
@@ -182,7 +185,7 @@ def rank(model, row):
     files = row['files']
     if len(files) < 2 or not model['weights']:
         return [f['path'] for f in files]
-    prior, x = _design(files)
+    prior, x = _design(files, model.get('graph', False))
     # Retain part of the unmodified retrieval prior under query shift.
     scores = prior + .85 * (x @ model['weights'])
     order, contexts = [], []

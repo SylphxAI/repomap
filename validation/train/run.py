@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import dev_localization as dev
 
 
-def capture(binary, files, cases):
+def capture(binary, files, cases, paths_only=False):
     with TemporaryDirectory() as home:
         root = Path(home) / 'source'
         for path, data in files.items():
@@ -36,11 +36,14 @@ def capture(binary, files, cases):
         rows = [json.loads(r) for r in raw.splitlines()]
         dev.require(len(rows) == len(cases), 'wrong response count')
         for row, (q, gold) in zip(rows, cases):
-            row['features'] = regions.capture(q, files, {'raw':row['raw']})
+            dev.require(all(h["path"] in files for h in row["files"] + row["raw"]), "bad hit")
             row['files'] = [dict(path=f['path'], x=f['x']) for f in row['files']]
-            views.augment(q, files, row['files'])
+            if not paths_only:
+                row['features'] = regions.capture(q, files, {'raw':row['raw']})
+                views.augment(q, files, row['files'])
+            else:
+                del row['raw']
             del row['positions']
-            dev.require(all(h['path'] in files for h in row['files'] + row['raw']), 'bad hit')
             dev.require(gold.keys() <= files.keys(), 'bad labels')
             row['gold'] = gold
         return rows
