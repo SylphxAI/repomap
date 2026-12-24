@@ -1,4 +1,4 @@
-name: Screen exact reader highlights on open DEV
+name: Screen report-trained file retrieval on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -29,7 +29,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install --only-binary=:all: -r requirements.txt
-          python -m pip install --only-binary=:all: tokenizers==0.22.1 transformers==4.57.3 safetensors==0.6.2 networkx jinja2 sympy==1.14.0
+          python -m pip install --only-binary=:all: tokenizers==0.22.1 transformers==4.57.3 safetensors==0.6.2 networkx jinja2 sympy==1.14.0 lightgbm==4.6.0
           python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
           python -m pip check
           python -B -m unittest -v
@@ -42,19 +42,19 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Fit and evaluate bounded highlights
+      - name: Fit and evaluate issue model
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
-          WITNESS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B mosaic_eval.py target/release/repomap-features out
-          sha256sum mosaic*.py ribbons.py paired.py issue/reports.py constellation*.py intent_eval.py python_dev/panel.py run.py native.py subject_dev.py training.py out/summary.json out/model.safetensors >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B story_eval.py target/release/repomap-features out
+          sha256sum story*.py story_digest.json mosaic*.py ribbons.py paired.py issue/reports.py constellation*.py intent_eval.py python_dev/panel.py run.py native.py subject_dev.py training.py out/summary.json out/first.txt out/stack.txt >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
             validation/train/out/refs.log
-            validation/train/out/model.safetensors
+            validation/train/out/first.txt
+            validation/train/out/stack.txt
