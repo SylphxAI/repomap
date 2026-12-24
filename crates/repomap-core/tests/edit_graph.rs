@@ -20,7 +20,7 @@ fn held_edit_latency() {
     let entry = base.by_name["entry"][0];
     let targets = [base.by_name["target0"][0], base.by_name["target1999"][0]];
     let begin = Instant::now();
-    let mut editor = base.edit_graph("entry.py").unwrap();
+    let editor = base.edit_graph("entry.py").unwrap();
     let setup = begin.elapsed();
     let mut times = Vec::with_capacity(1000);
     for i in 1..=1000 {
@@ -34,5 +34,8 @@ fn held_edit_latency() {
         assert!(view.incoming(targets[1 - i % 2]).all(|e| e.from != entry));
     }
     times.sort_unstable();
-    eprintln!("2001 files, 1000 alternating replacements including parse; editor setup {setup:?}; p50 {:?}, p95 {:?}, max {:?}", times[499], times[949], times[999]);
+    eprintln!(
+        "2001 files, 1000 alternating replacements including parse; editor setup {setup:?}; p50 {:?}, p95 {:?}, max {:?}",
+        times[499], times[949], times[999]
+    );
 }
