@@ -13,9 +13,11 @@ All get the same diagnostic and ≤400-unit example excerpt, same prompt scaffol
 
 Primary joint bar for focus vs **both** lexical and context: ≥30% fewer total inference tokens and more solved, paired package bootstrap lower 95% limit for solve difference above zero in each (20k draws with replacement of the 35 packages, case-weighted, seed 3840; pointwise, exploratory). Report compact with the same accounting; without a solve advantage over compact, no evidence that search itself helps. Publish redacted receipts with private SHA commitments plus replay checks, including invalid outcomes. No generalization to other packages, languages, models or longer edits from one public repository.
 
-Follow PANEL.md, build `cargo build --release --locked -p sylphx-repomap` at `2.0.0` and `bf30095195bae336dd903906f4d25e7a92a44010` respectively (OLD, NEW absolute binary paths). With `../serve7.sh` running:
+Follow PANEL.md, build `cargo build --release --locked -p sylphx-repomap` at `f1ae924b00324149ce53b9a07256b5a65618d17b` (2.0.0) and `bf30095195bae336dd903906f4d25e7a92a44010` respectively (OLD, NEW absolute binary paths). With `../serve7.sh` running:
 
 ```
 python3 -B smoke.py "$OLD" "$NEW"
 python3 -B experiment.py "$D" "$OLD" "$NEW"
 ```
+
+Analysis locked while inference in progress, before scoring or examining outputs. `python3 -B receipts.py "$D" "$OLD" "$NEW"` replays each retrieval, menu and prompt using the collection binaries, then checks the recorded model action. Run in a clean directory without `episodes.json` when generating new receipts. With the published file, `python3 -B receipts.py` reproduces the aggregates directly. The percentile interval uses ranks 500 and 19,500 (one-based; two-sided 95%), counting every case in a redrawn package once per draw of that package. Savings = 1 − (sum of all focus usage)/(sum of all comparator usage). No winsorization, retries or dropped cases. Private record hashes cover LF-terminated serialized episodes including model response metadata; reproduction on another runtime need not be bit identical.
