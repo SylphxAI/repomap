@@ -106,7 +106,7 @@ def extract(args,i):
             rows = []
             for k,p in enumerate(paths):
                 if p in index.docs and q.words:
-                    if not np.array_equal(z[k,:len(q.words),:NX],encode(np.asarray(interactions(index.docs[p],q)))):
+                    if not np.array_equal(z[k,:len(q.words),:NX],encode(np.asarray(interactions(index.docs[p],q),dtype=np.float32))):
                         raise ValueError('term drift')
                 if p not in cache:
                     cache[p] = Source(files[p])
