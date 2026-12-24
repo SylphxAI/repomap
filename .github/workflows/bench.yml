@@ -1,4 +1,4 @@
-name: Structural gap projection on open DEV
+name: Local residual evidence on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -36,14 +36,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Measure structural transfers
+      - name: Measure within-project calibration
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B analogy_eval.py target/release/repomap-features out
-          sha256sum analogy.py analogy_eval.py views.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B channel_eval.py target/release/repomap-features out
+          sha256sum channel.py channel_eval.py intent.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
