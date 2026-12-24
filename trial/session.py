@@ -34,13 +34,11 @@ class Mcp:
         raise EOFError
 
     def context(self,q,buffer):
-        args = dict(query=q,limit=10)
+        args = dict(query=q,limit=10,format="json")
         if engine=='candidate':
             args['live'] = True
             if buffer:
                 args['buffer'] = buffer
-        else:
-            args['format'] = 'json'
         result = self.call('tools/call',dict(name='context',arguments=args))
         if result.get('isError'):
             raise RuntimeError('tool')
