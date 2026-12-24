@@ -1,8 +1,6 @@
-"""Capture history and public DEV features, returning only aggregate results."""
+"""Capture open training issues and public DEV features, returning only aggregate results."""
 
 import argparse
-import gzip
-import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,7 +9,8 @@ from tempfile import TemporaryDirectory
 
 import learn
 from issue import reports
-import history
+import regions, views
+import paired
 import transfer
 from collections import Counter
 import training
@@ -36,22 +35,34 @@ def capture(binary, files, cases):
         raw = dev.run(binary, root, cwd=home, env=env, input=b''.join(requests))
         rows = [json.loads(r) for r in raw.splitlines()]
         dev.require(len(rows) == len(cases), 'wrong response count')
-        for row, (_, gold) in zip(rows, cases):
+        for row, (q, gold) in zip(rows, cases):
+            row['features'] = regions.capture(q, files, {'raw':row['raw']})
+            row['files'] = [dict(path=f['path'], x=f['x']) for f in row['files']]
+            views.augment(q, files, row['files'])
+            del row['positions']
             dev.require(all(h['path'] in files for h in row['files'] + row['raw']), 'bad hit')
             dev.require(gold.keys() <= files.keys(), 'bad labels')
             row['gold'] = gold
         return rows
 
 
-def emit(stream, repo, row):
-    print(json.dumps(dict(repo=repo, **row), allow_nan=False, separators=(',', ':')), file=stream)
+def score(rows, model, counts):
+    transfer.evaluate(model['files'], rows, counts['paths'])
+    for row in rows:
+        predicted = regions.predict(model['lines'], row['features'])
+        paired.update(counts['spans'], row['raw'], predicted, row['gold'])
 
 
-def score(data, model):
-    counts = Counter()
-    with gzip.open(data, 'rt') as stream:
-        transfer.evaluate(model, map(json.loads, stream), counts)
-    return transfer.summarize(counts)
+def fit(rows):
+    return dict(files=transfer.fit(rows), lines=regions.fit([(r['features'],r['gold']) for r in rows]))
+
+
+def totals():
+    return dict(paths=Counter(), spans=Counter())
+
+
+def summary(counts):
+    return dict(paths=transfer.summarize(counts['paths']), spans=counts['spans'])
 
 
 def train(binary, scratch, out):
@@ -63,43 +74,37 @@ def train(binary, scratch, out):
         if len(rows) % 25 == 0:
             print('collecting training snapshot', len(rows), flush=True)
         for row in capture(binary, files, cases):
-            hits = [dict(path=f['path'], x=f['x']) for f in row['files']]
-            history.add(lambda *args: training.git(directory, *args), base, hits)
-            rows.append(dict(repo=repo, files=hits, gold=row['gold']))
+            rows.append(dict(repo=repo, **row))
     dev.require(len(rows) == 472, 'wrong training count')
-    counts = Counter()
+    counts = totals()
     for train_set, valid in learn.folds(rows):
-        transfer.evaluate(transfer.fit(train_set), valid, counts)
-    model = transfer.fit(rows)
+        score(valid, fit(train_set), counts)
+    model = fit(rows)
     (out / 'model.json').write_text(json.dumps(model, indent=2, allow_nan=False))
-    return transfer.summarize(counts), model
+    return summary(counts), model
 
 
 def evaluate(binary, scratch, model):
     tasks = dev.pins()
     dev.require(len(tasks) == 82, 'DEV drift')
-    data = {'report': scratch / 'report.gz', 'subject': scratch / 'subject.gz'}
-    with (gzip.open(data['report'], 'wt', compresslevel=1) as reports,
-          gzip.open(data['subject'], 'wt', compresslevel=1) as subjects):
-        for repo, scope in dev.SCOPES.items():
-            shard = [p for p in tasks if p['repo'] == repo]
-            with TemporaryDirectory(dir=scratch) as directory:
-                git = dev.fetch(repo, shard, directory, depth=350)
-                for pin in shard:
-                    files, changed, subject = dev.snapshot(git, pin)
-                    before = dev.source_tree(git, pin['parent'], scope)
-                    after = dev.source_tree(git, pin['fix'], scope)
-                    gold = {p: training.ranges(directory, before[p], after[p]) for p in sorted(changed)}
-                    queries = [dev.report(pin, None), subject]
-                    for q in queries:
-                        dev.require(q and not q.startswith('-') and '\0' not in q, 'unsafe query')
-                        dev.require(not any(Path(p).name.lower() in q.lower() for p in gold), 'target filename')
-                    a, b = capture(binary, files, [(q, gold) for q in queries])
-                    for row in (a, b):
-                        history.add(git, pin['parent'], row['files'])
-                    emit(reports, repo, a)
-                    emit(subjects, repo, b)
-    return {k: score(v, model) for k, v in data.items()}
+    data = {'report': totals(), 'subject': totals()}
+    for repo, scope in dev.SCOPES.items():
+        shard = [p for p in tasks if p['repo'] == repo]
+        with TemporaryDirectory(dir=scratch) as directory:
+            git = dev.fetch(repo, shard, directory)
+            for pin in shard:
+                files, changed, subject = dev.snapshot(git, pin)
+                before = dev.source_tree(git, pin['parent'], scope)
+                after = dev.source_tree(git, pin['fix'], scope)
+                gold = {p: training.ranges(directory, before[p], after[p]) for p in sorted(changed)}
+                queries = [dev.report(pin, None), subject]
+                for q in queries:
+                    dev.require(q and not q.startswith('-') and '\0' not in q, 'unsafe query')
+                    dev.require(not any(Path(p).name.lower() in q.lower() for p in gold), 'target filename')
+                a, b = capture(binary, files, [(q, gold) for q in queries])
+                score([a], model, data['report'])
+                score([b], model, data['subject'])
+    return {k: summary(v) for k,v in data.items()}
 
 
 def main():

@@ -5,6 +5,7 @@ path components are used solely for equality tests within the current list.
 """
 from collections import Counter
 
+import views
 import numpy as np
 from scipy.optimize import minimize
 from scipy.special import softmax
@@ -52,8 +53,9 @@ def _design(files):
                 'content', 'best_line', 'body_only', 'coverage'):
         v = col(key)
         out.extend((np.sqrt(v), relative(v)))
-    out.extend((log('h_count'), log('h_heat'), col('h_recent'),
-                np.sqrt(col('h_leaders')), relative(col('h_leaders'))))
+    for key in views.KEYS:
+        v = col(key)
+        out.extend((np.sqrt(v), relative(v)))
     name = relative(np.maximum(col('symbol_best'), col('stem')))
     evidence = relative(col('coverage'))
     # Small, more heavily regularized interaction block. In particular a
@@ -87,12 +89,10 @@ def _relations(files, anchor):
         same = d == directory
         sibling = not same and (d == parent or directory == p or (p and p == parent))
         opposite = a.get('test', 0) != x.get('test', 0)
-        affinity = f['history'][anchor] if 'history' in f else 0.
         rows.append((same, bool(sibling), bool(ext and ext == e), bool(stem and stem == s),
                      opposite, same and opposite, same * x.get('core', 0),
                      same * x.get('score_ratio', 0),
-                     np.log1p(x.get('first_link', 0)) if anchor == 0 else 0.,
-                     affinity > 0., np.sqrt(affinity)))
+                     np.log1p(x.get('first_link', 0)) if anchor == 0 else 0.))
     return np.asarray(rows, dtype=float)
 
 
@@ -137,7 +137,7 @@ def fit(rows):
                 if conditional:
                     contexts.append(_relations(files, pos[k - 1])[ids])
                 else:
-                    contexts.append(np.zeros((len(ids), 11)))
+                    contexts.append(np.zeros((len(ids), 9)))
 
     features = np.vstack(blocks)
     scale = np.maximum(.35, features.std(axis=0))

@@ -53,3 +53,18 @@ features are conditional on information available in each shallow DAG.
 Primary: every gold file within ten paths on open DEV reports. Check
 whole-project folds, multi-file subset, top-one, MRR and subjects as well.
 No blind evaluation or product change on a small or inconsistent effect.
+
+## Query views and interval transfer
+
+Two independent estimators sharing the 472 training captures; no history
+features (as in `b0e8913`). `VIEWS.md`: add candidate source features to
+`transfer.py`, saturating and comparing with the strongest observed evidence
+for each view. Primary every path in ten on 82 open DEV issue reports. Check
+whole-project folds, multi-file, top-one, MRR and subjects as before.
+`REGIONS.md`: independently keep original file ranking and select exact points
+versus full spans on ten raw hits. Primary any exact on open DEV reports with
+at least one old-side interval. Check any overlap, multi, all old intervals,
+slots and predicted widths, as well as subject and held-out project folds.
+Multi counts tasks with multiple changed files, not necessarily multiple
+files with replaced lines. These are separate comparisons, **not** an estimate
+of a combined ranker. Do not promote marginal or inconsistent effects.

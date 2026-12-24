@@ -1,5 +1,8 @@
 name: Open issue training transfer
 on: workflow_dispatch
+env:
+  OPENBLAS_NUM_THREADS: 1
+  PYTHONHASHSEED: 0
 permissions:
   issues: read
   contents: read
