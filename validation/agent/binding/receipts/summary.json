@@ -1,0 +1,450 @@
+{
+  "multi": {
+    "arms": {
+      "new": {
+        "action:edit": 61,
+        "action:invalid": 47,
+        "action:skip": 49,
+        "calls": 157,
+        "correct_edit": 4,
+        "correct_skip": 23,
+        "cover": 20,
+        "generated": 2539,
+        "ideal_edit_all": 8,
+        "prompt": 15360,
+        "required": 75,
+        "result:binding": 1,
+        "result:invalid": 11,
+        "result:locations": 11,
+        "result:pass": 1,
+        "solved": 1,
+        "source:diagnostics": 19,
+        "source:files": 5,
+        "tasks": 24,
+        "tokens": 17899,
+        "visible": 70
+      },
+      "old": {
+        "action:edit": 87,
+        "action:invalid": 57,
+        "action:skip": 54,
+        "calls": 198,
+        "correct_edit": 4,
+        "correct_skip": 30,
+        "cover": 24,
+        "generated": 3058,
+        "ideal_edit_all": 4,
+        "prompt": 19294,
+        "required": 75,
+        "result:binding": 1,
+        "result:invalid": 12,
+        "result:locations": 10,
+        "result:pass": 1,
+        "solved": 1,
+        "source:files": 24,
+        "tasks": 24,
+        "tokens": 22352,
+        "visible": 75
+      },
+      "rg": {
+        "action:edit": 104,
+        "action:invalid": 77,
+        "action:skip": 62,
+        "calls": 243,
+        "correct_edit": 4,
+        "correct_skip": 37,
+        "cover": 24,
+        "generated": 4065,
+        "ideal_edit_all": 0,
+        "prompt": 23620,
+        "required": 75,
+        "result:invalid": 13,
+        "result:locations": 11,
+        "solved": 0,
+        "source:literal": 24,
+        "tasks": 24,
+        "tokens": 27685,
+        "visible": 75
+      }
+    },
+    "vs": {
+      "old": {
+        "modules": 17,
+        "saving_pct": 19.922,
+        "solve_pp": 0.0,
+        "tie": 24
+      },
+      "rg": {
+        "modules": 17,
+        "saving_pct": 35.348,
+        "solve_pp": 4.167,
+        "tie": 23,
+        "win": 1
+      }
+    }
+  },
+  "pooled": {
+    "arms": {
+      "new": {
+        "action:edit": 173,
+        "action:invalid": 63,
+        "action:skip": 117,
+        "calls": 353,
+        "correct_edit": 25,
+        "correct_skip": 43,
+        "cover": 79,
+        "generated": 4127,
+        "ideal_edit_all": 53,
+        "prompt": 35026,
+        "required": 226,
+        "result:arguments": 8,
+        "result:binding": 13,
+        "result:duplicate": 1,
+        "result:invalid": 21,
+        "result:locations": 37,
+        "result:pass": 4,
+        "solved": 4,
+        "source:diagnostics": 72,
+        "source:files": 12,
+        "tasks": 84,
+        "tokens": 39153,
+        "visible": 220
+      },
+      "old": {
+        "action:edit": 263,
+        "action:invalid": 89,
+        "action:skip": 159,
+        "calls": 511,
+        "correct_edit": 25,
+        "correct_skip": 87,
+        "cover": 84,
+        "generated": 5690,
+        "ideal_edit_all": 29,
+        "prompt": 50895,
+        "required": 226,
+        "result:arguments": 3,
+        "result:binding": 7,
+        "result:invalid": 28,
+        "result:locations": 42,
+        "result:pass": 4,
+        "solved": 4,
+        "source:files": 84,
+        "tasks": 84,
+        "tokens": 56585,
+        "visible": 226
+      },
+      "rg": {
+        "action:edit": 325,
+        "action:invalid": 124,
+        "action:skip": 176,
+        "calls": 625,
+        "correct_edit": 25,
+        "correct_skip": 105,
+        "cover": 84,
+        "generated": 7857,
+        "ideal_edit_all": 20,
+        "prompt": 62055,
+        "required": 226,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:invalid": 28,
+        "result:locations": 45,
+        "result:pass": 3,
+        "solved": 3,
+        "source:literal": 84,
+        "tasks": 84,
+        "tokens": 69912,
+        "visible": 226
+      }
+    },
+    "vs": {
+      "old": {
+        "modules": 54,
+        "saving_pct": 30.807,
+        "solve_pp": 0.0,
+        "tie": 84
+      },
+      "rg": {
+        "modules": 54,
+        "saving_pct": 43.997,
+        "solve_pp": 1.19,
+        "tie": 83,
+        "win": 1
+      }
+    }
+  },
+  "primary": {
+    "arms": {
+      "new": {
+        "action:edit": 128,
+        "action:invalid": 54,
+        "action:skip": 93,
+        "calls": 275,
+        "correct_edit": 6,
+        "correct_skip": 43,
+        "cover": 59,
+        "generated": 3406,
+        "ideal_edit_all": 33,
+        "prompt": 27029,
+        "required": 148,
+        "result:arguments": 5,
+        "result:binding": 8,
+        "result:duplicate": 1,
+        "result:invalid": 17,
+        "result:locations": 32,
+        "result:pass": 1,
+        "solved": 1,
+        "source:diagnostics": 55,
+        "source:files": 9,
+        "tasks": 64,
+        "tokens": 30435,
+        "visible": 142
+      },
+      "old": {
+        "action:edit": 220,
+        "action:invalid": 79,
+        "action:skip": 134,
+        "calls": 433,
+        "correct_edit": 6,
+        "correct_skip": 87,
+        "cover": 64,
+        "generated": 4955,
+        "ideal_edit_all": 9,
+        "prompt": 42898,
+        "required": 148,
+        "result:binding": 3,
+        "result:invalid": 23,
+        "result:locations": 37,
+        "result:pass": 1,
+        "solved": 1,
+        "source:files": 64,
+        "tasks": 64,
+        "tokens": 47853,
+        "visible": 148
+      },
+      "rg": {
+        "action:edit": 279,
+        "action:invalid": 115,
+        "action:skip": 153,
+        "calls": 547,
+        "correct_edit": 6,
+        "correct_skip": 105,
+        "cover": 64,
+        "generated": 7125,
+        "ideal_edit_all": 0,
+        "prompt": 54058,
+        "required": 148,
+        "result:invalid": 24,
+        "result:locations": 40,
+        "solved": 0,
+        "source:literal": 64,
+        "tasks": 64,
+        "tokens": 61183,
+        "visible": 148
+      }
+    },
+    "vs": {
+      "old": {
+        "ci95": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            24.236,
+            48.999
+          ]
+        ],
+        "modules": 43,
+        "saving_pct": 36.399,
+        "solve_pp": 0.0,
+        "tie": 64
+      },
+      "rg": {
+        "ci95": [
+          [
+            0.0,
+            5.357
+          ],
+          [
+            39.332,
+            60.581
+          ]
+        ],
+        "modules": 43,
+        "saving_pct": 50.256,
+        "solve_pp": 1.562,
+        "tie": 63,
+        "win": 1
+      }
+    }
+  },
+  "simple": {
+    "arms": {
+      "new": {
+        "action:edit": 45,
+        "action:invalid": 9,
+        "action:skip": 24,
+        "calls": 78,
+        "correct_edit": 19,
+        "cover": 20,
+        "generated": 721,
+        "ideal_edit_all": 20,
+        "prompt": 7997,
+        "required": 78,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:invalid": 4,
+        "result:locations": 5,
+        "result:pass": 3,
+        "solved": 3,
+        "source:diagnostics": 17,
+        "source:files": 3,
+        "tasks": 20,
+        "tokens": 8718,
+        "visible": 78
+      },
+      "old": {
+        "action:edit": 43,
+        "action:invalid": 10,
+        "action:skip": 25,
+        "calls": 78,
+        "correct_edit": 19,
+        "cover": 20,
+        "generated": 735,
+        "ideal_edit_all": 20,
+        "prompt": 7997,
+        "required": 78,
+        "result:arguments": 3,
+        "result:binding": 4,
+        "result:invalid": 5,
+        "result:locations": 5,
+        "result:pass": 3,
+        "solved": 3,
+        "source:files": 20,
+        "tasks": 20,
+        "tokens": 8732,
+        "visible": 78
+      },
+      "rg": {
+        "action:edit": 46,
+        "action:invalid": 9,
+        "action:skip": 23,
+        "calls": 78,
+        "correct_edit": 19,
+        "cover": 20,
+        "generated": 732,
+        "ideal_edit_all": 20,
+        "prompt": 7997,
+        "required": 78,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:invalid": 4,
+        "result:locations": 5,
+        "result:pass": 3,
+        "solved": 3,
+        "source:literal": 20,
+        "tasks": 20,
+        "tokens": 8729,
+        "visible": 78
+      }
+    },
+    "vs": {
+      "old": {
+        "modules": 16,
+        "saving_pct": 0.16,
+        "solve_pp": 0.0,
+        "tie": 20
+      },
+      "rg": {
+        "modules": 16,
+        "saving_pct": 0.126,
+        "solve_pp": 0.0,
+        "tie": 20
+      }
+    }
+  },
+  "single": {
+    "arms": {
+      "new": {
+        "action:edit": 67,
+        "action:invalid": 7,
+        "action:skip": 44,
+        "calls": 118,
+        "correct_edit": 2,
+        "correct_skip": 20,
+        "cover": 39,
+        "generated": 867,
+        "ideal_edit_all": 25,
+        "prompt": 11669,
+        "required": 73,
+        "result:arguments": 5,
+        "result:binding": 7,
+        "result:duplicate": 1,
+        "result:invalid": 6,
+        "result:locations": 21,
+        "solved": 0,
+        "source:diagnostics": 36,
+        "source:files": 4,
+        "tasks": 40,
+        "tokens": 12536,
+        "visible": 72
+      },
+      "old": {
+        "action:edit": 133,
+        "action:invalid": 22,
+        "action:skip": 80,
+        "calls": 235,
+        "correct_edit": 2,
+        "correct_skip": 57,
+        "cover": 40,
+        "generated": 1897,
+        "ideal_edit_all": 5,
+        "prompt": 23604,
+        "required": 73,
+        "result:binding": 2,
+        "result:invalid": 11,
+        "result:locations": 27,
+        "solved": 0,
+        "source:files": 40,
+        "tasks": 40,
+        "tokens": 25501,
+        "visible": 73
+      },
+      "rg": {
+        "action:edit": 175,
+        "action:invalid": 38,
+        "action:skip": 91,
+        "calls": 304,
+        "correct_edit": 2,
+        "correct_skip": 68,
+        "cover": 40,
+        "generated": 3060,
+        "ideal_edit_all": 0,
+        "prompt": 30438,
+        "required": 73,
+        "result:invalid": 11,
+        "result:locations": 29,
+        "solved": 0,
+        "source:literal": 40,
+        "tasks": 40,
+        "tokens": 33498,
+        "visible": 73
+      }
+    },
+    "vs": {
+      "old": {
+        "modules": 29,
+        "saving_pct": 50.841,
+        "solve_pp": 0.0,
+        "tie": 40
+      },
+      "rg": {
+        "modules": 29,
+        "saving_pct": 62.577,
+        "solve_pp": 0.0,
+        "tie": 40
+      }
+    }
+  }
+}
