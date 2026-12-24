@@ -2,7 +2,7 @@
 //! implicit. Recover tightly coupled callers missing from the lexical pool.
 use super::*;
 
-type Row = (u32, Cand, f32);
+type Row<'a> = (u32, Cand<'a>, f32);
 
 pub(super) fn expand(index: &Index, body: &str, opts: &SearchOptions, ranked: &mut Vec<Row>) {
     if opts.path.is_some() || opts.kind.is_some() || opts.limit < 2 || ranked.is_empty() {
@@ -69,7 +69,7 @@ pub(super) fn expand(index: &Index, body: &str, opts: &SearchOptions, ranked: &m
     }
     for (id, score) in boosts {
         let s = &index.symbols[id as usize];
-        ranked.push((s.file, Cand { start: s.start, end: s.end, sym: Some(id), score, matched: Vec::new() }, score.min(ceiling)));
+        ranked.push((s.file, Cand { start: s.start, end: s.end, sym: Some(id), score, matched: &[] }, score.min(ceiling)));
     }
     ranked[1..]
         .sort_unstable_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.start.cmp(&b.1.start)).then(a.1.sym.cmp(&b.1.sym)));
@@ -88,7 +88,7 @@ mod tests {
         let api = index.named("reserve_slot").unwrap()[0];
         let definition = &index.symbols[api as usize];
         let request = "reserve_slot argument";
-        let mut rows = vec![(definition.file, Cand { start: 1, end: 2, sym: Some(api), score: 1., matched: vec![] }, 1.)];
+        let mut rows = vec![(definition.file, Cand { start: 1, end: 2, sym: Some(api), score: 1., matched: &[] }, 1.)];
         let restricted = SearchOptions { path: Some("core.py".into()), ..Default::default() };
         expand(&index, request, &restricted, &mut rows);
         assert_eq!(rows.len(), 1);

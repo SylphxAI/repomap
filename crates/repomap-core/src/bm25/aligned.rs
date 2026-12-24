@@ -16,7 +16,7 @@ struct Term<'a> {
 }
 
 impl Bm25 {
-    pub(crate) fn unfiltered(&self, terms: &[(String, f32)], limit: usize, file_limit: usize, k1_file: f32) -> (Vec<Hit>, Vec<(u32, f32)>) {
+    pub(crate) fn unfiltered<'a>(&self, terms: &'a [(String, f32)], limit: usize, file_limit: usize, k1_file: f32) -> Winners<'a> {
         // Each positive-length file has at least one chunk. Equality
         // proves one-to-one ownership, with no zero-length extras.
         if self.chunks.len() >= 65536
@@ -31,17 +31,10 @@ impl Bm25 {
                 return self.aligned(&lists, terms.len(), limit, file_limit, k1_file);
             }
         }
-        self.search_terms(terms, limit, file_limit, k1_file, |_| true)
+        self.rank_terms(terms, limit, file_limit, k1_file, |_| true)
     }
 
-    fn aligned(
-        &self,
-        lists: &[WeightedList<'_>],
-        n_terms: usize,
-        limit: usize,
-        file_limit: usize,
-        k1_file: f32,
-    ) -> (Vec<Hit>, Vec<(u32, f32)>) {
+    fn aligned<'a>(&self, lists: &[WeightedList<'a, '_>], n_terms: usize, limit: usize, file_limit: usize, k1_file: f32) -> Winners<'a> {
         let mut terms: Vec<_> = lists
             .iter()
             .enumerate()
@@ -136,7 +129,7 @@ mod tests {
             let lists: Vec<_> = terms.iter().filter_map(|(t, w)| bm.list(t).map(|l| (t, *w, l))).collect();
             for file_limit in [0, 5, 100] {
                 let (truth, files) = bm.search_terms(&terms, 100, file_limit, 1.5, |_| true);
-                let (got, actual) = bm.aligned(&lists, n, 100, file_limit, 1.5);
+                let (got, actual) = bm.aligned(&lists, n, 100, file_limit, 1.5).into_owned();
                 let unpack = |v: Vec<Hit>| v.into_iter().map(|x| (x.chunk, x.score.to_bits(), x.matched)).collect::<Vec<_>>();
                 assert_eq!(unpack(truth), unpack(got));
                 assert_eq!(files, actual);

@@ -342,7 +342,7 @@ mod tests {
             std::fs::write(dir.path().join(name), "def example(): pass\n").unwrap();
         }
         let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let row = |i: usize, start, score| (index.path_ix[paths[i]], Cand { start, end: start, sym: None, score, matched: vec![] }, score);
+        let row = |i: usize, start, score| (index.path_ix[paths[i]], Cand { start, end: start, sym: None, score, matched: &[] }, score);
         let q = "fix widget rendering";
         let mut rows = [
             row(6, 1, 0.49),
@@ -371,7 +371,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("widget.py"), "def example(): pass\n").unwrap();
         let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let row = |start, score| (index.path_ix["widget.py"], Cand { start, end: start, sym: None, score, matched: vec![] }, score);
+        let row = |start, score| (index.path_ix["widget.py"], Cand { start, end: start, sym: None, score, matched: &[] }, score);
         let q = "fix widget rendering";
         let mut rows = [row(1, 0.95), row(2, 0.1)];
         rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
