@@ -1,0 +1,43 @@
+LOCK: OK
+SEAL: OK
+PROTOCOL: OK
+run.py: OK
+requirements.txt: OK
+package-lock.json: OK
+package.json: OK
+paired.py: OK
+score.py: OK
+reconstruct.py: OK
+387801 hold/inputs
+119772 hold/labels
+188376 hold/origins
+695949 total
+PRE: OK
+contract.json: OK
+inputs: OK
+labels: OK
+origins: OK
+prepare.py: OK
+extract.py: OK
+scan.py: OK
+validate.py: OK
+verified: OK
+hold/inputs identical
+hold/labels identical
+hold/origins identical
+Thu Dec 24 13:14:13 UTC 2026
+PRE: OK
+contract.json: OK
+inputs: OK
+labels: OK
+origins: OK
+prepare.py: OK
+extract.py: OK
+scan.py: OK
+validate.py: OK
+verified: OK
+[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+Thu Dec 24 13:20:01 UTC 2026
+408 RAW
+de95018b667c4391e40fd4f2809407786b4eb93fe7c5043e0fff78f92819bd4e  RAW
+success

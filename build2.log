@@ -1,0 +1,15 @@
+warning: `package.homepage` is redundant with `package.documentation`
+  --> crates/repomap/Cargo.toml:8:1
+   |
+ 8 | homepage.workspace = true
+   | ^^^^^^^^
+...
+12 | documentation.workspace = true
+   | -------------
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sylphx-repomap` (manifest) generated 1 warning
+   Compiling sylphx-repomap-core v2.0.0 (/tmp/taskflow/T-4704-wrk-t-4704-11717/ship/crates/repomap-core)
+   Compiling sylphx-repomap v2.0.0 (/tmp/taskflow/T-4704-wrk-t-4704-11717/ship/crates/repomap)
+    Finished `release` profile [optimized] target(s) in 32.75s
