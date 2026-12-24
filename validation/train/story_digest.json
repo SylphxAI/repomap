@@ -1,0 +1,140 @@
+{
+  "BurntSushi/ripgrep": [
+    40,
+    12,
+    63,
+    "70eccdadda0301ca714b4e77c002d48dd1b04d7514c5dbeb3c5d35d573734623"
+  ],
+  "JuliaLang/julia": [
+    610,
+    175,
+    2163,
+    "900c93dde544a9a93cd055aaa264381fd4ba3fef3e1cf6f70bf8e394f445e4d9"
+  ],
+  "bokeh/bokeh": [
+    280,
+    104,
+    1185,
+    "4fc47858857799361461ec83faabd35dd04b0553ad7a47b43192202ab9549563"
+  ],
+  "clap-rs/clap": [
+    65,
+    14,
+    221,
+    "df3fdfaf30577267a085d8c13e4564c2b8535d485e4dd9afe1e78f12d5af1cc6"
+  ],
+  "cli/cli": [
+    86,
+    36,
+    334,
+    "43bce8616f69ea99031a623c1ba192e3bcaa507ceec2d61c3a667aa625bbbf37"
+  ],
+  "dask/dask": [
+    247,
+    69,
+    972,
+    "ce77a08e258a5d801e768565d736a7aff3d3d2868057c030332f2e61064a8502"
+  ],
+  "elixir-lang/elixir": [
+    200,
+    42,
+    796,
+    "5c6f1feb38e2d391bb0b44741a1a267b6ef9f3d7e52c5c504a5e99e04cd6fdee"
+  ],
+  "gohugoio/hugo": [
+    462,
+    197,
+    1603,
+    "ecae4a9c6cf19ec93b1a202c5a42bf1b6e849f27ff0fcd00de5a1ab350344a18"
+  ],
+  "ipython/ipython": [
+    63,
+    11,
+    156,
+    "e833df742bb6b09e67d9c245d87b6bb800f3caf8fad3659daff0c9219c3200d0"
+  ],
+  "jupyterlab/jupyterlab": [
+    262,
+    98,
+    1455,
+    "cb30818c9c165ced3f39d871cb3cb630dde1f68a2e0225a1711049e2bd647dbf"
+  ],
+  "neovim/neovim": [
+    412,
+    140,
+    585,
+    "bd6865ac0e131da5078edee3d1e70eb42cfd94c6de9bf5e4fa7e33ed02f03776"
+  ],
+  "numpy/numpy": [
+    183,
+    26,
+    273,
+    "48b6548dd8640151e02d0d8b6483940426a443835d1733dcc7593352aacec118"
+  ],
+  "nushell/nushell": [
+    222,
+    81,
+    979,
+    "3bbb14def2d659ceb94111548609d067e2b9820e5ed4db608405817bdd8e225a"
+  ],
+  "pola-rs/polars": [
+    450,
+    204,
+    2048,
+    "e6eeefbd80acae4c1b7b59bb231936b715f3b609785a9daa8504a31450e8e72c"
+  ],
+  "prettier/prettier": [
+    399,
+    70,
+    644,
+    "e62786a7b7752e9fc34a227164c7be20ac62e44f5b1b764d65f28e68537c86bb"
+  ],
+  "pypa/pip": [
+    90,
+    30,
+    315,
+    "9aee3ae3c6343552bdbd93d0c1b62d6d57d21852f0ef20a98c8b1800d1745b95"
+  ],
+  "python/mypy": [
+    279,
+    86,
+    624,
+    "af9b9b138af529bf74ff727c68e110711c3594f019d0b82edf1ba478708baafa"
+  ],
+  "pytorch/ignite": [
+    45,
+    11,
+    253,
+    "e07b02dbe8d8d94d58c5b32eaeb1deae192732f9de3358c91a4ab30572772fd2"
+  ],
+  "rubocop/rubocop": [
+    39,
+    6,
+    130,
+    "0b304c07561c7f8e8209bf4dbb7ae08657203f9568c463834042a428debcb90e"
+  ],
+  "rust-lang/cargo": [
+    250,
+    92,
+    1174,
+    "a65ac34a20941e883d971caa289d81535c3a8ba1c0696d57338d75b418f4f839"
+  ],
+  "scipy/scipy": [
+    154,
+    26,
+    449,
+    "3847ceb45687238f18b42deae559e29586a3732174b4a141dd720ebd6c9ab6eb"
+  ],
+  "sveltejs/svelte": [
+    308,
+    104,
+    978,
+    "e8efa9f0873944100796a99bb56575babe4dda70a940c5f9c40258e681b7825b"
+  ],
+  "vlang/v": [
+    103,
+    22,
+    166,
+    "a03b656f5d8cca4194640c157df726384d63df729e4fb5a7606700d2d4835b90"
+  ]
+}

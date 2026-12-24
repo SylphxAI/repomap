@@ -1,0 +1,27 @@
+"""Training-only: 8,500-deep bare Git histories and eligible suffixes."""
+
+PINS = (
+    ('BurntSushi/ripgrep', '496a9db8afade4e21334133af92fabff15f7cf4e', 'rs'),
+    ('JuliaLang/julia', 'd63adeda50d5b8c440a7c29c9a65357a98fe927f', 'jl'),
+    ('bokeh/bokeh', 'bad2304834fd7684bab4f94e52bdf2ce204e0005', 'py'),
+    ('clap-rs/clap', '3716f9f4289594b43abec42b2538efd1a90ff897', 'rs'),
+    ('cli/cli', 'b3be16e98e1413f5bb0943c06402516cec3fd3b4', 'go'),
+    ('dask/dask', '87a177d866521a573f7a147cbee4dec7235f88f4', 'py'),
+    ('elixir-lang/elixir', '6a3301f237ad6dff6f66c9ded91426a23abfe757', 'ex'),
+    ('gohugoio/hugo', '10da2bd765d227761641f94d713d094e88b920ae', 'go'),
+    ('ipython/ipython', '22d6a1c16a2f87f2b65becb43052ca84c591a4c6', 'py'),
+    ('jupyterlab/jupyterlab', 'ac04260f3ce266dc3f58c0853c5bb00b3e9223c4', 'ts,tsx'),
+    ('neovim/neovim', '5db9fe91629e6ea103c2836f4600da2893f9c7d7', 'c,h,lua'),
+    ('numpy/numpy', 'fd8a68e4978defd094cffa23c71d7de7fb213e3f', 'py'),
+    ('nushell/nushell', 'fb2610904997f54f50ad52095948bede81695f31', 'rs'),
+    ('pola-rs/polars', 'ee0903b7d8cf4ddfa2a2f342d9ab44dea6e67399', 'rs,py'),
+    ('prettier/prettier', 'cca946176c3ec04ae46bf7bcb08c5bba8c041682', 'js,ts'),
+    ('pypa/pip', 'f47b5874299848c688336ae7c8d69534013fe2c6', 'py'),
+    ('python/mypy', '29081ec6a3e4964f25776bfa437a0dfd442fe844', 'py'),
+    ('pytorch/ignite', '2d11cd7fa98225e4bada7b833d8ec0072ddbfd4e', 'py'),
+    ('rubocop/rubocop', '815dccadbbf373075cf3d42f3fb7365502259b15', 'rb'),
+    ('rust-lang/cargo', '75508e48b607ef099c71f8d8dd618afd1841688a', 'rs'),
+    ('scipy/scipy', 'df134eab5a500c2146ed4552c8674a78d8154ee9', 'py'),
+    ('sveltejs/svelte', '2185d00b751f361ddbd42311bad75888785100e1', 'js,ts'),
+    ('vlang/v', '9b1937a87166e3327497f332bf9584ff90592617', 'v'),
+)
