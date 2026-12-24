@@ -17,8 +17,8 @@ PANEL = '7ea7ea6f493623588062b0695233ec967e0d2c573509b93cfde5ab9effda8e4a'
 FRAME = 'ab913b1df26488d656e9687aaaf11e2a8266aa5dfb58fb1362059f910a2443fb'
 
 
-def start(work):
-    p = sp.Popen(['go','run','scope.go',work],stdin=sp.PIPE,stdout=sp.PIPE,
+def start(work,scope="scope.go",frame_sha=FRAME,panel_sha=PANEL):
+    p = sp.Popen(['go','run',scope,work],stdin=sp.PIPE,stdout=sp.PIPE,
                  env=dict(os.environ,CGO_ENABLED='0',GOPROXY='off',GOTOOLCHAIN='local'))
     frame=[]
     while True:
@@ -26,10 +26,10 @@ def start(work):
         if t is None: break
         frame.append(t)
     panel=choose(frame)
-    if digest(encode(frame))!=FRAME or digest(encode(panel))!=PANEL:
+    if digest(encode(frame))!=frame_sha or digest(encode(panel))!=panel_sha:
         raise ValueError('frame')
     files = {str(f.relative_to(work)):digest(f.read_bytes()) for f in sorted(work.glob('*/*.go'))}
-    return p,panel,dict(frame=len(frame),frame_sha=FRAME,sample_sha=PANEL,
+    return p,panel,dict(frame=len(frame),frame_sha=frame_sha,sample_sha=panel_sha,
                         files_sha=digest(encode(files)),files=len(files),model=MODEL)
 
 
@@ -111,9 +111,9 @@ def episode(i,t,root,arm,old,new,judge,project=project):
     return result
 
 
-def schedule(panel):
+def schedule(panel,methods=ARMS):
     for i,t in enumerate(panel):
-        arms=ARMS.copy()
+        arms=methods.copy()
         random.Random(i+3840).shuffle(arms)
         for arm in arms: yield i,t,arm
 
