@@ -8,7 +8,7 @@ use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-type Row = (u32, Cand, f32);
+type Row<'a> = (u32, Cand<'a>, f32);
 
 pub(super) struct Location {
     path: String,
@@ -189,7 +189,7 @@ mod tests {
         for name in ["api.py", "pkg/api.py"] {
             for start in [1, 2] {
                 let score = 1.0 / start as f32;
-                rows.push((index.path_ix[name], Cand { start, end: start, score, sym: None, matched: vec![] }, score));
+                rows.push((index.path_ix[name], Cand { start, end: start, score, sym: None, matched: &[] }, score));
             }
         }
         let query = "Failure in request handling\nsee pkg/api.py:2";
@@ -209,11 +209,19 @@ mod tests {
 
     #[test]
     fn promotion_from_last_preserves_slots_and_candidate_metadata() {
+        let labels: Vec<_> = (1..=6).map(|i| i.to_string()).collect();
+        let labels: Vec<_> = labels.iter().collect();
         let mut rows: Vec<Row> = (1..=6u32)
             .map(|i| {
                 (
                     12,
-                    Cand { start: i * 10, end: i * 10 + 4, score: 1.0 / i as f32, sym: Some(i), matched: vec![i.to_string()] },
+                    Cand {
+                        start: i * 10,
+                        end: i * 10 + 4,
+                        score: 1.0 / i as f32,
+                        sym: Some(i),
+                        matched: std::slice::from_ref(&labels[i as usize - 1]),
+                    },
                     10.0 - i as f32,
                 )
             })
@@ -226,7 +234,7 @@ mod tests {
         for (_, c, _) in rows {
             let i = c.sym.unwrap();
             assert_eq!((c.start, c.end), (i * 10, i * 10 + 4));
-            assert_eq!(c.matched, [i.to_string()]);
+            assert_eq!(c.matched, [&i.to_string()]);
         }
     }
 }
