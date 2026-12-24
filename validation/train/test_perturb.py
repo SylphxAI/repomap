@@ -36,3 +36,18 @@ class Probes(unittest.TestCase):
         self.assertLess(v[0,0,-1],0)
         self.assertGreater(v[1,0,-1],0)
         self.assertEqual(v[2,0,-1],0)
+
+
+class Encoding(unittest.TestCase):
+    def test_pair_permutation_and_heading(self):
+        from perturb_fit import Model,torch
+        torch.manual_seed(9)
+        a = torch.rand(2,7,11,12)
+        b = a[:,:,[0,1,2,7,8,3,4,9,10,5,6]]
+        model = Model(False)
+        torch.testing.assert_close(model.summarize(a),model.summarize(b))
+        c = a.clone()
+        c[:,:,1:] = 0
+        self.assertFalse(torch.equal(model.summarize(a),model.summarize(c)))
+        model.heading = True
+        torch.testing.assert_close(model.summarize(a),model.summarize(c))
