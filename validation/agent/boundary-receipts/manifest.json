@@ -1,0 +1,16 @@
+{
+  "ref": "bf30095195bae336dd903906f4d25e7a92a44010",
+  "binary": "0c5ff85c202907942f0dd957c8b1ba7af90c79ee0d676ed1d5a0c4b55fc5776c",
+  "model": "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c",
+  "python": "3.11.2 (main, Oct  7 2026, 12:35:07) [GCC 12.2.0]",
+  "rg": "ripgrep 13.0.0\n-SIMD -AVX (compiled)\n+SIMD +AVX (runtime)\n",
+  "tasks": 45,
+  "scripts": {
+    "BOUNDARY.md": "ea6f33d182748fc1a593e8bca9f2263af41c3e42284e71041f16977200fd0cf1",
+    "boundary.sha256": "186322d0d1a4906936160d3fed040e91c4a30210ea4c64dd1184f426b68f2fcf",
+    "boundary.py": "b7c386b113e288826a3662fb4c06d7ff73ad987504f94b1b2d93ec19522d84c1",
+    "seven.py": "334adc326e1bc3e60c1e91121913181af789735772a98013d865fbd0eaddf9c1",
+    "serve7.sh": "56a762cc1e95710a5beded18f5f777c5128822eae959aecb2d827ab8ed82599c"
+  },
+  "raw_sha256": "e89576d299d41ff7567f5a956460b8750024f80207fe2e284d7d8ea97a210eee"
+}
