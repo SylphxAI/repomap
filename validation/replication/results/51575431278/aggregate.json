@@ -1,0 +1,95 @@
+{
+  "manifest": "921eccc57720b23d7b012c609a9067ddd73956c95b2a104c909a89fe7309b445",
+  "provenance": "5ade588662c0586c614953b94c28e10b580cf9db\nbf30095195bae336dd903906f4d25e7a92a44010\nrustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\ngit version 2.56.1\n19c9bf22192313829e317a6e8259fbe90bdaa9364884d3dd78c38f8cfaa37463  merged/Cargo.lock\nda94e422e89e6bda30c717cf99c102de1aa7e2e67627cd78da0c175279738c13  validation/reads/compare.py\n50689683faff8e5d5bc1cdd3d2dc88b61a34ccaa7fb85591607ca3edd7c50d3b  validation/train/budget.py\n6138f3ac368c0a04b93556ad16f267bd27c3789981dea5403c292515b4a31a4d  validation/train/lens.py\nb3a311cb9ca8c8d7e5bfee8cd3467c8cfcee1a9abbcd0cd85fb55c5d01b9b1d4  validation/train/results/51567104721/model.json\n7d5d4da814e2bc4720c50a0a18fe31fb20e4be737139d94a8170d4f589cead33  bin/repomap\nPython 3.11.18\nName: numpy\nVersion: 2.2.6\nName: scipy\nVersion: 1.15.3\nName: pyarrow\nVersion: 20.0.0\n",
+  "totals": {
+    "all10": {
+      "baseline": 437,
+      "caller": 437,
+      "wins": 0,
+      "ties": 500,
+      "losses": 0,
+      "n": 500
+    },
+    "multi_all10": {
+      "baseline": 40,
+      "caller": 40,
+      "wins": 0,
+      "ties": 71,
+      "losses": 0,
+      "n": 71
+    },
+    "exact": {
+      "baseline": 28,
+      "caller": 23,
+      "wins": 6,
+      "ties": 483,
+      "losses": 11,
+      "n": 500
+    },
+    "multi_exact": {
+      "baseline": 2,
+      "caller": 2,
+      "wins": 1,
+      "ties": 69,
+      "losses": 1,
+      "n": 71
+    },
+    "line": {
+      "baseline": 279,
+      "caller": 285,
+      "wins": 17,
+      "ties": 472,
+      "losses": 11,
+      "n": 500
+    },
+    "multi_line": {
+      "baseline": 44,
+      "caller": 45,
+      "wins": 2,
+      "ties": 68,
+      "losses": 1,
+      "n": 71
+    },
+    "exact_all": {
+      "baseline": 14,
+      "caller": 13,
+      "wins": 3,
+      "ties": 493,
+      "losses": 4,
+      "n": 500
+    },
+    "multi_exact_all": {
+      "baseline": 0,
+      "caller": 0,
+      "wins": 0,
+      "ties": 71,
+      "losses": 0,
+      "n": 71
+    },
+    "overlap_all": {
+      "baseline": 183,
+      "caller": 190,
+      "wins": 17,
+      "ties": 473,
+      "losses": 10,
+      "n": 500
+    },
+    "multi_overlap_all": {
+      "baseline": 4,
+      "caller": 4,
+      "wins": 0,
+      "ties": 71,
+      "losses": 0,
+      "n": 71
+    }
+  },
+  "lines": {
+    "baseline": 480844,
+    "caller": 470362
+  },
+  "exact_sign_two_sided": 0.332305908203125,
+  "plan_ms": {
+    "p50": 80.38591149999999,
+    "p95": 161.012322
+  }
+}

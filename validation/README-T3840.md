@@ -46,8 +46,10 @@ CPU llama.cpp, Qwen2.5 Coder 7B, no cloud inference. Charged prompt + generated 
 * [Cross-file migrations](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/migration-receipts): 0/20 in all three arms. Matched projection reduced the apparent token advantage from 74.6% to 8.8% with four additional visibility losses.
 * [Injected boundary regressions](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/boundary-receipts): exact restoration plus behavioral checks, 135 model calls. Merged graph + client projection 8/45 for 16,046 tokens, vs definition lookup 1/45 for 29,400, extended lexical + same projection 2/45 for 61,492. Synthetic named-API tasks, one constrained action, 31 invalid graph choices, six graph successes in one module. This compares workflows, **not a solve-rate improvement of #225 over 2.0**.
 
-## Positive development result still under study
+## A development gain that did not transfer consistently
 
 [Line-constrained read plans](train/results/51571855002) improve exact and overlap on every open DEV panel without increasing raw lines or changing file slots. On multi-file edits, any exact old range moves 10→30/261 for subjects, 4→6/41 for reports and 2→4/40 for Python. Still no complete multi-file exact hits in either report panel. Frozen model, offline simulation only; success must survive a semantic and cost audit and a new sealed trial, not another pass over retired panels.
 
 **Update:** [Prospective D+ reader trial](reads) passed its primary test: exact any 7→13/240 (+2.50 pp, paired 95% interval +0.83 to +4.58) on 48 new projects across 16 languages. Multi exact any 2→4/144, exact all old 0→1/144, inconclusive. No path changes; −5.6% lines, but median 59.56 ms added client computation and reads. This is a research client, not part of #225.
+
+**Final replication:** [Locked Verified pair](replication) did not confirm that exact gain. Exact any 28→23/500 (6 wins, 11 losses), multi exact any 2→2/71 and multi exact all 0→0/71. Overlap any 279→285; All@10 still 437. Added p50 80.39 ms for 2.18% fewer lines. Reject for release. No tuning on Verified or retired cohorts.
