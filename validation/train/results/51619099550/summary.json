@@ -1,0 +1,420 @@
+{
+  "train": {
+    "repos": 27,
+    "snapshots": 7958,
+    "changes": 24580,
+    "slates": 49138,
+    "rows": 3091646,
+    "input_sha256": "07c7da9ad3f58b596b0dd672938285b8405ec16d594740ab5fb73a017b4a342d",
+    "model_sha256": "56ffd06cb83589a7d0991d640c336489ee6666de6028203b5834259609769fbe",
+    "total_seconds": 1220.274618817
+  },
+  "reports": {
+    "files": {
+      "queries": 82,
+      "multi": 43,
+      "control_all10": 61,
+      "candidate_all10": 59,
+      "control_multi10": 25,
+      "candidate_multi10": 25,
+      "control_top1": 41,
+      "candidate_top1": 41,
+      "wins": 1,
+      "losses": 3,
+      "multi_wins": 1,
+      "multi_losses": 1,
+      "rescue_eligible": 21,
+      "projects": 7,
+      "project_win": 1,
+      "project_loss": 2,
+      "all10_delta_pp": -2.4390243902439024,
+      "all10_ci95_pp": [
+        -8.433734939759036,
+        2.857142857142857
+      ],
+      "multi_projects": 7,
+      "multi_project_win": 1,
+      "multi_project_loss": 1,
+      "multi10_delta_pp": 0.0,
+      "multi10_ci95_pp": [
+        -6.666666666666667,
+        7.142857142857143
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 1,
+          "retaining_first5": 1,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 2,
+          "retaining_first5": 2,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 3,
+          "retaining_first5": 3,
+          "requires_protected_swap": 0
+        },
+        "10": {
+          "potential": 5,
+          "retaining_first5": 5,
+          "requires_protected_swap": 0
+        }
+      }
+    },
+    "core": {
+      "queries": 82,
+      "multi": 43,
+      "control_all10": 60,
+      "candidate_all10": 59,
+      "control_multi10": 24,
+      "candidate_multi10": 23,
+      "control_top1": 42,
+      "candidate_top1": 42,
+      "wins": 1,
+      "losses": 2,
+      "multi_wins": 1,
+      "multi_losses": 2,
+      "rescue_eligible": 22,
+      "projects": 7,
+      "project_win": 1,
+      "project_loss": 1,
+      "all10_delta_pp": -1.2195121951219512,
+      "all10_ci95_pp": [
+        -6.382978723404255,
+        4.054054054054054
+      ],
+      "multi_projects": 7,
+      "multi_project_win": 1,
+      "multi_project_loss": 1,
+      "multi10_delta_pp": -2.3255813953488373,
+      "multi10_ci95_pp": [
+        -12.76595744680851,
+        7.317073170731708
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 2,
+          "retaining_first5": 2,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 5,
+          "retaining_first5": 5,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 5,
+          "retaining_first5": 5,
+          "requires_protected_swap": 0
+        },
+        "10": {
+          "potential": 7,
+          "retaining_first5": 7,
+          "requires_protected_swap": 0
+        }
+      }
+    },
+    "totals": {
+      "build_ms": 5688.763905999849,
+      "snapshots": 82,
+      "files_ms": 4601.837326999657,
+      "files_swaps": 121,
+      "core_ms": 3699.5183269984864,
+      "core_swaps": 85
+    }
+  },
+  "python": {
+    "files": {
+      "queries": 182,
+      "multi": 40,
+      "control_all10": 141,
+      "candidate_all10": 139,
+      "control_multi10": 20,
+      "candidate_multi10": 19,
+      "control_top1": 86,
+      "candidate_top1": 86,
+      "wins": 1,
+      "losses": 3,
+      "multi_wins": 0,
+      "multi_losses": 1,
+      "rescue_eligible": 41,
+      "projects": 12,
+      "project_win": 1,
+      "project_loss": 3,
+      "all10_delta_pp": -1.098901098901099,
+      "all10_ci95_pp": [
+        -3.9682539682539684,
+        0.975609756097561
+      ],
+      "multi_projects": 9,
+      "multi_project_win": 0,
+      "multi_project_loss": 1,
+      "multi10_delta_pp": -2.5,
+      "multi10_ci95_pp": [
+        -9.090909090909092,
+        0.0
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 0,
+          "retaining_first5": 0,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 1,
+          "retaining_first5": 1,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 5,
+          "retaining_first5": 5,
+          "requires_protected_swap": 0
+        },
+        "10": {
+          "potential": 9,
+          "retaining_first5": 9,
+          "requires_protected_swap": 0
+        }
+      }
+    },
+    "core": {
+      "queries": 182,
+      "multi": 40,
+      "control_all10": 143,
+      "candidate_all10": 144,
+      "control_multi10": 22,
+      "candidate_multi10": 21,
+      "control_top1": 83,
+      "candidate_top1": 83,
+      "wins": 2,
+      "losses": 1,
+      "multi_wins": 0,
+      "multi_losses": 1,
+      "rescue_eligible": 39,
+      "projects": 12,
+      "project_win": 2,
+      "project_loss": 1,
+      "all10_delta_pp": 0.5494505494505495,
+      "all10_ci95_pp": [
+        -1.293103448275862,
+        3.5460992907801416
+      ],
+      "multi_projects": 9,
+      "multi_project_win": 0,
+      "multi_project_loss": 1,
+      "multi10_delta_pp": -2.5,
+      "multi10_ci95_pp": [
+        -12.5,
+        0.0
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 1,
+          "retaining_first5": 1,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 5,
+          "retaining_first5": 5,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 8,
+          "retaining_first5": 8,
+          "requires_protected_swap": 0
+        },
+        "10": {
+          "potential": 13,
+          "retaining_first5": 13,
+          "requires_protected_swap": 0
+        }
+      }
+    },
+    "totals": {
+      "build_ms": 22755.176456001645,
+      "snapshots": 182,
+      "files_ms": 13686.547303002271,
+      "files_swaps": 299,
+      "core_ms": 12002.599217999432,
+      "core_swaps": 208
+    }
+  },
+  "subjects": {
+    "files": {
+      "queries": 514,
+      "multi": 292,
+      "control_all10": 222,
+      "candidate_all10": 261,
+      "control_multi10": 66,
+      "candidate_multi10": 99,
+      "control_top1": 225,
+      "candidate_top1": 225,
+      "wins": 43,
+      "losses": 4,
+      "multi_wins": 33,
+      "multi_losses": 0,
+      "rescue_eligible": 274,
+      "projects": 13,
+      "project_win": 11,
+      "project_loss": 0,
+      "all10_delta_pp": 7.587548638132295,
+      "all10_ci95_pp": [
+        5.058365758754864,
+        10.311284046692608
+      ],
+      "multi_projects": 13,
+      "multi_project_win": 11,
+      "multi_project_loss": 0,
+      "multi10_delta_pp": 11.301369863013699,
+      "multi10_ci95_pp": [
+        6.885245901639344,
+        16.095890410958905
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 34,
+          "retaining_first5": 34,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 55,
+          "retaining_first5": 55,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 69,
+          "retaining_first5": 69,
+          "requires_protected_swap": 0
+        },
+        "10": {
+          "potential": 79,
+          "retaining_first5": 79,
+          "requires_protected_swap": 0
+        }
+      }
+    },
+    "core": {
+      "queries": 444,
+      "multi": 168,
+      "control_all10": 281,
+      "candidate_all10": 292,
+      "control_multi10": 53,
+      "candidate_multi10": 59,
+      "control_top1": 222,
+      "candidate_top1": 222,
+      "wins": 12,
+      "losses": 1,
+      "multi_wins": 6,
+      "multi_losses": 0,
+      "rescue_eligible": 152,
+      "projects": 13,
+      "project_win": 6,
+      "project_loss": 1,
+      "all10_delta_pp": 2.4774774774774775,
+      "all10_ci95_pp": [
+        0.45045045045045046,
+        4.708520179372197
+      ],
+      "multi_projects": 13,
+      "multi_project_win": 3,
+      "multi_project_loss": 0,
+      "multi10_delta_pp": 3.5714285714285716,
+      "multi10_ci95_pp": [
+        0.0,
+        7.954545454545454
+      ],
+      "top1_delta_pp": 0.0,
+      "top1_ci95_pp": [
+        0.0,
+        0.0
+      ],
+      "bootstrap": {
+        "unit": "repo",
+        "draws": 10000,
+        "seed": 20261223
+      },
+      "rescue": {
+        "1": {
+          "potential": 8,
+          "retaining_first5": 8,
+          "requires_protected_swap": 0
+        },
+        "3": {
+          "potential": 16,
+          "retaining_first5": 16,
+          "requires_protected_swap": 0
+        },
+        "5": {
+          "potential": 22,
+          "retaining_first5": 21,
+          "requires_protected_swap": 1
+        },
+        "10": {
+          "potential": 32,
+          "retaining_first5": 31,
+          "requires_protected_swap": 1
+        }
+      }
+    },
+    "totals": {
+      "build_ms": 13781.270058001382,
+      "snapshots": 109,
+      "files_ms": 30986.329413999127,
+      "files_swaps": 629,
+      "core_ms": 25580.756040997585,
+      "core_swaps": 441
+    }
+  }
+}
