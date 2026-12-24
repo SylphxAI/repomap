@@ -1,0 +1,11 @@
+[package]
+name = "repomap-features"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+repomap-core = { package = "sylphx-repomap-core", path = "../../crates/repomap-core" }
+serde_json = "1"
