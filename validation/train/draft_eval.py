@@ -24,6 +24,7 @@ def main():
                 rows=capture(binary,files,cases,paths_only=True)
                 for (q,gold),row in zip(cases,rows,strict=True):
                     start=perf_counter()
+                    dev.require(bool(row["raw"]),"missing slate")
                     orders=predict(enc,q,row['raw'],files)
                     c['added_ms']+=1000*(perf_counter()-start)
                     compare(c,set(gold),orders)
