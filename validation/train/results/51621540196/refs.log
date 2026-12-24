@@ -1,0 +1,58 @@
+3a4bdcc139e599bb44e736238f75205bcd15e2e0
+git version 2.56.1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: x86_64-unknown-linux-gnu
+release: 1.101.0
+LLVM version: 23.1.8
+Python 3.11.18
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface_hub==0.36.2
+idna==3.22
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+packaging==26.4
+PyYAML==6.0.5
+regex==2026.12.23
+requests==2.34.2
+safetensors==0.6.2
+scipy==1.15.3
+sympy==1.14.0
+tokenizers==0.22.1
+torch==2.8.0+cpu
+tqdm==4.70.2
+transformers==4.57.3
+typing_extensions==4.16.0
+urllib3==2.8.1
+5cbaa27b7f2bc2a3a25043c140b2de9190bb46c8e82543ad3544a79c5c565715  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+81c4ffacd97a93bedb29d143ae2152da7a3f8a77a94333ccdc86918b62c759e2  mosaic.py
+39b19251bbd49a79c2ac2d46b8f36837fadd739be5194cb0c4ff6e9e0125d2fa  mosaic_eval.py
+4638c29984e579228b427eb3b86bb5e86c500009d1bfe06776d2657d6594b7f7  mosaic_features.py
+49cf58b5cad4ece9a6957fc40e9ef065fd81d76b9c5baafcc092a6ebb2678e1f  mosaic_inputs.py
+9b3684c09eba16bc0be628a26721bf1a13b7147882591876d567778460dbfef5  ribbons.py
+b08e070f0c74885b0afd2afe8a24aaa3500972ae1838ea6ab07d7bd324628621  paired.py
+0e1ec9f6681a5f587c1958ba6f10b9358df5bb1693a4ac2d924835108c862826  issue/reports.py
+da696441f9ac6cfede31f45ed8fcb0b7df36be237c815a54df2a7b41d1e3684c  constellation.py
+b29884f1c69e5d90618f8108762fe4f9f8ff51876201ef09932234e2f0e8c922  constellation_eval.py
+9bc9d6a394015c71f6198dc47f56d001b1f0241e0e3101bacd45f121be0dc3d8  constellation_inputs.py
+c844ed48357b4a87c9292009e9fbbea081cbcd930c11a809af0f34e9133502f2  constellation_metrics.py
+0122bf48abfd15e46d0d332b30b7937765bf735eea281ae63aa46573101d521f  constellation_model.py
+4dd4f7e50105d28974b89b0f7d4ea0a7d1fc5f1e83dc92252fdfbe1d0faf657c  constellation_pins.py
+38138a10869dfc15dbeb2475ecbf760ab707101dc6e96f2f47f261b3769af695  intent_eval.py
+11e78a6a21686c7403584afd6af5e5e417e94042dd28a87e4573448213a0d80c  python_dev/panel.py
+c934bf465bd70c68fef3da801157b32fb6f18759485daea6491209039e22ca44  run.py
+86f82a711379ecda2d44e20c658dcd6b6737016a0f7e077ffe12b8c3b5b79995  native.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+cb79fa113b88418d788b0d58844e9960b1e804221b9ee6c727055dca5f655468  out/summary.json
+42b64cb3533922875963347e21fe5920e35d2c9d1dccad0034da72b85dc4f44c  out/model.safetensors
