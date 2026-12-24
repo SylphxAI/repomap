@@ -1,6 +1,6 @@
 {
   "name": "@sylphx/repomap",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "mcpName": "io.github.SylphxAI/repomap",
   "description": "Local code intelligence for AI agents. Share snapshots, pinpoint edits and check callers before CI.",
   "bin": {
@@ -15,11 +15,11 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@sylphx/repomap-darwin-arm64": "2.0.0",
-    "@sylphx/repomap-darwin-x64": "2.0.0",
-    "@sylphx/repomap-linux-x64-gnu": "2.0.0",
-    "@sylphx/repomap-linux-arm64-gnu": "2.0.0",
-    "@sylphx/repomap-win32-x64-msvc": "2.0.0"
+    "@sylphx/repomap-darwin-arm64": "2.1.0",
+    "@sylphx/repomap-darwin-x64": "2.1.0",
+    "@sylphx/repomap-linux-x64-gnu": "2.1.0",
+    "@sylphx/repomap-linux-arm64-gnu": "2.1.0",
+    "@sylphx/repomap-win32-x64-msvc": "2.1.0"
   },
   "keywords": [
     "mcp",

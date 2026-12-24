@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.1.0](https://github.com/SylphxAI/repomap/releases/tag/v2.1.0)
+
+- `impact --go-tests` returns advisory native Go test commands for local body edits or an explicit module-wide check. No index, key or test execution required.
+
 ## [2.0.0](https://github.com/SylphxAI/repomap/releases/tag/v2.0.0) · 2026-12-23
 
 [Upgrade guide](https://sylphxai.github.io/repomap/guide/migrate) · [Release measurements](https://sylphxai.github.io/repomap/benchmarks)
