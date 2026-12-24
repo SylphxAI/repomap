@@ -1,6 +1,7 @@
 """Development only. Distinct file ordering under native hybrid ranking."""
 from collections import Counter, defaultdict
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -141,7 +142,12 @@ def diagnostic(binary, scratch):
                 queries=[dev.report(p,None),subject]
                 for q in queries:
                     dev.require(not any(Path(f).name.lower() in q.lower() for f in changed),'filename')
-                cases=[(q,dict.fromkeys(changed)) for q in queries]
+                gold=dict.fromkeys(changed)
+                if os.getenv('LENS'):
+                    before=dev.source_tree(git,p['parent'],dev.SCOPES[repo])
+                    after=dev.source_tree(git,p['fix'],dev.SCOPES[repo])
+                    gold={f:training.ranges(root,before[f],after[f]) for f in sorted(changed)}
+                cases=[(q,gold) for q in queries]
                 for row,group in zip(capture(binary,files,cases,paths_only=True),['report_dev','subject_diag']):
                     yield dict(group=group,repo=repo,**row)
 

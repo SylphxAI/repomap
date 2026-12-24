@@ -139,6 +139,12 @@ fn file_features(index: &Index, files: &[File], rank: usize, q: &Terms) -> Value
 fn collect(index: &Index, query: &str) -> Value {
     if std::env::var_os("NATIVE").is_some() {
         assert!(repomap_core::semantic::model().is_some());
+        if std::env::var_os("LENS").is_some() {
+            let result = index.search(query, &SearchOptions { limit: HITS, include_tests: true, snippet_lines: 0, ..Default::default() });
+            let _ = repomap_core::query::signals::take();
+            let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();
+            return json!({"files":[],"positions":[],"raw":spans});
+        }
         let mut passes=Vec::new();
         let mut pairs=Vec::new();
         for include_tests in [true,false] {

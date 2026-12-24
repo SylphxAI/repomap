@@ -1,10 +1,15 @@
 """Whole-task and old-side hit metrics. No credit for insertion-only rows."""
 
 
-def update(counts, raw, proposed, gold):
+def update(counts, raw, proposed, gold, *, prefix=False):
     def paths(hits):
         return list(dict.fromkeys(h['path'] for h in hits))
-    if len(proposed) > 10 or paths(raw) != paths(proposed):
+    expected = paths(raw)
+    if prefix:
+        expected = expected[:len(paths(proposed))]
+        if raw and not proposed:
+            raise ValueError('empty slate')
+    if len(proposed) > 10 or expected != paths(proposed):
         raise ValueError('interval comparison changed file order or budget')
     labels = [(path, a, b) for path, spans in gold.items() for a, b in spans]
     if not labels:
