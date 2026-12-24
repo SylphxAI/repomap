@@ -9,6 +9,7 @@ use anyhow::{ensure, Context, Result};
 pub struct GraphEditor<'a> {
     index: &'a Index,
     file: u32,
+    buffer: crate::parse::BufferTree,
     imports: bindings::Imports,
     imported: HashSet<u32>,
     forwarding: HashMap<usize, (Vec<crate::parse::ExportFact>, bindings::Imports)>,
@@ -67,12 +68,12 @@ impl Index {
             }
         }
         let imported = imports.files.iter().copied().collect();
-        Ok(GraphEditor { index: self, file, forwarding, imports, imported, go })
+        Ok(GraphEditor { index: self, file, forwarding, imports, imported, go, buffer: Default::default() })
     }
     fn forwarding_facts(&self, i: usize) -> Result<FileFacts> {
         let entry = &self.files[i];
         let source = self.verified_source(i as u32)?;
-        let parsed = crate::parse::graph_facts(entry.lang, &source);
+        let parsed = crate::parse::graph_facts(entry.lang, &source, None);
         ensure!(delta::forwarding(&parsed) == self.forwards[i], "forwarding changed; rebuild index");
         Ok(parsed)
     }
@@ -87,7 +88,7 @@ impl GraphEditor<'_> {
         let i = file as usize;
         let entry = &index.files[i];
         ensure!(Index::accepts_buffer(source), "file membership changed; rebuild index");
-        let mut parsed = crate::parse::graph_facts(entry.lang, source);
+        let mut parsed = crate::parse::graph_facts(entry.lang, source, Some(&self.buffer));
         ensure!(
             parsed.imports == index.imports_raw[i] && delta::forwarding(&parsed) == index.forwards[i],
             "imports changed; rebuild index"
