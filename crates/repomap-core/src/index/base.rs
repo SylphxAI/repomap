@@ -308,28 +308,27 @@ impl Mounted {
         } else {
             drop(records);
 
-            // Indexed parallel iterators preserve candidate order, hence file IDs.
-            let decoded = candidates
-                .par_iter()
-                .with_min_len(128)
-                .zip(checked)
-                .map(|(c, row)| -> Result<_> {
-                    let Some(row) = row else { return Ok(None) };
-                    let facts = match row {
-                        Ok(span) => postcard::from_bytes(&map[span])?,
-                        Err(f) => *f,
-                    };
-                    Ok(Some((c, CacheEntry { mtime: c.mtime, size: c.size, facts })))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            assemble_with_snapshot(root.to_owned(), decoded.into_iter().flatten().collect(), None, Some(&base.prior_edges()?))
+            git::with_git_info(root, || {
+                // Indexed parallel iterators preserve candidate order, hence file IDs.
+                let decoded = candidates
+                    .par_iter()
+                    .with_min_len(128)
+                    .zip(checked)
+                    .map(|(c, row)| -> Result<_> {
+                        let Some(row) = row else { return Ok(None) };
+                        let facts = match row {
+                            Ok(span) => postcard::from_bytes(&map[span])?,
+                            Err(f) => *f,
+                        };
+                        Ok(Some((c, CacheEntry { mtime: c.mtime, size: c.size, facts })))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(assemble_with_snapshot(root.to_owned(), decoded.into_iter().flatten().collect(), None, Some(&base.prior_edges()?)))
+            })?
         };
         index.model_id = model;
         index.deferred = deferred;
         index.fingerprint = fp;
-        if !index.symbols.mapped() {
-            index.git = git_info(root);
-        }
         stats.total_ms = start.elapsed().as_millis();
         stats.graph_ms = stats.total_ms - stats.parse_ms - walk_ms;
         stats.reused_ranking = index.stats.reused_ranking;
