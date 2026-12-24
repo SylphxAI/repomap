@@ -130,3 +130,31 @@ fn unchanged_specifier_cannot_hide_a_retargeted_reexport() {
     // Preparing a different buffer must not silently use the stale barrel.
     assert!(base.edit_graph("client.ts").is_err());
 }
+
+#[test]
+fn stale_inherited_alias_config_must_not_silently_drop_a_call() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config = r#"{"compilerOptions":{"paths":{"@lib":["./lib"]}}}"#;
+    let source = |body: &str| format!("import {{save}} from '@lib'; function invoke() {{ {body} }}");
+    fs::write(root.join("common.json"), config).unwrap();
+    fs::write(root.join("tsconfig.json"), r#"{"extends":"./common"}"#).unwrap();
+    fs::write(root.join("lib.ts"), "export function save() {}").unwrap();
+    fs::write(root.join("client.ts"), source("")).unwrap();
+    let build = || Index::build(root, &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+    let base = build();
+    let edited = source("save();");
+    let id = base.by_name["invoke"][0];
+    let before = {
+        let editor = base.edit_graph("client.ts").unwrap();
+        let view = editor.replace(&edited).unwrap();
+        view.outgoing(id).cloned().collect::<Vec<_>>()
+    };
+    // Formatting only: the path mapping remains identical on disk.
+    fs::write(root.join("common.json"), format!("{config}\n")).unwrap();
+    assert!(base.edit_graph("client.ts").is_err());
+    fs::write(root.join("client.ts"), &edited).unwrap();
+    let full = build();
+    assert_eq!(full.sym_out[id as usize].len(), 1);
+    same_row(before.iter(), &full.sym_out[id as usize], &full.sym_edges);
+}

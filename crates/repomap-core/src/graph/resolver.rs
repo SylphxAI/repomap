@@ -12,8 +12,8 @@ pub(super) struct Resolver<'a> {
     by_stem_name: HashMap<&'a str, Vec<u32>>,
     /// every trailing segment run of a dir (`a/b/c` -> `c`, `b/c`, `a/b/c`) -> dirs
     dir_suffix: HashMap<String, Vec<&'a str>>,
+    pub(super) aliases: super::aliases::Aliases,
     /// npm workspace package name -> package dir
-    aliases: super::aliases::Aliases,
     js_packages: Vec<(String, String)>,
     /// Go module path -> directory, longer names first for nested modules.
     go_modules: Vec<(String, &'a str)>,

@@ -40,6 +40,10 @@ impl Index {
         let mut forwarding = HashMap::new();
         if !self.imports_raw[i].is_empty() {
             let resolver = resolver::Resolver::new(self);
+            // A failed config read can silently turn a mapped import into an unbound call.
+            if matches!(self.files[i].lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript)) {
+                ensure!(!resolver.aliases.stale, "alias configuration changed; rebuild index");
+            }
             let facts = FileFacts { lang: self.files[i].lang, imports: self.imports_raw[i].clone(), ..Default::default() };
             imports = bindings::Imports::with_slots(&resolver, file, &facts, true);
             // Only modules reachable through an import can forward a bound call.
