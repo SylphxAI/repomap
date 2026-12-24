@@ -34,6 +34,18 @@ fn cpp_callable(mut node: tree_sitter::Node) -> Option<(Option<tree_sitter::Node
 }
 
 pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts) {
+    syntax(lang, src, line_starts, facts, None);
+}
+
+pub(crate) fn graph_facts(lang: Lang, src: &str, pairs: &mut Vec<(String, String)>) -> FileFacts {
+    let mut facts = FileFacts { lang: Some(lang), ..Default::default() };
+    let fixed = (lang == Lang::Kotlin).then(|| kotlin_semicolons(src));
+    let src = fixed.as_deref().unwrap_or(src);
+    syntax(lang, src, &line_starts(src), &mut facts, Some(pairs));
+    facts
+}
+
+fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, mut pairs: Option<&mut Vec<(String, String)>>) {
     let tree = PARSERS.with(|cell| {
         let mut map = cell.borrow_mut();
         let parser = map.entry(lang).or_insert_with(|| {
@@ -44,7 +56,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         parser.parse(src, None)
     });
     let Some(tree) = tree else { return };
-    facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
+    if pairs.is_none() {
+        facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
+    }
     facts.valid_syntax = !tree.root_node().has_error();
     if lang == Lang::Go {
         facts.go = super::go::collect(tree.root_node(), src);
@@ -128,6 +142,11 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
             imports.push(joined);
         }
         if let (Some(node), Some(ty)) = (scope_impl, scope_type) {
+            if let (Some(pairs), Some(tr)) = (pairs.as_deref_mut(), node.child_by_field_name("trait")) {
+                let base = tr.child_by_field_name("type").unwrap_or(tr);
+                let name = base.child_by_field_name("name").unwrap_or(base);
+                pairs.push((text(name), ty.clone()));
+            }
             impls.push((node.start_byte(), node.end_byte(), ty));
         }
         if let (Some((kind, node)), Some(name)) = (def, name) {
@@ -187,7 +206,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let end = line_of(line_starts, d.end_byte.saturating_sub(1).max(d.start_byte));
         let sig_line = &src[line_starts[(start - 1) as usize]..];
         let sig_line = sig_line.lines().next().unwrap_or("").trim();
-        let signature: String = sig_line.chars().take(160).collect();
+        let signature: String = if pairs.is_some() { String::new() } else { sig_line.chars().take(160).collect() };
         symbols.push(SymbolFact {
             arity: d.arity,
             bytes: d.start_byte..d.end_byte,

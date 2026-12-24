@@ -6,6 +6,7 @@ mod bindings;
 mod communities;
 pub(crate) mod delta;
 mod interfaces;
+pub mod oracle;
 mod resolver;
 pub use communities::*;
 

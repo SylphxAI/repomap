@@ -474,6 +474,7 @@ mod go;
 mod receiver;
 mod reexports;
 mod syntax;
+pub(crate) use syntax::graph_facts;
 use syntax::parse_code;
 mod chunks;
 use chunks::build_chunks;
