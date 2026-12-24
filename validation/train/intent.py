@@ -5,6 +5,11 @@ import re
 
 
 def records(git, base, paths):
+    for subject, changes in changesets(git, base, paths):
+        yield subject, set(changes)
+
+
+def changesets(git, base, paths):
     if not re.fullmatch('[a-f0-9]{40}', base):
         raise ValueError('bad base')
     raw = git('--no-replace-objects', 'log', '--no-merges', '--min-parents=1', '-2000',
@@ -25,19 +30,21 @@ def records(git, base, paths):
             subject = next(fields, None)
             if subject is None:
                 raise ValueError('missing subject')
-            names = set()
+            names = {}
             current = (subject[:1024].decode(errors='replace'), names)
             continue
         path = next(fields, None)
         parts = marker.split()
         if current is None or not marker.startswith(b':') or len(parts) != 5 or not path:
             raise ValueError('unexpected field')
-        old, new, _, _, status = parts
+        old, new, before, after, status = parts
         if (new in {b'100644', b'100755'} and status in (b'A', b'M') and
                 old in {b':000000',b':100644',b':100755'}):
             name = path.decode(errors='surrogateescape')
             if name in paths:
-                names.add(name)
+                if not all(re.fullmatch(rb'[a-f0-9]{40}', oid) for oid in (before,after)):
+                    raise ValueError('bad object name')
+                names[name] = (before,after) if status == b'M' and before != after else None
     if current is not None:
         yield current
 
