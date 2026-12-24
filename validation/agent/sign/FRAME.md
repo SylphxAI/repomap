@@ -4,10 +4,11 @@ This convenience sample is not blind or representative. All 35 pinned module pat
 
 ## Replay from `sign/`
 
-`fetch.py` and `corpus.go` differ from `../extend/` only in the store name (`sign-fetch`). Use this working directory for both the pins and the relative cache path. Go 1.27.4 linux/amd64, Python 3; all downloaded contents are untrusted data. `fetch.py` uses a private HOME and GOPATH, explicit versions, proxy.golang.org only, sum.golang.org, no VCS, and verifies both h1 pins. The offline probe verifies extracted trees and imports only toolchain standard-library exports. No third-party builds, tests, generators or dependency traversal. See `../extend/FRAME.md` for source filters, controls and digest definitions.
+`fetch.py` and the regenerated `probe.go` differ from `../extend/` only in the store name (`sign-fetch`). Use this working directory for both the pins and the relative cache path. Go 1.27.4 linux/amd64, Python 3; all downloaded contents are untrusted data. `fetch.py` uses a private HOME and GOPATH, explicit versions, proxy.golang.org only, sum.golang.org, no VCS, and verifies both h1 pins. The offline probe verifies extracted trees and imports only toolchain standard-library exports. No third-party builds, tests, generators or dependency traversal. See `../extend/FRAME.md` for source filters, controls and digest definitions.
 
 ```sh
 python3 -B fetch.py
+sed s/extend-fetch/sign-fetch/g ../extend/corpus.go > probe.go
 python3 -B - <<'PY'
 import json, subprocess, tempfile
 from pathlib import Path
@@ -17,7 +18,7 @@ work = out / 'work'
 work.mkdir(mode=0o700)
 frame = out / 'frame.jsonl'
 with frame.open('wb') as f:
-    subprocess.run(['go', 'run', 'corpus.go', str(work)], check=True,
+    subprocess.run(['go', 'run', 'probe.go', str(work)], check=True,
                    env=dict(fetch.ENV, GOPROXY='off'), stdin=subprocess.DEVNULL, stdout=f)
 rows = list(map(json.loads, frame.read_bytes().splitlines()))
 assert rows.pop() is None
