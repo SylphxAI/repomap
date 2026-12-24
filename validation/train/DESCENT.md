@@ -17,3 +17,7 @@ mkdir "$out"
 NATIVE=1 python -B descent_data.py "$bare" "$extractor" "$ref" "$out" {0..22}
 python -B descent_fit.py "$out" "$slates" "$out/screen.json"
 ```
+
+## Result — stop
+
+[Counts and fingerprints](descent/screen.json), frozen f069140, code aa07990. Of 1,922 reports, 1,187 complete vs 1,108 native (143 gains, 64 regressions) and 1,196 flat. Multi 216 vs 191 native and 222 flat of 661. More than native in five projects but more than flat in none. The directory factorization neither improved on flat scoring nor met the absolute gate. No DEV or benchmark follow-up.
