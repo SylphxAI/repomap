@@ -49,7 +49,7 @@ const B: f32 = 0.75;
 
 // For common terms, an integer slot per chunk is cheaper than hashing every
 // posting. Keep rare queries proportional to the number of postings instead.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct Score {
     chunk: u32,
     value: f32,
