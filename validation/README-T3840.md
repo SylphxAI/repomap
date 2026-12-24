@@ -84,3 +84,5 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 ## More client edit evidence
 
 [Go rename expansion](https://github.com/SylphxAI/repomap/tree/bcd16b7/validation/agent/extend/receipts) on third-party modules: 564 episodes, 972 local 7B calls. On 118 ambiguous changes, 51 exact edits with site projection vs 7 for 2.0, 3 for rg, 43 for impact caller. −29.66% inference tokens vs 2.0, −39.67% vs rg. Missed the joint threshold. Retrying with a diagnostic produced no additional solves on that stratum. A deterministic first-menu strategy solved 84 with site projection; not evidence of model superiority.
+
+[Go argument migration](https://github.com/SylphxAI/repomap/tree/804536f/validation/agent/sign/receipts) on different modules: 488 one-shot local 7B calls. Of 87 ambiguous tasks, 24 exact typed migrations using site projection vs 4 for 2.0, 0 for rg and 18 for caller-level impact. −22.64% inference tokens vs 2.0, −40.90% vs rg. Again below the joint target. Accepting the exact menus with the right argument would solve 70. No improvement on the 35 simple tasks.
