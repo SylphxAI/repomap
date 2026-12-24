@@ -1,0 +1,51 @@
+# Local graph latency and localization: evidence index
+
+December 24, 2026 UTC. Research records, not release notes. **Only the runtime work landed.** We have not demonstrated 93% complete file recall, generalization of a new ranker, or more real bugs fixed. The following comparisons use different commits. Do not combine their best columns as one system.
+
+## Shipped code
+
+[#225](https://github.com/SylphxAI/repomap/pull/225) merged at `bf30095195bae336dd903906f4d25e7a92a44010`. [Queue checks](https://github.com/SylphxAI/repomap/actions/runs/51539284381) include macOS, Windows, Linux, Lean and Kani. [Search](https://github.com/SylphxAI/repomap/actions/runs/51537089453) macro NDCG@10 0.8695 / 0.8806 (63 public / four large repos) matches 2.0 at this precision. Not a paired 2.0 runtime measurement.
+
+[Runtime pair](https://github.com/SylphxAI/repomap/actions/runs/51536015015) | [data and toolchain](https://github.com/SylphxAI/repomap/tree/04afe46c38b5b3f32a7366ee702132f4fa179321/validation/results/51536015015). Compare `f1ae924` (2.0) vs `19a5465` (same production crates as merged). Four alternating snapshot pairs: mounted Django first CLI median 19.394 → 16.893 ms; total private memory of 64 independent mounted processes 880.703 → 793.656 MiB. Without mounting, first CLI with cache 575.482 → 564.325 ms. All four median p95s improved in 12 paired load rounds; median paired QPS gains 4.64–16.28%. No guarantee about every trial, cold build or host.
+
+Held single-buffer editor: 1,000 alternating replacements in a synthetic 2,001-file Python repo, 121-line buffer, median 431 µs, p95 443 µs, max 872 µs including parse (`edit.log`). Fixed base, supported graph deltas only: rebuild-required changes return errors. Not filesystem notification, search-index refresh, or arbitrary keystroke latency.
+
+## Localization — rejected code, not #225
+
+All@10 requires **all** existing target paths in the first ten distinct files. Multi uses only tasks with multiple target files. Overlap and exact require **one** matching old-side interval within ten raw spans, with duplicates consuming slots. Exact is not all hunks or necessarily multi-file. Insertion conventions differ (Verified anchors, D+ excludes pure insertions from range credit). Panels and queries differ; no pooling.
+
+|Paired vs 2.0|All@10|Multi|Overlap|Exact|
+|---|---:|---:|---:|---:|
+|[Verified](https://github.com/SylphxAI/repomap/blob/15de5b73eca12b05757b60b605e2d69c3ecec577/validation/results/verified-aggregate.json), 500|437→439|40→40/71|279→286|28→35|
+|[First D+](https://github.com/SylphxAI/repomap/blob/1224a469af4ac1e291d5c934b1fa8903cde7a7b1/validation/blind/RECEIPT.md), 120|74→74|33→33/72|59→62|2→2|
+|[November D+](https://github.com/SylphxAI/repomap/tree/ed374ee0bfa2f0d050976f80217951eef9ce1e45/validation/fresh), 120|73→73|32→32/72|48→47|4→2|
+
+* [Verified CI](https://github.com/SylphxAI/repomap/actions/runs/51489159318), [paired scorer](https://github.com/SylphxAI/repomap/blob/7a1856db3c8b3981b9cc19dd3bd616c09a5a280c/bench/localization/verified_probe.py). Two file wins, zero losses, both wins on single-file tasks. From the 2.0 baseline 93–95% requires 28–38 **net** additional complete results among 63 misses. There are 32 single-file and 31 multi-file misses; even perfect singles with multi unchanged give 469/500. A hit on **any** file (466/500 already in 2.0) is not this target.
+* Both D+ panels were sealed before scoring and are retired. First: 24 projects, 13 languages, fallback frame, **not replayable** after loss of private inputs. November: 24 projects, 16 languages, `c8bd05b` candidate, opaque trials and Git pins available after retirement. See linked instructions for offline verification and full replay. Neither panel supports superiority. Do not use for tuning or another blind claim.
+
+## Where file recall is lost
+
+Computed from the native control in [open development data](train/results/51553380347/summary.json), not Verified or a blind estimate. Core removes tests from lookup and gold and skips empty gold. The middle two columns partition misses by whether all targets occur in the returned 100 raw hits. Even a complete set there may be too large to fit in ten. Reordering cannot repair absent paths.
+
+|Panel|Complete at ten|All in 100 but not ten|Not all in 100|Misses on multi / total misses|
+|---|---:|---:|---:|---:|
+|Reports|61/82|16|5|18/21|
+|Python reports|141/182|29|12|20/41|
+|Subjects|222/514|169|123|226/292|
+|Subjects core|281/444|93|70|115/163|
+
+[Native tree](train/results/51553380347), [conditional companions](train/results/51558301810), [passage walks](train/results/51565967676) and [independent streams](train/results/51569134511) each missed the cross-panel gate. Example: the tree improves history subject complete hits 222→277 but loses 281→277 with tests removed, and 61→53 on reports. Development results are exploratory and reused. No new blind evaluation based on these results.
+
+[Scope experiment](train/results/51567104721): exact and overlap rose, but at 14–59% more lines. On Python, 139/182 already have every path in ten raw slots; only 3/182 have every old range exactly and 0/40 multi. Correct paths do not imply usable edit coordinates. The earlier lens run has a [representation error](train/results/51560910043); use the corrected 41-feature runs only.
+
+## Actual offline model calls
+
+CPU llama.cpp, Qwen2.5 Coder 7B, no cloud inference. Charged prompt + generated tokens, failures retained. See linked protocols for hashes, execution constraints and comparisons.
+
+* [Historical defects](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/seven-receipts): 1/8 for each arm on restricted expression repairs. Opt-in excerpts save 36.8% vs 2.0 but show one fewer faulty line. [Historical statement replay](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/py13-receipts): 1→2/16 matches, not tested repairs.
+* [Cross-file migrations](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/migration-receipts): 0/20 in all three arms. Matched projection reduced the apparent token advantage from 74.6% to 8.8% with four additional visibility losses.
+* [Injected boundary regressions](https://github.com/SylphxAI/repomap/tree/82c07154d77b3f6e3de74f94f7a3208d7250fb9c/validation/agent/boundary-receipts): exact restoration plus behavioral checks, 135 model calls. Merged graph + client projection 8/45 for 16,046 tokens, vs definition lookup 1/45 for 29,400, extended lexical + same projection 2/45 for 61,492. Synthetic named-API tasks, one constrained action, 31 invalid graph choices, six graph successes in one module. This compares workflows, **not a solve-rate improvement of #225 over 2.0**.
+
+## Positive development result still under study
+
+[Line-constrained read plans](train/results/51571855002) improve exact and overlap on every open DEV panel without increasing raw lines or changing file slots. On multi-file edits, any exact old range moves 10→30/261 for subjects, 4→6/41 for reports and 2→4/40 for Python. Still no complete multi-file exact hits in either report panel. Frozen model, offline simulation only; success must survive a semantic and cost audit and a new sealed trial, not another pass over retired panels.
