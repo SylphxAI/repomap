@@ -1,0 +1,58 @@
+{
+  "control": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 0,
+    "abstain": 182,
+    "possible": 40,
+    "offered5": 0,
+    "all10": 141,
+    "multi10": 20,
+    "top1": 86,
+    "wins": 0,
+    "losses": 0,
+    "multi_wins": 0,
+    "multi_losses": 0
+  },
+  "slots": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 507,
+    "abstain": 0,
+    "possible": 40,
+    "offered5": 5,
+    "all10": 134,
+    "multi10": 18,
+    "top1": 86,
+    "wins": 1,
+    "losses": 8,
+    "multi_wins": 0,
+    "multi_losses": 2
+  },
+  "collapsed": {
+    "queries": 182,
+    "multi": 40,
+    "swaps": 504,
+    "abstain": 0,
+    "possible": 40,
+    "offered5": 5,
+    "all10": 135,
+    "multi10": 18,
+    "top1": 86,
+    "wins": 2,
+    "losses": 8,
+    "multi_wins": 0,
+    "multi_losses": 2
+  },
+  "diagnostic": {
+    "refresh_ms": 44560.57455400013,
+    "snapshots": 182,
+    "definitions": 402122,
+    "slots_ms": 1148.0911940000738,
+    "collapsed_ms": 1264.6967349996316,
+    "set_changed": 41,
+    "slots_win": 0,
+    "slots_loss": 1,
+    "process_maxrss_kib": 143360
+  }
+}

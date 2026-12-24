@@ -79,3 +79,8 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 
 * [Stacked model on 5,249 opening issue reports](train/results/51630126738): All@10 61→64 on development reports but 141→140 on Python. Multi +1 on each. Rejected.
 * [Joint edit sets](train/results/51637067427): ancestor bundles offered enough options for a perfect selector on both panels, but only 1 win vs 6 losses on reports, 6 vs 5 on Python and fewer complete multi-file hits on each. Rejected.
+* [Python formal parameter flow](train/results/51641164211): All@10 141→134 on development Python (135 without formal slot identity), only five possible additional hits within the proposal budget. Rejected.
+
+## More client edit evidence
+
+[Go rename expansion](https://github.com/SylphxAI/repomap/tree/bcd16b7/validation/agent/extend/receipts) on third-party modules: 564 episodes, 972 local 7B calls. On 118 ambiguous changes, 51 exact edits with site projection vs 7 for 2.0, 3 for rg, 43 for impact caller. −29.66% inference tokens vs 2.0, −39.67% vs rg. Missed the joint threshold. Retrying with a diagnostic produced no additional solves on that stratum. A deterministic first-menu strategy solved 84 with site projection; not evidence of model superiority.

@@ -1,0 +1,45 @@
+a47ab25a4bf8e3f20c55a8a8d60da2a80714a3d8
+git version 2.56.1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: x86_64-unknown-linux-gnu
+release: 1.101.0
+LLVM version: 23.1.8
+Python 3.11.18
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface_hub==0.36.2
+idna==3.22
+Jinja2==3.1.6
+lightgbm==4.6.0
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+packaging==26.4
+PyYAML==6.0.5
+regex==2026.12.23
+requests==2.34.2
+safetensors==0.6.2
+scipy==1.15.3
+sympy==1.14.0
+tokenizers==0.22.1
+torch==2.8.0+cpu
+tqdm==4.70.2
+transformers==4.57.3
+typing_extensions==4.16.0
+urllib3==2.8.1
+5cbaa27b7f2bc2a3a25043c140b2de9190bb46c8e82543ad3544a79c5c565715  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+851b44a2a0fd0a3bda997c228bbdc51a57904fca2511ccd4ee453ab096bdb937  valueflow.py
+3e2d16b271b987664fb27e32665112aa40550239ea4d79c397570c7299ddc300  valueflow_eval.py
+11e78a6a21686c7403584afd6af5e5e417e94042dd28a87e4573448213a0d80c  python_dev/panel.py
+c934bf465bd70c68fef3da801157b32fb6f18759485daea6491209039e22ca44  run.py
+f02667e38f605a617f947979073ce253bad2463669741628f76a46443245aeb7  subject_dev.py
+1e457ec5240ed403896a92438973a750bf39f0d8ed8b7108324bdc437aef0910  training.py
+613a9fdc87294b12a16002f0bb2229c22527a906d6301da2cc7dfce411a1db3d  out/summary.json
