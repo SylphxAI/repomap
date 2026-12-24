@@ -182,6 +182,10 @@ jobs:
           for version in baseline candidate; do
             python3 scripts/measure_scale.py "pair/$version" "out/scale-$version.json"
           done
+      - name: Measure graph edits on held source buffers (includes parse and link)
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -p sylphx-repomap-core --test edit_graph --test edit_cross -- --include-ignored --nocapture 2>&1 | tee out/edit.log
       - name: Verify complete measurements and report paired summaries
         run: python3 scripts/runtime_report.py out >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
