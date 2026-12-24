@@ -38,7 +38,7 @@ def git(directory, *args, data=b''):
     return subprocess.check_output([
         'git', '--git-dir=.', '-c', 'core.hooksPath=/dev/null', '-c', 'http.followRedirects=false',
         '-c', 'fetch.fsckObjects=true', '-c', 'pack.threads=1', *args,
-    ], cwd=directory, env=env, input=data, timeout=180)
+    ], cwd=directory, env=env, input=data, stderr=subprocess.DEVNULL, timeout=180)
 
 
 def history(directory, pin, suffixes):

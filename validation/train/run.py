@@ -10,7 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 import learn
-import focus
+from issue import reports
+import transfer
+from collections import Counter
 import training
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import dev_localization as dev
@@ -44,19 +46,30 @@ def emit(stream, repo, row):
     print(json.dumps(dict(repo=repo, **row), allow_nan=False, separators=(',', ':')), file=stream)
 
 
+def score(data, model):
+    counts = Counter()
+    with gzip.open(data, 'rt') as stream:
+        transfer.evaluate(model, map(json.loads, stream), counts)
+    return transfer.summarize(counts)
+
+
 def train(binary, scratch, out):
-    h = hashlib.sha256()
-    data = scratch / 'train.gz'
-    with gzip.open(data, 'wt', compresslevel=1) as stream:
-        for n, (repo, base, files, cases) in enumerate(training.samples(scratch)):
-            if n % 25 == 0:
-                print('collecting training snapshot', n, flush=True)
-            h.update(json.dumps([repo, base, cases], sort_keys=True).encode())
-            for row in capture(binary, files, cases):
-                emit(stream, repo, row)
-    dev.require(h.hexdigest() == '54b873079f596a739583e5530f9c1a8b6bfb37cb8037262010763f3675b2fe23',
-                'training corpus drift')
-    return dict(inputs=h.hexdigest(), **learn.run(data, out / 'model.json', False))
+    owners = {r.split('/')[0].lower() for r in dev.SCOPES}
+    owners.update(r.split('/')[0].lower() for r, *_ in training.PINS)
+    rows = []
+    for repo, _, files, cases in reports.samples(scratch):
+        dev.require(repo.split('/')[0].lower() not in owners, 'training overlap')
+        if len(rows) % 25 == 0:
+            print('collecting training snapshot', len(rows), flush=True)
+        for row in capture(binary, files, cases):
+            rows.append(dict(repo=repo, files=[dict(path=f['path'], x=f['x']) for f in row['files']],gold=row['gold']))
+    dev.require(len(rows) == 472, 'wrong training count')
+    counts = Counter()
+    for train_set, valid in learn.folds(rows):
+        transfer.evaluate(transfer.fit(train_set), valid, counts)
+    model = transfer.fit(rows)
+    (out / 'model.json').write_text(json.dumps(model, indent=2, allow_nan=False))
+    return transfer.summarize(counts), model
 
 
 def evaluate(binary, scratch, model):
@@ -81,7 +94,7 @@ def evaluate(binary, scratch, model):
                     a, b = capture(binary, files, [(q, gold) for q in queries])
                     emit(reports, repo, a)
                     emit(subjects, repo, b)
-    return {k: focus.results(v, model) for k, v in data.items()}
+    return {k: score(v, model) for k, v in data.items()}
 
 
 def main():
@@ -93,8 +106,9 @@ def main():
     dev.require(not {r.lower() for r, *_ in training.PINS} & {r.lower() for r in dev.SCOPES}, 'leakage')
     with TemporaryDirectory() as tmp:
         summary = {}
-        print('frozen model, collecting DEV', flush=True)
-        summary.update(evaluate(binary, Path(tmp), Path("model.json")))
+        summary['oof'], model = train(binary, Path(tmp), args.out)
+        print('collecting open DEV', flush=True)
+        summary.update(evaluate(binary, Path(tmp), model))
         (args.out / 'summary.json').write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n')
 
 
