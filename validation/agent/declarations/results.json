@@ -1,0 +1,98 @@
+{
+  "arms": {
+    "compact": {
+      "clean": 13,
+      "completion": 702,
+      "empty": 0,
+      "errors": 0,
+      "exact": 4,
+      "no_hits": null,
+      "prompt": 16063,
+      "solved": 4,
+      "total": 16765,
+      "truncated": 0,
+      "valid": 32
+    },
+    "context": {
+      "clean": 15,
+      "completion": 705,
+      "empty": 0,
+      "errors": 0,
+      "exact": 6,
+      "no_hits": 0,
+      "prompt": 27240,
+      "solved": 6,
+      "total": 27945,
+      "truncated": 0,
+      "valid": 34
+    },
+    "focus": {
+      "clean": 14,
+      "completion": 793,
+      "empty": 0,
+      "errors": 0,
+      "exact": 4,
+      "no_hits": 0,
+      "prompt": 16047,
+      "solved": 4,
+      "total": 16840,
+      "truncated": 0,
+      "valid": 40
+    },
+    "lexical": {
+      "clean": 12,
+      "completion": 696,
+      "empty": 0,
+      "errors": 0,
+      "exact": 3,
+      "no_hits": null,
+      "prompt": 25887,
+      "solved": 3,
+      "total": 26583,
+      "truncated": 0,
+      "valid": 34
+    }
+  },
+  "focus_vs": {
+    "compact": {
+      "ci95": [
+        -6.122,
+        5.172
+      ],
+      "joint": false,
+      "losses": 1,
+      "same_menu": 3,
+      "savings_pct": -0.447,
+      "solve_pp": 0.0,
+      "ties": 46,
+      "wins": 1
+    },
+    "context": {
+      "ci95": [
+        -12.766,
+        3.846
+      ],
+      "joint": false,
+      "losses": 4,
+      "same_menu": 2,
+      "savings_pct": 39.739,
+      "solve_pp": -4.167,
+      "ties": 42,
+      "wins": 2
+    },
+    "lexical": {
+      "ci95": [
+        -4.651,
+        8.696
+      ],
+      "joint": false,
+      "losses": 2,
+      "same_menu": 2,
+      "savings_pct": 36.651,
+      "solve_pp": 2.083,
+      "ties": 43,
+      "wins": 3
+    }
+  },
+  "passed": false
+}
