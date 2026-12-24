@@ -38,3 +38,7 @@ panel. For a fixed policy, take up to two challengers from the first five manual
 results and substitute for the same number of trailing paths (protect top three).
 Require ≥5pp actual complete gain and more multi hits on both report panels to
 advance; history subjects diagnostic only. No SWE or D+ use here.
+
+[Open result](results/51649509681/summary.json), revision `e0c9f43`: 0 wins
+and 8/6 losses on reports/Python. Even the five-path rescue ceiling was just
+two and one. Subjects 8 wins, 12 losses. Rejected; not for further evaluation.
