@@ -180,15 +180,12 @@ impl Index {
             .collect();
 
         let focus_files: HashSet<u32> = code.iter().copied().collect();
-        let mut syms: Vec<u32> = (0..self.symbols.len() as u32)
-            .filter(|s| {
-                let f = self.symbols[*s as usize].file;
-                focus_files.contains(&f) && !self.files[f as usize].is_test
-            })
-            .collect();
+        let mut syms: Vec<u32> =
+            code.iter().filter(|&&f| !self.files[f as usize].is_test).flat_map(|&f| self.file_symbols(f).map(|s| s as u32)).collect();
         syms.sort_by(|a, b| self.sym_rank[*b as usize].partial_cmp(&self.sym_rank[*a as usize]).unwrap());
-        let key_symbols: Vec<KeySymbol> =
-            syms.iter().take(limit).map(|&s| KeySymbol { symbol: self.sym_ref(s), callers: self.sym_in[s as usize].len() }).collect();
+        syms.truncate(limit);
+        let (call_edges, counts) = self.map_counts(&syms);
+        let key_symbols = syms.into_iter().zip(counts).map(|(s, callers)| KeySymbol { symbol: self.sym_ref(s), callers }).collect();
 
         // Modules: communities intersecting the focus.
         let mut modules = Vec::new();
@@ -274,7 +271,7 @@ impl Index {
             files: self.files.len(),
             code_files: code.len(),
             symbols: self.symbols.len(),
-            call_edges: self.sym_edges.len(),
+            call_edges,
             file_edges: self.file_edges.len(),
             languages,
             index_ms: self.stats.total_ms,
