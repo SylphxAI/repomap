@@ -68,3 +68,7 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 * [Companion model trained on 24,580 changes](train/results/51619099550): history subjects multi-file complete 66→99/292 on open DEV, but both issue panels lost two complete hits. Did not advance.
 * [Real declaration fixes](https://github.com/SylphxAI/repomap/tree/40bbf26/validation/agent/declarations): 192 offline calls over 48 historical edits. Focus saved 39.74% vs 2.0 context but solved 4 vs 6, tied compact lexical at 4. No reliable joint benefit.
 * [Edit highlighting](train/results/51621540196) keeps the ten contexts unchanged. Learned marks lifted exact-any 4→11/70 and 6→17/182 on open reports and Python; lexical marks alone hit 7 and 16. Lower mark overlap, almost no multiline hits. Passes development gate for testing, not a held-out result.
+
+## Identifying the edit inside an existing context
+
+[Prospective D+ mark study](marks) on 96 new projects / 16 languages passed both prespecified exact-any tests. One learned mark per result: 56/480 vs native coordinates 15 and lexical highlights 35. Multi-file exact-any 39/288 vs 11 and 24. **Zero** multi exact-all. Mark-only overlap 100 vs 229 native; retain surrounding contexts. Added median 85.82 ms including reads for both clients. No change in file rank or context length. Not shipped.
