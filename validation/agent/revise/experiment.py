@@ -85,7 +85,7 @@ def decode(ids,action,finish):
     return [i for i,c in zip(ids,action) if c=='Y']
 
 
-def episode(i,t,root,arm,old,new,judge):
+def episode(i,t,root,arm,old,new,judge,project=project):
     result=dict(id=i,arm=arm,events=[])
     try:
         result['raw']=ids=project(root,t,arm,old,new)

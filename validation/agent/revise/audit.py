@@ -11,10 +11,10 @@ from analyze import compare
 OUT=Path('receipts')
 
 
-def export():
-    panel=json.loads((x.RUN/'panel.json').read_bytes())
-    meta=json.loads((x.RUN/'meta.json').read_bytes())
-    raw=(x.RUN/'raw.jsonl').read_bytes()
+def export(src=x.RUN,out=OUT):
+    panel=json.loads((src/'panel.json').read_bytes())
+    meta=json.loads((src/'meta.json').read_bytes())
+    raw=(src/'raw.jsonl').read_bytes()
     meta['raw_sha']=x.digest(raw)
     rows=list(map(json.loads,raw.splitlines()))
     for r in rows:
@@ -28,12 +28,12 @@ def export():
             if 'report' in e:
                 report=e.pop('report')
                 e.update(passed=report['Pass'],report_sha=x.digest(x.encode(report)))
-    OUT.mkdir(exist_ok=True)
+    out.mkdir(exist_ok=True)
     for file,obj in [('meta',meta),('panel',panel),('events',rows)]:
-        (OUT/f'{file}.json').write_bytes(x.encode(obj)+b'\n')
+        (out/f'{file}.json').write_bytes(x.encode(obj)+b'\n')
 
 
-def audit_row(t,r,judge,work,bins):
+def audit_row(t,r,judge,work,bins,project=x.project):
     i=r['id']
     universe=list(range(len(t['Sites'])))
     assert sorted(set(r['raw']))==r['raw'] and set(r['raw'])<=set(universe)
@@ -43,7 +43,7 @@ def audit_row(t,r,judge,work,bins):
         root=work/t['Package'].replace('/','_')
         if bins:
             try:
-                raw=x.project(root,{k:v for k,v in t.items() if k!='Hits'},r['arm'],*bins)
+                raw=project(root,{k:v for k,v in t.items() if k!='Hits'},r['arm'],*bins)
             except (x.sp.SubprocessError,ValueError,KeyError) as err:
                 assert r['error']==type(err).__name__
             else:

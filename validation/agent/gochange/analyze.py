@@ -68,11 +68,11 @@ def stats(r,t):
                 tokens=sum(e['usage']['total_tokens'] for e in events))
 
 
-def compare(data,other,panel,indices):
+def compare(data,other,panel,indices,treatment='impact'):
     clusters=collections.defaultdict(list)
     w=l=0
     for i in indices:
-        a,b=data[i,'impact'],data[i,other]
+        a,b=data[i,treatment],data[i,other]
         d=a['solve']-b['solve']
         w+=d>0;l+=d<0
         clusters[panel[i]['Package']].append((d,a['tokens'],b['tokens']))
