@@ -1,0 +1,5 @@
+# Can we directly rank exact edits?
+
+Manual bench.yml. Development only, same training inputs, panel separation and line features as SCOPE.md. No parameter updates on DEV, no sealed or benchmark inputs. Conditional log-linear ranker for old-side zero-context intervals, including a null class, widths 1–8 around salient lines plus native and enclosing spans. Training uses in-sample line scores on the training set. Prefer exact and overlap jointly. Compare individually affordable pool (optimistic bound, not a simultaneous slate) to native, budget reader (51571855002) and interval ranker. Identical original path slots and per-query inclusive line cap. Model and anchor coefficients JSON. Timings are plan computation only, **excluding** features, file I/O and retrieval.
+
+Require ≥5pp higher exact any than native on both open report panels, improved multi exact, no overlap loss, and stronger performance than point planning before considering any further evaluation. Also inspect exact labels of length >1 separately and report complete-old multi-file localization. Group of reports with same fixes queried using commit subjects is not a second independent sample.

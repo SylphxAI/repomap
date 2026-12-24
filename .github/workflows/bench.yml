@@ -1,4 +1,4 @@
-name: Contrastive static test slices on Python DEV
+name: Conditional hunk ranking on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -36,17 +36,19 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Project test coverage without execution
+      - name: Rank anchored intervals
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
+          LENS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B slice_eval.py target/release/repomap-features out
-          sha256sum slice.py slice_eval.py intent_eval.py intent.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B interval_eval.py target/release/repomap-features out
+          sha256sum interval.py interval_eval.py lens.py budget.py regions.py out/model.json run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
+            validation/train/out/model.json
             validation/train/out/refs.log
