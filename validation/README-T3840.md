@@ -55,3 +55,8 @@ CPU llama.cpp, Qwen2.5 Coder 7B unless noted, no cloud inference. Charged prompt
 **Update:** [Prospective D+ reader trial](reads) passed its primary test: exact any 7→13/240 (+2.50 pp, paired 95% interval +0.83 to +4.58) on 48 new projects across 16 languages. Multi exact any 2→4/144, exact all old 0→1/144, inconclusive. No path changes; −5.6% lines, but median 59.56 ms added client computation and reads. This is a research client, not part of #225.
 
 **Final replication:** [Locked Verified pair](replication) did not confirm that exact gain. Exact any 28→23/500 (6 wins, 11 losses), multi exact any 2→2/71 and multi exact all 0→0/71. Overlap any 279→285; All@10 still 437. Added p50 80.39 ms for 2.18% fewer lines. Reject for release. No tuning on Verified or retired cohorts.
+
+## Further open experiments
+
+* [Python bindings](https://github.com/SylphxAI/repomap/tree/c148e97/validation/agent/binding/receipts): 252 episodes, 1,489 local model calls, 84 changes. Against 2.0, #228 reduced ambiguous-task tokens by 36.40% but the same single task out of 64 was solved. Six required sites missing across five tasks. Not a joint gain.
+* [Ancestor descriptions](train/results/51579658076), [contrastive slices](train/results/51583362662), [conditional interval predictions](train/results/51583483642): none cleared their respective development gates. No product, Verified or blind claims.
