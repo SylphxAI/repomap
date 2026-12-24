@@ -1,0 +1,64 @@
+[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.documentation`[0m
+  [1m[94m--> [0mcrates/repomap/Cargo.toml:8:1
+   [1m[94m|[0m
+[1m[94m 8[0m [1m[94m|[0m homepage.workspace = true
+   [1m[94m|[0m [1m[33m^^^^^^^^[0m
+[1m[94m...[0m
+[1m[94m12[0m [1m[94m|[0m documentation.workspace = true
+   [1m[94m|[0m [1m[94m-------------[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
+[1m[96mhelp[0m: consider removing `package.homepage`
+[1m[33mwarning[0m: `sylphx-repomap` (manifest) generated 1 warning
+[1m[92m   Compiling[0m serde_core v1.0.229
+[1m[92m   Compiling[0m syn v2.0.118
+[1m[92m   Compiling[0m syn v3.0.6
+[1m[92m   Compiling[0m serde v1.0.229
+[1m[92m   Compiling[0m thiserror v2.0.18
+[1m[92m   Compiling[0m once_cell v1.21.4
+[1m[92m   Compiling[0m getrandom v0.4.3
+[1m[92m   Compiling[0m serde_json v1.0.154
+[1m[92m   Compiling[0m byteorder v1.5.0
+[1m[92m   Compiling[0m rustix v1.1.5
+[1m[92m   Compiling[0m rustls v0.23.45
+[1m[92m   Compiling[0m serde_derive v1.0.229
+[1m[92m   Compiling[0m hash32 v0.2.1
+[1m[92m   Compiling[0m thiserror-impl v2.0.18
+[1m[92m   Compiling[0m linux-raw-sys v0.12.1
+[1m[92m   Compiling[0m digest v0.11.3
+[1m[92m   Compiling[0m cobs v0.3.0
+[1m[92m   Compiling[0m prost-derive v0.14.6
+[1m[92m   Compiling[0m heapless v0.7.17
+[1m[92m   Compiling[0m either v1.18.0
+[1m[92m   Compiling[0m ureq v3.4.2
+[1m[92m   Compiling[0m postcard v1.1.3
+[1m[92m   Compiling[0m rayon v1.12.0
+[1m[92m   Compiling[0m sha1 v0.11.0
+[1m[92m   Compiling[0m tempfile v3.27.0
+[1m[92m   Compiling[0m sylphx-mcp-kit v0.8.18
+[1m[92m   Compiling[0m prost v0.14.6
+[1m[92m   Compiling[0m sylphx-repomap-core v2.0.0 (/home/runner/work/repomap/repomap/crates/repomap-core)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 34.71s
+[1m[92m     Running[0m tests/edit_cross.rs (target/release/build/sylphx-repomap-core/314dd1881e18f49e/out/edit_cross-314dd1881e18f49e)
+
+running 6 tests
+test python_import_is_shadowed_by_a_parameter_then_restored ... ok
+test go_interface_needs_the_complete_method_set_across_files ... ok
+test rust_local_module_reexport ... ok
+test unchanged_specifier_cannot_hide_a_retargeted_reexport ... ok
+test stale_inherited_alias_config_must_not_silently_drop_a_call ... ok
+test typescript_unused_path_alias_through_star_and_named_exports ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+[1m[92m     Running[0m tests/edit_graph.rs (target/release/build/sylphx-repomap-core/16005e9d4ae9af28/out/edit_graph-16005e9d4ae9af28)
+
+running 3 tests
+test many_callers_share_a_single_import_and_count_repeated_calls ... ok
+test overlays_match_clean_links_and_refuse_changed_declarations ... ok
+2001 files, 1 lines, 1000 alternating replacements including parse; editor setup 1.462µs; p50 5.328µs, p95 5.438µs, max 33.899µs
+2001 files, 121 lines, 1000 alternating replacements including parse; editor setup 1.251µs; p50 250.084µs, p95 265.597µs, max 503.372µs
+test held_edit_latency ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
