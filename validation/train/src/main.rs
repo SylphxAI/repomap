@@ -142,7 +142,8 @@ fn collect(index: &Index, query: &str) -> Value {
         if std::env::var_os("LENS").is_some() {
             let result = index.search(query, &SearchOptions { limit: HITS, include_tests: true, snippet_lines: 0, ..Default::default() });
             let _ = repomap_core::query::signals::take();
-            let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();
+            let spans = result.hits.iter().map(|h| json!({"path":h.file,"start":h.start,"end":h.end,
+                "owner":h.symbol.as_ref().map(|s| (s.line,s.end))})).collect::<Vec<_>>();
             return json!({"files":[],"positions":[],"raw":spans});
         }
         let mut passes=Vec::new();

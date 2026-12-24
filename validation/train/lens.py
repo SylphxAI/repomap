@@ -30,7 +30,7 @@ def features(src, q, title, tf, quoted, hits):
     def vicinity(radius):
         vals = np.pad(x[:, :3].astype(float), ((radius,radius),(0,0)))
         return np.lib.stride_tricks.sliding_window_view(vals,2*radius+1,axis=0).max(axis=-1)
-    return np.column_stack((x, np.rint(32*hybrid).astype('u1'), vicinity(2), vicinity(12)))
+    return np.column_stack((x, np.rint(32*hybrid).astype('u1'), vicinity(2), vicinity(12))).astype("u1")
 
 
 def capture(q, files, raw):

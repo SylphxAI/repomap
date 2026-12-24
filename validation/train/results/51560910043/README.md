@@ -12,3 +12,5 @@ Subjects DEV |439 (261)|212→171|211→204|16→59|10→38|1→3|4621→2844|33
 Python DEV |182 (40)|139→126|78→79|6→17|2→5|0→1|1694→990|130730→84807
 
 Consistent gains in at least one exact hit and fewer lines, but substantial diversity loss, mixed overlap and still near-zero complete multi-hunk localization. Reject as a retrieval replacement. No held-out or production results.
+
+**Audit correction.** `lens.features` in the frozen revision upcast the quantized columns to float64 when stacking the neighborhood maxima. The writer serialized eight bytes per element; the reader fit 328 byte columns instead of 41 quantized ones. The counts above describe that implementation, NOT a valid test of the intended feature model. Do not reuse its coefficients. The later path-constrained study corrects the conversion and asserts the end-to-end feature dimensions and values.

@@ -47,6 +47,8 @@ def capture(binary, files, cases, paths_only=False):
             row['files'] = [dict(path=f['path'], x=f['x']) for f in row['files']]
             if os.getenv('LENS'):
                 import lens
+                row['pool'] = row['raw']
+                row['raw'] = row['raw'][:10]
                 row['features'] = lens.capture(q, files, row['raw'])
             elif not paths_only:
                 row['features'] = regions.capture(q, files, {'raw':row['raw']})
