@@ -1,0 +1,590 @@
+{
+  "platform": "Linux-6.18.51-talos-x86_64-with-glibc2.36",
+  "python": "3.11.2",
+  "binary_sha256": {
+    "base": "7189017e44367d820476db78a8b59beec3e3fc9a7ebd42bcdb66675754101ea9",
+    "candidate": "088c4710ac9b203651d462fde97b8085b9207eb74337ef174b8ab0ce4e2c599c"
+  },
+  "corpus_sha256": "5d1c62bbf13b6ad2ff2928aac4e1b193dab19ff3399f0421e2f3f38f884f6a18",
+  "workers": 4,
+  "no_increase": false,
+  "summary": {
+    "cold_map_ms": {
+      "base": 1158.7164515,
+      "candidate": 1126.028624,
+      "paired_median_ratio": 1.0131029488551686,
+      "paired_change_pct": 1.3102948855168606,
+      "no_increase": false
+    },
+    "publish_ms": {
+      "base": 1417.9909484999998,
+      "candidate": 1464.3058765,
+      "paired_median_ratio": 1.0164691864011706,
+      "paired_change_pct": 1.6469186401170566,
+      "no_increase": false
+    },
+    "mounted_map_ms": {
+      "base": 52.62510425,
+      "candidate": 31.767521,
+      "paired_median_ratio": 0.6004268094633708,
+      "paired_change_pct": -39.95731905366292,
+      "no_increase": true
+    },
+    "fleet_pss_kib": {
+      "base": 90364.0,
+      "candidate": 43246.5,
+      "paired_median_ratio": 0.4787459179314516,
+      "paired_change_pct": -52.12540820685484,
+      "no_increase": true
+    },
+    "snapshot_bytes": {
+      "base": 21933714.0,
+      "candidate": 21933714.0,
+      "paired_median_ratio": 1.0,
+      "paired_change_pct": 0.0,
+      "no_increase": true
+    }
+  },
+  "pairs": [
+    {
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1198.388669,
+        "publish_ms": 1591.201664,
+        "mounted_map_ms": 51.914974,
+        "fleet_pss_kib": 90543,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          50.983333,
+          48.036681,
+          52.846615,
+          63.274718
+        ],
+        "worker_pss_kib": [
+          22593,
+          22824,
+          22559,
+          22567
+        ]
+      },
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1068.367165,
+        "publish_ms": 1377.978013,
+        "mounted_map_ms": 31.792153499999998,
+        "fleet_pss_kib": 43663,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          31.393154,
+          31.834543,
+          32.349432,
+          31.749764
+        ],
+        "worker_pss_kib": [
+          10871,
+          11189,
+          10815,
+          10788
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1109.412818,
+        "publish_ms": 1323.437512,
+        "mounted_map_ms": 31.0421925,
+        "fleet_pss_kib": 43401,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          32.17658,
+          28.71607,
+          30.613693,
+          31.470692
+        ],
+        "worker_pss_kib": [
+          10823,
+          10923,
+          10887,
+          10768
+        ]
+      },
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1119.044234,
+        "publish_ms": 1368.587621,
+        "mounted_map_ms": 48.486931999999996,
+        "fleet_pss_kib": 90520,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          48.856061,
+          48.117803,
+          47.840784,
+          52.830991
+        ],
+        "worker_pss_kib": [
+          22516,
+          22538,
+          22723,
+          22743
+        ]
+      }
+    },
+    {
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1078.134368,
+        "publish_ms": 1268.441673,
+        "mounted_map_ms": 50.3190625,
+        "fleet_pss_kib": 89944,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          48.830884,
+          56.748795,
+          51.286182,
+          49.351943
+        ],
+        "worker_pss_kib": [
+          22464,
+          22543,
+          22438,
+          22499
+        ]
+      },
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1098.276263,
+        "publish_ms": 1309.441837,
+        "mounted_map_ms": 30.734901999999998,
+        "fleet_pss_kib": 42530,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          30.094858,
+          29.816897,
+          31.374946,
+          32.274569
+        ],
+        "worker_pss_kib": [
+          10511,
+          10549,
+          10779,
+          10691
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1105.20767,
+        "publish_ms": 1892.084985,
+        "mounted_map_ms": 32.3927225,
+        "fleet_pss_kib": 43446,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          33.020629,
+          28.668508,
+          32.253887,
+          32.531558
+        ],
+        "worker_pss_kib": [
+          10781,
+          10796,
+          11067,
+          10802
+        ]
+      },
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1088.144007,
+        "publish_ms": 1421.653249,
+        "mounted_map_ms": 51.621384,
+        "fleet_pss_kib": 90144,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          46.216624,
+          50.720194,
+          55.300541,
+          52.522574
+        ],
+        "worker_pss_kib": [
+          22572,
+          22537,
+          22513,
+          22522
+        ]
+      }
+    },
+    {
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1110.00123,
+        "publish_ms": 1289.138449,
+        "mounted_map_ms": 50.792895,
+        "fleet_pss_kib": 90345,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          55.515938,
+          51.389729,
+          48.662197,
+          50.196061
+        ],
+        "worker_pss_kib": [
+          22541,
+          22485,
+          22774,
+          22545
+        ]
+      },
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1121.683393,
+        "publish_ms": 1315.787537,
+        "mounted_map_ms": 31.7428885,
+        "fleet_pss_kib": 43338,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          29.387887,
+          32.091692,
+          31.394085,
+          32.634915
+        ],
+        "worker_pss_kib": [
+          10905,
+          10750,
+          10707,
+          10976
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 2523.219104,
+        "publish_ms": 1405.863166,
+        "mounted_map_ms": 33.4415365,
+        "fleet_pss_kib": 43133,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          33.093378,
+          38.866983,
+          33.556661,
+          33.326412
+        ],
+        "worker_pss_kib": [
+          10818,
+          10710,
+          10890,
+          10715
+        ]
+      },
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1606.156456,
+        "publish_ms": 1564.648072,
+        "mounted_map_ms": 63.697663500000004,
+        "fleet_pss_kib": 90373,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          61.965466,
+          57.155741,
+          65.429861,
+          66.005123
+        ],
+        "worker_pss_kib": [
+          22767,
+          22566,
+          22496,
+          22544
+        ]
+      }
+    },
+    {
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1560.666112,
+        "publish_ms": 1802.065375,
+        "mounted_map_ms": 63.650156499999994,
+        "fleet_pss_kib": 90355,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          55.929414,
+          73.022972,
+          61.890882,
+          65.409431
+        ],
+        "worker_pss_kib": [
+          22494,
+          22553,
+          22804,
+          22504
+        ]
+      },
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1130.373855,
+        "publish_ms": 1566.030946,
+        "mounted_map_ms": 31.278741,
+        "fleet_pss_kib": 43107,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          30.775509,
+          31.781973,
+          30.747496,
+          36.671698
+        ],
+        "worker_pss_kib": [
+          10785,
+          10925,
+          10650,
+          10747
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1164.147043,
+        "publish_ms": 1522.748587,
+        "mounted_map_ms": 32.0769945,
+        "fleet_pss_kib": 43155,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          33.815753,
+          35.7284,
+          29.14557,
+          30.338236
+        ],
+        "worker_pss_kib": [
+          10817,
+          10797,
+          10801,
+          10740
+        ]
+      },
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1372.043718,
+        "publish_ms": 1376.896217,
+        "mounted_map_ms": 56.505301,
+        "fleet_pss_kib": 90277,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          56.476382,
+          56.53422,
+          74.511767,
+          54.667312
+        ],
+        "worker_pss_kib": [
+          22529,
+          22759,
+          22513,
+          22476
+        ]
+      }
+    },
+    {
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1237.395106,
+        "publish_ms": 1414.328648,
+        "mounted_map_ms": 54.0178485,
+        "fleet_pss_kib": 90421,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          50.589336,
+          51.522169,
+          58.339905,
+          56.513528
+        ],
+        "worker_pss_kib": [
+          22570,
+          22587,
+          22635,
+          22629
+        ]
+      },
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1348.430908,
+        "publish_ms": 2894.697272,
+        "mounted_map_ms": 31.873407,
+        "fleet_pss_kib": 43415,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          30.899236,
+          31.217178,
+          32.529636,
+          38.970379
+        ],
+        "worker_pss_kib": [
+          10936,
+          10636,
+          11041,
+          10802
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1168.590764,
+        "publish_ms": 1552.123355,
+        "mounted_map_ms": 31.0378365,
+        "fleet_pss_kib": 43084,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          30.092785,
+          31.096005,
+          30.979668,
+          31.158218
+        ],
+        "worker_pss_kib": [
+          10707,
+          10704,
+          10632,
+          11041
+        ]
+      },
+      "base": {
+        "counts": {
+          "files": 2048,
+          "code_files": 2048,
+          "symbols": 24192,
+          "call_edges": 24191,
+          "file_edges": 2367
+        },
+        "cold_map_ms": 1034.996318,
+        "publish_ms": 1533.315161,
+        "mounted_map_ms": 53.3352345,
+        "fleet_pss_kib": 90576,
+        "snapshot_bytes": 21933714,
+        "worker_ms": [
+          59.047987,
+          47.113583,
+          56.298402,
+          50.372067
+        ],
+        "worker_pss_kib": [
+          22585,
+          22570,
+          22655,
+          22766
+        ]
+      }
+    }
+  ]
+}

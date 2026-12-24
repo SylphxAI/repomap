@@ -2,6 +2,7 @@ mod dblive;
 mod edit;
 mod hook;
 mod mcp;
+mod oracle;
 mod query_cmd;
 mod registry;
 use query_cmd::query_cmd;
@@ -37,6 +38,7 @@ Commands:
   context <target>      Code, callers, callees, tests for a symbol or file
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for a structural gate, --tests-only for test paths)
+  impact --oracle       Exact symbol impact as JSON: pass path:line#name or --batch for one target per stdin line
   edit                  Preview JSON replacement on stdin (--apply writes on Unix)
   db [table]            Database map: tables, keys, indexes and the code that queries them
                         (repo schema files, or live read-only via --url-env DATABASE_URL;
@@ -173,6 +175,9 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let args = Args::parse(raw);
+    if args.flag("oracle").is_some() || args.flag("batch").is_some() {
+        return oracle::run(&cmd, &args);
+    }
     if args.on("include-fixtures") {
         // Read by `BuildOptions::default()`, so every command and the MCP server see it.
         std::env::set_var("REPOMAP_INCLUDE_FIXTURES", "1");
