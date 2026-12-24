@@ -16,7 +16,7 @@ def archive(src, out):
             run.pop('samples')
     out.mkdir()
     hashes = {}
-    for key in ['snapshot.json', 'scale-candidate.json', 'scale-baseline.json', 'throughput.json', 'provenance.txt']:
+    for key in ['snapshot.json', 'snapshot2.json', 'snapshot3.json', 'snapshot4.json', 'scale-candidate.json', 'scale-baseline.json', 'throughput.json', 'provenance.txt']:
         data = (src / key).read_bytes()
         hashes[key] = hashlib.sha256(data).hexdigest()
         if key == 'throughput.json':

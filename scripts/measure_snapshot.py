@@ -30,7 +30,11 @@ def main():
     p.add_argument('--repo', default='django')
     p.add_argument('--fleet', type=int, default=64)
     p.add_argument('--iterations', type=int, default=12)
+    p.add_argument('--reverse', action='store_true')
     a = p.parse_args()
+    versions = [('baseline', a.old), ('candidate', a.new)]
+    if a.reverse:
+        versions.reverse()
     spec = next(r for r in json.loads((SUITE/'repos.json').read_text()) if r['name'] == a.repo)
     repo = (a.corpus/a.repo).resolve()
     verify(repo, spec['revision'])
@@ -42,8 +46,7 @@ def main():
                 runs={})
     with tempfile.TemporaryDirectory() as d:
         arms = {}
-        for key, binary in [('baseline-local', a.old), ('candidate-local', a.new),
-                            ('baseline-mounted', a.old), ('candidate-mounted', a.new)]:
+        for key, binary in [(v + '-' + kind, b) for kind in ('local', 'mounted') for v, b in versions]:
             binary = binary.resolve()
             env = {k: v for k, v in os.environ.items() if not k.startswith('REPOMAP_')}
             env.update(REPOMAP_EMBED='1', RAYON_NUM_THREADS='4', REPOMAP_CACHE_DIR=str(Path(d)/key))
@@ -68,7 +71,8 @@ def main():
                 assert json.loads(payload)['hits']
         # The publisher can prepare a checkout-local receipt. An empty
         # consumer cache pays both validation costs, even on the same host.
-        for key in ('baseline-mounted', 'candidate-mounted'):
+        for version, _ in versions:
+            key = version + '-mounted'
             binary, env = arms[key]
             transfers = data['runs'][key]['transfer_ms'] = []
             for i in range(3):
@@ -93,7 +97,7 @@ def main():
             row.update(cold_median=median(row['cold_ms']), warm_median=median(row['warm_ms']))
             print(k, row['cold_median'], row['warm_median'], flush=True)
             a.out.write_text(json.dumps(data, indent=2))
-        for version in ('baseline', 'candidate'):
+        for version, _ in versions:
             k = version + '-mounted'
             assert data['runs'][version + '-local']['answers'] == data['runs'][k]['answers'], 'mounted answers diverged'
             binary, env = arms[k]

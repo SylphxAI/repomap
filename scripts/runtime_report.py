@@ -15,23 +15,31 @@ def samples(xs, n):
 
 
 def report(root):
-    snap = json.loads((root / 'snapshot.json').read_text())['runs']
+    snaps = [json.loads((root / f'snapshot{i}.json').read_text())['runs'] for i in ['',2,3,4]]
+    for i, snap in enumerate(snaps):
+        assert next(iter(snap)) == ('candidate-local' if i in (1,2) else 'baseline-local')
+        assert snap['baseline-mounted']['answers'] == snap['candidate-mounted']['answers']
     load = json.loads((root / 'throughput.json').read_text())
-    assert load['clients'] == 8 and load['rounds'] == 4 and set(load['repos']) == set(PINS)
+    assert load['clients'] == 8 and load['rounds'] == 12 and set(load['repos']) == set(PINS)
+    turns = load['rounds']
     versions = ('baseline', 'candidate')
     rows = {}
     for v in versions:
-        stats = rows[v] = {}
-        for kind in ('local', 'mounted'):
-            arm = snap[f'{v}-{kind}']
-            assert arm['sha256'] == load['binary'][v]
-            cold = samples(arm['cold_ms'], 12)
-            stats[f'{kind} first CLI ms'] = cold[0]
-            stats[f'{kind} cached CLI median ms'] = median(cold[1:])
-            stats[f'{kind} warm MCP median ms'] = median(samples(arm['warm_ms'], 60))
-        mounted = snap[v + '-mounted']
-        stats['fresh consumer median ms'] = median(samples(mounted['transfer_ms'], 3))
-        stats['64 independent mounted agents, total USS MiB'] = sum(samples(mounted['uss_bytes'], 64)) / 2**20
+        trials = []
+        for snap in snaps:
+            trial = {}
+            for kind in ('local', 'mounted'):
+                arm = snap[f'{v}-{kind}']
+                assert arm['sha256'] == load['binary'][v]
+                cold = samples(arm['cold_ms'], 12)
+                trial[f'{kind} first CLI ms'] = cold[0]
+                trial[f'{kind} cached CLI median ms'] = median(cold[1:])
+                trial[f'{kind} warm MCP median ms'] = median(samples(arm['warm_ms'], 60))
+            mounted = snap[v + '-mounted']
+            trial['fresh consumer median ms'] = median(samples(mounted['transfer_ms'], 3))
+            trial['64 independent mounted agents, total USS MiB'] = sum(samples(mounted['uss_bytes'], 64)) / 2**20
+            trials.append(trial)
+        stats = rows[v] = {k: median(t[k] for t in trials) for k in trials[0]}
         scale = json.loads((root / f'scale-{v}.json').read_text())
         assert scale['complete'] and scale['binary'] == load['binary'][v]
         latencies = samples([x['ms'] for x in scale['rows']], 36)
@@ -40,17 +48,19 @@ def report(root):
     paired = {}
     for repo, result in load['repos'].items():
         arm = result['arms']['novel']
-        assert result['pin'] == PINS[repo] and len(arm['tasks']) == 480 and len(arm['runs']) == 16
+        assert result['pin'] == PINS[repo] and len(arm['tasks']) == 480 and len(arm['runs']) == 4 * turns
+        assert not arm['changed_between_versions']
         for mode in ('shared', 'independent'):
             key = f'{repo} {mode} QPS'
             qps = {}
             for v in versions:
                 group = [r for r in arm['runs'] if r['version'] == v and r['mode'] == mode]
-                assert [r['turn'] for r in group] == list(range(4))
-                qps[v] = samples([r['qps'] for r in group], 4)
+                assert [r['turn'] for r in group] == list(range(turns))
+                qps[v] = samples([r['qps'] for r in group], turns)
                 rows[v][key] = median(qps[v])
-                rows[v][f'{repo} {mode} p95 ms'] = median(samples([r['p95_ms'] for r in group], 4))
+                rows[v][f'{repo} {mode} p95 ms'] = median(samples([r['p95_ms'] for r in group], turns))
             paired[key] = median(b / a for a, b in zip(qps['baseline'], qps['candidate'])) - 1
+    print('Four snapshot pairs (ABBA); median of trial summaries. 12 paired load rounds; 1 scale pair.\n')
     print('Metric | Baseline | Candidate | Median paired QPS change\n---|---:|---:|---:')
     for key, base in rows['baseline'].items():
         delta = f'{paired[key]:+.2%}' if key in paired else ''

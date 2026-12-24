@@ -173,9 +173,14 @@ jobs:
           pin django django/django 75c4403f07b8ad25893f7832dbe8fc6814b53b2d
           pin rust-analyzer rust-lang/rust-analyzer aaddfb73fd95f2c0bf001b474dca91ae28bcce3a
       - name: Paired CLI starts, warm MCP, transfers and 64 independent agents
-        run: python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot.json --fleet 64 --iterations 12
-      - name: Shared and independent throughput (8 clients, 480 distinct queries, four paired rounds)
-        run: python3 scripts/bench_load.py --binary pair/candidate --baseline pair/baseline --corpus /tmp/large --out out/throughput.json --rounds 4 --queries 60 --arm novel
+        run: |
+          set -euo pipefail
+          python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot.json
+          python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot2.json --reverse
+          python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot3.json --reverse
+          python3 scripts/measure_snapshot.py pair/baseline pair/candidate /tmp/large out/snapshot4.json
+      - name: Shared and independent throughput (8 clients, 480 distinct queries, twelve paired rounds)
+        run: python3 scripts/bench_load.py --binary pair/candidate --baseline pair/baseline --corpus /tmp/large --out out/throughput.json --rounds 12 --queries 60 --arm novel
       - name: Mixed MCP queries on 500,000 generated files
         run: |
           set -euo pipefail
