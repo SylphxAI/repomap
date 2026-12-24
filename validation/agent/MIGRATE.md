@@ -1,0 +1,13 @@
+# Cross-module refactors (development workflow, not a bug benchmark)
+
+Freeze before retrieval or 7B calls. Twenty hand-selected keyword parameter renames in CPython 3.13.0 Lib. Each involves one definition with uses, and 1–3 explicit named calls in other files discovered by unqualified AST name, reviewed for plausibility. Selection from static analysis for multi-file, small, legible unambiguous tasks, not tool coverage or model performance. Focused sample, repeated packages, same project as historical runs. No training, SWE, blind tasks, or inference that this sample represents real bug repair.
+
+Each arm gets an initial lookup for the given function, then one real Qwen2.5 Coder 7B tool call selecting source edits (ID, occurrence pairs). All arms have the same patch tool (only visible identifiers, no other files editable), temperature zero, 140 generated tokens, rotating arm order, 6200-byte retrieval cap, same prompt except retrieved lines. Failures count, no retries. Per-arm actual prompt and generation usage including failures; no efficiency claim on service errors. CLI and rg outputs processed by the client, not separately sent to the model. The token metric is what reaches/leaves the model.
+
+* rg: whole word path-sorted rg with def bodies first (indentation), then matches + 3 following lines. A contextual grep workflow, not naive full file cat.
+* graph: merged #225 `context NAME --json`, hydrated definition range and callers + 3 following lines, restricted by client to whole-word old parameter matches.
+* narrow: rg with identical client restriction, **required control** for any interpretation as graph effect. No expected difference between RepoMap 2.0 and merged for context results; not measuring a version improvement.
+
+Solve = apply all selected edits to the real modules and match the full independent reference AST in every changed file, touching no extra files. Includes signature, internal bindings and every explicit call with matching final callee name and keyword; oracle ignores comments/format, no dynamic resolution, forwarding, external callers or tests, no module execution. Missing-module, no-op and full positive controls checked per task. Not a behavioral or suite pass. Report complete visibility and paired wins/losses/ties. No changes after inspection. No public raw code or generations.
+
+Python 3.11.2, rg 13, Linux. REAL.md setup, but only 3.13.0 archive from python.org (551 of py13.py's 555 files parse under 3.11), `.local/merged` from release build of py13.REFS['merged']. `python3 -B -m unittest test_migrate`, `bash serve7.sh`, then `python3 -Bu migrate.py run` once. Recount via `python3 -B migrate.py summary`. CPU rounding may affect greedy output.
