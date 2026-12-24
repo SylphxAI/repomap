@@ -55,42 +55,6 @@ pub(super) fn dot_tile(query: &[f32], columns: &[Column]) -> [f32; LANES] {
     super::portable(query, columns)
 }
 
-// Two independent dependency chains reuse query broadcasts. Reducing
-// across dimensions instead would round differently near tied cutoffs.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx512f")]
-unsafe fn pair512(query: &[f32], left: &[Column], right: &[Column]) -> [[f32; LANES]; 2] {
-    use std::arch::x86_64::*;
-    let mut a = _mm512_setzero_ps();
-    let mut b = a;
-    for ((&q, l), r) in query.iter().zip(left).zip(right) {
-        let x = _mm512_set1_ps(q);
-        // SAFETY: both columns contain exactly 16 signed bytes.
-        let (lo, hi) = unsafe { (_mm_loadu_si128(l.as_ptr().cast()), _mm_loadu_si128(r.as_ptr().cast())) };
-        a = _mm512_add_ps(a, _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(lo)), x));
-        b = _mm512_add_ps(b, _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(hi)), x));
-    }
-    let mut out = [[0.; LANES]; 2];
-    // SAFETY: each output contains 16 floats.
-    unsafe {
-        _mm512_storeu_ps(out[0].as_mut_ptr(), a);
-        _mm512_storeu_ps(out[1].as_mut_ptr(), b);
-    }
-    out
-}
-
-#[inline]
-pub(super) fn dot_pair(query: &[f32], left: &[Column], right: &[Column]) -> [[f32; LANES]; 2] {
-    debug_assert_eq!(query.len(), left.len());
-    debug_assert_eq!(query.len(), right.len());
-    #[cfg(target_arch = "x86_64")]
-    if std::is_x86_feature_detected!("avx512f") {
-        // SAFETY: runtime check above.
-        return unsafe { pair512(query, left, right) };
-    }
-    [dot_tile(query, left), dot_tile(query, right)]
-}
-
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "popcnt")]
 unsafe fn popcnt(rows: &[[u64; 4]], q: [u64; 4], out: &mut [u16]) {
@@ -132,11 +96,6 @@ mod tests {
                 // SAFETY: check the fallback even on AVX-512 hosts.
                 let exact = unsafe { avx2(&q, &columns) };
                 assert_eq!(exact.map(f32::to_bits), super::super::portable(&q, &columns).map(f32::to_bits));
-            }
-            let reversed = columns.iter().copied().rev().collect::<Vec<_>>();
-            let pair = dot_pair(&q, &columns, &reversed);
-            for (row, input) in pair.iter().zip([&columns, &reversed]) {
-                assert_eq!(row.map(f32::to_bits), super::super::portable(&q, input).map(f32::to_bits));
             }
             assert_eq!(dot_tile(&q, &columns).map(f32::to_bits), super::super::portable(&q, &columns).map(f32::to_bits));
         }
