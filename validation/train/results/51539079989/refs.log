@@ -1,0 +1,17 @@
+b8bb4ab496a991b3f2dc4da5682fda33206571ec
+git version 2.56.1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Python 3.11.18
+numpy==2.2.6
+scipy==1.15.3
+548fc71a5243d2f6f67a20216d9d705cb1faa7312094452ddece2c6f63cde747  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+85690e1ea7839a0c3840f0712d8ca6848ff60ace7952e3553fdf61ae71fc2d04  issue/manifest.jsonl
+b13b05c784992c71511a6e059cc3ca7754fe5df0de39f203d5d58f711dcca139  out/model.json
+7731aeec6c0a8cab7324e66cbbb9fb9ac183584461b8deaa17f44987c91212c6  out/summary.json

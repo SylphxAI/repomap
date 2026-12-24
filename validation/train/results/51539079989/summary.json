@@ -1,0 +1,50 @@
+{
+  "oof": {
+    "queries": 472,
+    "multi": 151,
+    "ceiling": 425,
+    "ceiling_multi": 118,
+    "base_top1": 208,
+    "base_all10": 319,
+    "base_multi10": 57,
+    "model_top1": 222,
+    "model_all10": 328,
+    "model_multi10": 61,
+    "wins": 19,
+    "losses": 10,
+    "base_mrr": 0.5662038266472846,
+    "model_mrr": 0.5995011739768865
+  },
+  "report": {
+    "queries": 82,
+    "multi": 43,
+    "ceiling": 76,
+    "ceiling_multi": 39,
+    "base_top1": 39,
+    "base_all10": 57,
+    "base_multi10": 22,
+    "model_top1": 44,
+    "model_all10": 58,
+    "model_multi10": 26,
+    "wins": 6,
+    "losses": 5,
+    "base_mrr": 0.6060215261329643,
+    "model_mrr": 0.6499861623284668
+  },
+  "subject": {
+    "queries": 82,
+    "multi": 43,
+    "ceiling": 74,
+    "ceiling_multi": 36,
+    "base_top1": 43,
+    "base_all10": 60,
+    "base_multi10": 24,
+    "model_top1": 38,
+    "model_all10": 61,
+    "model_multi10": 25,
+    "wins": 5,
+    "losses": 4,
+    "base_mrr": 0.652898016617529,
+    "model_mrr": 0.6226920775701265
+  }
+}
