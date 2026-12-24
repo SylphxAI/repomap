@@ -37,7 +37,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     syntax(lang, src, line_starts, facts, None);
 }
 
-pub(crate) fn graph_facts(lang: Lang, src: &str, pairs: &mut Vec<(String, String)>) -> FileFacts {
+pub(crate) fn oracle_facts(lang: Lang, src: &str, pairs: &mut Vec<(String, String)>) -> FileFacts {
     let mut facts = FileFacts { lang: Some(lang), ..Default::default() };
     let fixed = (lang == Lang::Kotlin).then(|| kotlin_semicolons(src));
     let src = fixed.as_deref().unwrap_or(src);
@@ -61,7 +61,7 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
     }
     facts.valid_syntax = !tree.root_node().has_error();
     if lang == Lang::Go {
-        facts.go = super::go::collect(tree.root_node(), src);
+        facts.go = if pairs.is_some() { super::go::oracle(tree.root_node(), src) } else { super::go::collect(tree.root_node(), src) };
     }
     let query = lang.query();
     let names = query.capture_names();
@@ -150,6 +150,10 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
             impls.push((node.start_byte(), node.end_byte(), ty));
         }
         if let (Some((kind, node)), Some(name)) = (def, name) {
+            // TS overload signatures are declarations, not competing implementations.
+            if pairs.is_some() && node.kind() == "function_signature" && matches!(lang, Lang::TypeScript | Lang::Tsx) {
+                continue;
+            }
             if name.is_empty() || name.len() > 120 {
                 continue;
             }
@@ -271,6 +275,9 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
     facts.symbols = symbols;
     facts.calls = call_facts;
     facts.imports = imports;
+    if pairs.is_some() && lang == Lang::Go {
+        super::go_receiver::refine(tree.root_node(), src, facts);
+    }
 }
 
 fn innermost(spans: &[(usize, usize)], byte: usize) -> Option<usize> {

@@ -29,10 +29,11 @@ pub(crate) fn extract(path: &str, source: &str) -> Vec<Contract> {
         if ["//", "--", "#", "/*", "*"].iter().any(|p| line.starts_with(p)) {
             continue;
         }
+        if !sql && !line.contains(['"', '\'', '`']) {
+            continue;
+        }
         let mut add = |key, defines| out.push(Contract { key, defines, line: i as u32 + 1 });
-        if sql
-            || line.contains(['"', '\'', '`'])
-                && ["SELECT ", "select ", "INSERT ", "insert ", "UPDATE ", "update ", "DELETE ", "delete "].iter().any(|w| line.contains(w))
+        if sql || ["SELECT ", "select ", "INSERT ", "insert ", "UPDATE ", "update ", "DELETE ", "delete "].iter().any(|w| line.contains(w))
         {
             for c in SQL.captures_iter(line) {
                 let defines = c[1].to_ascii_lowercase().starts_with("create");

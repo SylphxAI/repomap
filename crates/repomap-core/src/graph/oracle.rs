@@ -38,7 +38,7 @@ fn read(root: &Path, path: String) -> Result<Option<Unit>> {
             Lang::Ruby => "ruby",
             Lang::Php => "php",
         };
-        (family, crate::parse::graph_facts(lang, src, &mut impls))
+        (family, crate::parse::oracle_facts(lang, src, &mut impls))
     } else if let Some(pair) = extra::parse(&path, src).or_else(|| declarative::parse(&path, src)) {
         pair
     } else {

@@ -132,6 +132,51 @@ impl Links<'_> {
             .or_else(|| find(Global(u.family)))
     }
 
+    // Go has no overloads. A unique method name is not evidence: the
+    // receiver may be an interface, an imported type or a function field.
+    fn go_method(&self, i: usize, path: &str, name: &str) -> Option<usize> {
+        let symbol = |owner: &str, key: &str| {
+            let id = self.lookup(i, owner, key, None).filter(|&id| id != MANY)?;
+            let u = &self.files[self.files.partition_point(|u| u.base <= id) - 1];
+            u.facts.symbols.get(id - u.base)
+        };
+        let mut steps = path.split('.');
+        let first = steps.next()?;
+        let mut ty = if let Some(func) = first.strip_suffix("()") {
+            let def = symbol("", func)?;
+            if def.kind.is_callable() {
+                def.signature.as_str()
+            } else {
+                func
+            } // conversion
+        } else {
+            first
+        };
+        for step in steps {
+            if ty.is_empty() {
+                return None;
+            }
+            ty = if step == "[]" {
+                // Indexing a named slice selects its element, not the slice's own methods.
+                match ty.strip_prefix("[]") {
+                    Some(element) => element,
+                    None => symbol(TYPE, ty)?.signature.strip_prefix("[]")?,
+                }
+            } else if let Some(method) = step.strip_suffix("()") {
+                &symbol(ty, method)?.signature
+            } else {
+                symbol(TYPE, ty)?.signature.split_whitespace().find_map(|field| {
+                    let (key, value) = field.split_once(':')?;
+                    (key == step).then_some(value)
+                })?
+            };
+        }
+        if ty.is_empty() {
+            return None;
+        }
+        self.lookup(i, ty, name, None)
+    }
+
     fn resolve(&self, i: usize, k: usize, c: &CallFact) -> Option<usize> {
         let u = &self.files[i];
         let f = &u.facts;
@@ -148,6 +193,9 @@ impl Links<'_> {
             if !binding.submodule {
                 return None;
             }
+        }
+        if u.family == "go" && c.member {
+            return self.go_method(i, c.receiver_type.as_deref()?, name);
         }
         let caller = c.from.map(|j| &f.symbols[j as usize]);
         let owner = caller.and_then(|s| s.owner.as_deref());
@@ -180,6 +228,11 @@ impl Links<'_> {
             if let Some(id) = owner.and_then(|o| self.lookup(i, o, name, c.arity)) {
                 return Some(id);
             }
+        }
+        // An ES module cannot see unrelated module locals. Imports with
+        // lexical bindings were already handled above.
+        if u.family == "js" && !f.imports.is_empty() {
+            return self.names.get(File(i), "", name, c.arity);
         }
         self.lookup(i, "", name, c.arity)
     }

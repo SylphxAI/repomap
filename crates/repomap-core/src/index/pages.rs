@@ -122,6 +122,7 @@ impl Deref for Index {
         self.navigation.get_or_init(|| {
             let p = self.symbols.pages.as_ref().expect("missing navigation");
             let mut nav: Navigation = postcard::from_bytes(&p.data[p.nav.clone()]).expect("corrupt trusted navigation");
+            nav.names_lower.reserve_exact(self.symbols.len());
             for (i, s) in self.symbols.iter().enumerate() {
                 nav.by_name.entry(s.name.clone()).or_default().push(i as u32);
                 nav.names_lower.push(s.name.to_ascii_lowercase());
