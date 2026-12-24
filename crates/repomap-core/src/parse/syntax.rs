@@ -179,7 +179,7 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
     let mut stack: Vec<usize> = Vec::new();
     let mut symbols: Vec<SymbolFact> = Vec::with_capacity(defs.len());
     let mut spans: Vec<(usize, usize)> = Vec::with_capacity(defs.len());
-    for d in &defs {
+    for d in defs {
         while let Some(&top) = stack.last() {
             if spans[top].1 <= d.start_byte {
                 stack.pop();
@@ -189,7 +189,7 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
         }
         let parent = stack.last().copied();
         let mut kind = d.kind;
-        let mut owner = d.owner.clone();
+        let mut owner = d.owner;
         if owner.is_none() {
             if let Some(p) = parent {
                 if symbols[p].kind.is_container() {
@@ -210,11 +210,17 @@ fn syntax(lang: Lang, src: &str, line_starts: &[usize], facts: &mut FileFacts, m
         let end = line_of(line_starts, d.end_byte.saturating_sub(1).max(d.start_byte));
         let sig_line = &src[line_starts[(start - 1) as usize]..];
         let sig_line = sig_line.lines().next().unwrap_or("").trim();
-        let signature: String = if pairs.is_some() { String::new() } else { sig_line.chars().take(160).collect() };
+        let signature = if pairs.is_some() {
+            String::new()
+        } else if sig_line.len() <= 160 {
+            sig_line.to_owned()
+        } else {
+            sig_line.chars().take(160).collect()
+        };
         symbols.push(SymbolFact {
             arity: d.arity,
             bytes: d.start_byte..d.end_byte,
-            name: d.name.clone(),
+            name: d.name,
             kind,
             start,
             end,
