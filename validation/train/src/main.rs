@@ -158,7 +158,7 @@ fn collect(index: &Index, query: &str) -> Value {
             let tests=index.files.iter().filter(|f| f.is_test).map(|f| &f.path).collect::<Vec<_>>();
             return json!({"orders":orders,"tests":tests,"files":[],"raw":[],"positions":[]});
         }
-        if std::env::var_os("LENS").is_some() {
+        if std::env::var_os("LENS").is_some() || std::env::var_os("WITNESS").is_some() {
             let result = index.search(query, &SearchOptions { limit: HITS, include_tests: true, snippet_lines: 0, ..Default::default() });
             let _ = repomap_core::query::signals::take();
             let spans = result.hits.iter().map(|h| json!({"path":h.file,"start":h.start,"end":h.end,

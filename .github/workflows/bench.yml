@@ -1,7 +1,10 @@
-name: Conditional hunk ranking on open DEV
+name: Independent semantic witness on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
+  HF_HUB_OFFLINE: '1'
+  OMP_NUM_THREADS: '4'
+  TOKENIZERS_PARALLELISM: 'false'
   PYTHONHASHSEED: 0
 permissions:
   contents: read
@@ -26,6 +29,16 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install --only-binary=:all: -r requirements.txt
+          python -m pip install --only-binary=:all: tokenizers==0.22.1 transformers==4.57.3 safetensors==0.6.2 networkx jinja2 sympy==1.14.0
+          python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
+          python -m pip check
+          export CODE_PATH="$RUNNER_TEMP/encoder"
+          mkdir "$CODE_PATH"
+          url=https://huggingface.co/Salesforce/codet5p-110m-embedding/resolve
+          for file in tokenizer.json config.json; do
+            curl -fsSL --retry 3 -o "$CODE_PATH/$file" "$url/d9f3a534af4252f04b10cd9f78e05037542d10f6/$file"
+          done
+          curl -fsSL --retry 3 -o "$CODE_PATH/model.safetensors" "$url/2f65533ca5234516dd9340b56c561260177c6dac/model.safetensors"
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked
@@ -36,19 +49,18 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Rank anchored intervals
+      - name: Evaluate path witnesses
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
-          LENS: '1'
+          WITNESS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B interval_eval.py target/release/repomap-features out
-          sha256sum interval.py interval_eval.py lens.py budget.py regions.py out/model.json run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B dense_eval.py target/release/repomap-features out "$RUNNER_TEMP/encoder"
+          sha256sum dense.py dense_eval.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
             validation/train/out/summary.json
-            validation/train/out/model.json
             validation/train/out/refs.log

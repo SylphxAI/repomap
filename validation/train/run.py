@@ -41,6 +41,8 @@ def capture(binary, files, cases, paths_only=False):
             env.update(FUSION='1')
         if os.getenv('LENS'):
             env.update(LENS='1')
+        if os.getenv('WITNESS'):
+            env.update(WITNESS='1')
         raw = dev.run(binary, root, cwd=home, env=env, input=b''.join(requests))
         rows = [json.loads(r) for r in raw.splitlines()]
         dev.require(len(rows) == len(cases), 'wrong response count')
@@ -57,7 +59,7 @@ def capture(binary, files, cases, paths_only=False):
             elif not paths_only:
                 row['features'] = regions.capture(q, files, {'raw':row['raw']})
                 views.augment(q, files, row['files'])
-            else:
+            elif not os.getenv('WITNESS'):
                 del row['raw']
             if os.getenv('DIFFUSION'):
                 import diffusion
