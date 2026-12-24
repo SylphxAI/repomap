@@ -6,11 +6,11 @@ use std::io::{self, BufRead, Write};
 
 pub(super) fn run(cmd: &str, args: &Args) -> Result<()> {
     if cmd != "impact" || args.flag("oracle") != Some("true") {
-        bail!("--oracle and --batch require repomap impact --oracle");
+        bail!("--oracle, --sites and --batch require repomap impact --oracle");
     }
     for (flag, value) in &args.flags {
         match flag.as_str() {
-            "oracle" | "batch" | "json" if value == "true" => {}
+            "oracle" | "batch" | "sites" | "json" if value == "true" => {}
             "root" | "C" if !value.is_empty() => {}
             _ => bail!("invalid option for impact --oracle: --{flag}"),
         }
@@ -21,16 +21,19 @@ pub(super) fn run(cmd: &str, args: &Args) -> Result<()> {
     let target = match (args.on("batch"), args.positional.as_slice()) {
         (true, []) => None,
         (false, [target]) => Some(target),
-        _ => bail!("usage: repomap impact --oracle [-C ROOT] <path:line#name | --batch>"),
+        _ => bail!("usage: repomap impact --oracle [--sites] [-C ROOT] <path:line#name | --batch>"),
     };
 
-    let oracle = Oracle::build(&args.root())?;
+    let sites = args.on("sites");
+    let oracle = if sites { Oracle::with_sites(&args.root())? } else { Oracle::build(&args.root())? };
     let mut out = io::stdout().lock();
     let mut respond = |target: &str| -> Result<()> {
-        match oracle.query(target) {
-            Ok(answer) => serde_json::to_writer(&mut out, &answer)?,
-            Err(err) => serde_json::to_writer(&mut out, &json!({"error": err.to_string()}))?,
-        }
+        let result = if sites {
+            oracle.query_sites(target).map(|answer| serde_json::to_writer(&mut out, &answer))
+        } else {
+            oracle.query(target).map(|answer| serde_json::to_writer(&mut out, &answer))
+        };
+        result.unwrap_or_else(|err| serde_json::to_writer(&mut out, &json!({"error": err.to_string()})))?;
         out.write_all(b"\n")?;
         out.flush()?;
         Ok(())

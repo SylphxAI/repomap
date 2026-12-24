@@ -57,11 +57,28 @@ pub struct Answer<'a> {
     pub tests: Vec<&'a str>,
 }
 
+#[derive(Serialize)]
+pub struct Site<'a> {
+    pub path: &'a str,
+    pub line: u32,
+}
+
+#[derive(Serialize)]
+pub struct SiteAnswer<'a> {
+    pub target: &'a str,
+    pub files: usize,
+    pub sites: Vec<Site<'a>>,
+}
+
+// Only requested for site queries. File indices follow sorted relative paths.
+type Sites = HashMap<usize, Vec<(usize, u32)>>;
+
 pub struct Oracle {
     paths: Vec<String>,
     ids: Vec<String>,
     lookup: Vec<usize>,
     incoming: Vec<Vec<usize>>,
+    sites: Option<Sites>,
     implementors: Vec<Vec<usize>>,
     test: Vec<Option<usize>>,
     enclosing: HashMap<usize, usize>,
@@ -69,6 +86,15 @@ pub struct Oracle {
 
 impl Oracle {
     pub fn build(root: &Path) -> Result<Self> {
+        Self::scan(root, None)
+    }
+
+    /// Keep reference lines for `query_sites` in addition to the reverse graph.
+    pub fn with_sites(root: &Path) -> Result<Self> {
+        Self::scan(root, Some(Sites::new()))
+    }
+
+    fn scan(root: &Path, mut sites: Option<Sites>) -> Result<Self> {
         ensure!(root.is_dir(), "expected a directory");
         let walker = ignore::WalkBuilder::new(root)
             .git_global(false)
@@ -114,7 +140,13 @@ impl Oracle {
         }
         let mut incoming = vec![vec![]; ids.len()];
         let mut implementors = vec![vec![]; ids.len()];
-        link::link(&units, &mut incoming, &mut implementors);
+        link::link(&units, &mut incoming, &mut implementors, sites.as_mut());
+        if let Some(rows) = &mut sites {
+            for row in rows.values_mut() {
+                row.sort_unstable();
+                row.dedup();
+            }
+        }
         let paths = units.into_iter().map(|u| u.path).collect();
         let mut lookup: Vec<_> = (0..ids.len()).collect();
         lookup.sort_unstable_by_key(|&i| &ids[i]);
@@ -122,17 +154,30 @@ impl Oracle {
             row.sort_unstable_by_key(|&i| &ids[i]);
             row.dedup();
         }
-        Ok(Self { paths, ids, lookup, incoming, implementors, test, enclosing })
+        Ok(Self { paths, ids, lookup, incoming, sites, implementors, test, enclosing })
     }
 
     pub fn files(&self) -> usize {
         self.paths.len()
     }
 
-    pub fn query(&self, target: &str) -> Result<Answer<'_>> {
+    fn resolve(&self, target: &str) -> Result<usize> {
         let pos = self.lookup.partition_point(|&i| self.ids[i].as_str() < target);
         let &id = self.lookup.get(pos).filter(|&&i| self.ids[i] == target).context("unknown target; expected path:line#name")?;
         ensure!(!self.lookup.get(pos + 1).is_some_and(|&i| self.ids[i] == target), "ambiguous target");
+        Ok(id)
+    }
+
+    /// Direct reference lines only. No expansion through callers or implementors.
+    pub fn query_sites(&self, target: &str) -> Result<SiteAnswer<'_>> {
+        let rows = self.sites.as_ref().context("site queries require Oracle::with_sites")?;
+        let id = self.resolve(target)?;
+        let sites = rows.get(&id).into_iter().flatten().map(|&(i, line)| Site { path: &self.paths[i], line }).collect();
+        Ok(SiteAnswer { target: &self.ids[id], files: self.files(), sites })
+    }
+
+    pub fn query(&self, target: &str) -> Result<Answer<'_>> {
+        let id = self.resolve(target)?;
         let labels = |row: &[usize]| {
             let mut names: Vec<_> = row.iter().map(|&i| self.ids[i].as_str()).collect();
             names.dedup();
