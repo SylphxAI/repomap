@@ -66,6 +66,11 @@ pub fn call(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path) ->
 }
 
 pub(crate) fn call_for(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path, render: SearchRender) -> Result<Output, String> {
+    // A live base is always one repository. Don't discover workspace files or
+    // build a joined graph behind the editor's back on every keystroke.
+    if live_request(name, args) {
+        return call_root(ws, name, args, root, render);
+    }
     let roots = crate::roots::named_roots(args, root);
     if roots.len() < 2 {
         return call_root(ws, name, args, root, render);
@@ -125,9 +130,47 @@ fn db_per_root(ws: &Workspace, args: &Value, roots: &[std::path::PathBuf]) -> Re
     Ok(Output { text, json: serde_json::json!({ "repos": repos }) })
 }
 
+fn live_request(name: &str, args: &Value) -> bool {
+    name == "context" && (args.get("live").is_some_and(|v| v.as_bool() != Some(false)) || args.get("buffer").is_some())
+}
+
+/// Check before reading stdin or building a base. The index uses `/` on every platform.
+pub(crate) fn valid_buffer_path(path: &str) -> bool {
+    !path.contains(['\0', '\\']) && path.as_bytes().get(1) != Some(&b':') && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn live_context(ws: &Workspace, root: &std::path::Path, args: &Value, render: SearchRender) -> Result<Output, String> {
+    if args["live"] != true {
+        return Err("live context requires `live: true`".into());
+    }
+    let query = s(args, &["query"]).filter(|q| !q.trim().is_empty()).ok_or("live context requires a query")?;
+    if ["target", "workspace", "seen", "tokens"].iter().any(|k| args.get(*k).is_some()) {
+        return Err("live context uses query and a single root, not target, workspace, seen or tokens".into());
+    }
+    let limit = match args.get("limit") {
+        None => 10,
+        Some(v) => v.as_u64().filter(|n| (1..=100).contains(n)).ok_or("expected limit in 1..=100")? as usize,
+    };
+    let buffer = match args.get("buffer") {
+        None => None,
+        Some(b) => {
+            let path = s(b, &["path"]).filter(|p| valid_buffer_path(p)).ok_or("expected repository-relative buffer.path")?;
+            let source = b["source"].as_str().ok_or("expected complete UTF-8 buffer.source")?;
+            Some((path, source))
+        }
+    };
+    let result = ws.live(root, query, limit, buffer).map_err(|e| e.to_string())?;
+    let text = if render == SearchRender::Json { String::new() } else { result.text() };
+    let json = if render == SearchRender::Text { Value::Null } else { serde_json::to_value(result).map_err(|e| e.to_string())? };
+    Ok(Output { text, json })
+}
+
 /// Run a tool against one root.
 pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::path::Path, render: SearchRender) -> Result<Output, String> {
     let tool = canonical(name).ok_or_else(|| format!("unknown tool `{name}`"))?;
+    if live_request(tool, args) {
+        return live_context(ws, root, args, render);
+    }
     // A query that names a path inside a deferred fixture tree indexes it.
     let targets: Vec<String> = [
         "target",

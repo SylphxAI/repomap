@@ -46,6 +46,7 @@ pub struct Symbol {
     pub signature: String,
 }
 
+pub mod live;
 mod qualified;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

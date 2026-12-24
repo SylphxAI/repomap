@@ -166,7 +166,7 @@ const WINDOW: u32 = 60;
 
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
-    let lines = line_starts.len() as u32;
+    let mut facts = structure(path, lang, src, &line_starts);
     use sha1::Digest;
     let blob = sha1::Sha1::new()
         .chain_update(format!("blob {}\0", src.len()))
@@ -175,12 +175,19 @@ pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let mut facts = FileFacts { blob, digest: crate::surgery::digest(src), lang, lines, ..Default::default() };
-    definitions(lang, src, &line_starts, &mut facts, Mode::Full);
+    facts.blob = blob;
+    facts.digest = crate::surgery::digest(src);
+    facts.chunks = chunks::build_chunks(path, src, &line_starts, &facts.symbols);
+    facts
+}
+
+/// Live buffers need the same syntax and bindings, not persisted digests or chunk embeddings.
+pub(crate) fn structure(path: &str, lang: Option<Lang>, src: &str, line_starts: &[usize]) -> FileFacts {
+    let mut facts = FileFacts { lang, lines: line_starts.len() as u32, ..Default::default() };
+    definitions(lang, src, line_starts, &mut facts, Mode::Full);
     if lang.is_some() || path.ends_with(".sql") {
         facts.contracts = crate::contracts::extract(path, src);
     }
-    facts.chunks = chunks::build_chunks(path, src, &line_starts, &facts.symbols);
     facts
 }
 
@@ -308,7 +315,7 @@ fn line_starts_of(fixed: &str, starts: &[usize], src: &str) -> Vec<usize> {
     }
 }
 
-fn line_starts(src: &str) -> Vec<usize> {
+pub(crate) fn line_starts(src: &str) -> Vec<usize> {
     let mut starts = vec![0];
     for (i, b) in src.bytes().enumerate() {
         if b == b'\n' && i + 1 < src.len() {
