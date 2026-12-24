@@ -11,3 +11,17 @@ First test whether that bridge can even reach enough of the missing production p
 * Count cases where even a perfect selector with ten slots could use the top 2, 5 or 10 new suggestions beyond native top ten to cover every target. Compare to the path-only ablation and next native results, report multi separately. Also count hits made possible beyond the entire native pool. **These are ceilings, not gains.** Report a fixed, deliberately simple swap policy (replace the last two native files by the first two new choices, or fewer if not available; never remove one of the first three). No selecting a variant based on the results.
 
 No deeper study unless the five-offer ceiling adds ≥10pp complete over native and beats both ablations in incremental complete and multi; plus positive complete wins net of losses with fixed policy. On success, require subsequent model and ablation comparison on all six training projects and both open report panels with ≥5pp realized complete gains vs native, and more complete and multi than all controls on each panel, before any claim or further evaluation. No retest on failure. This signal would require local Git history, and its relevance to snapshots without tests would be nil.
+
+## Replay
+
+Python 3.11.2, setup and reference matrices (`$ref`) from [Currents](CURRENTS.md), 8500-deep bare source mirrors as in [Lattice](LATTICE.md). Test paths follow `tissue.TEST` and path vocabulary uses `expanded` on full names. Skip binary or oversize test **contents** only. Windows stop at EOF, possibly short. Calls, assertion prefix words and identifier pairs are identified on each line. Terms distinguish calls from members, plain tokens and adjacent pairs. Both retrievals use `log((N+1)/(df+0.5))`. Direct matching includes tokens split on case boundaries. Git subject is used only for the existing exclusion filter, not matching. Re-capture checks complete native design and pair matrices plus the vector of labels in rank order, with aggregate and input guards. No trained weights.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1
+python -B -m unittest test_witnesses
+mkdir "$out"
+NATIVE=1 python -B witnesses_data.py "$out" --bare "$bare" --binary "$extractor" --ref "$ref" --indices 1 5 9 13 17 21
+python -B witnesses_data.py "$out" >screen.json
+```
+
+Can shard by index. `_any` = any fresh offers; `_extra` = additional complete cases if allowed perfect selection among native top 10 and k offers, `_beyond` = subset thereof where at least one target is outside the entire native pool. `_swap` = realized complete with two swaps (or fewer if not available or filling vacant places). `_won`, `_lost` are paired vs native. `pool` means all targets present among distinct paths in 100 raw native results; `next` uses the next distinct native paths after the first ten.
