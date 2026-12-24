@@ -1,0 +1,134 @@
+{
+  "oof": {
+    "projects": 13,
+    "plain": {
+      "queries": 1441,
+      "multi": 851,
+      "ceiling": 1036,
+      "ceiling_multi": 547,
+      "base_top1": 622,
+      "base_all10": 583,
+      "base_multi10": 188,
+      "model_top1": 684,
+      "model_all10": 820,
+      "model_multi10": 393,
+      "wins": 256,
+      "losses": 19,
+      "base_mrr": 0.5188645043765507,
+      "model_mrr": 0.5616114691349354,
+      "project_wins": 13,
+      "project_losses": 0
+    },
+    "graph": {
+      "queries": 1441,
+      "multi": 851,
+      "ceiling": 1036,
+      "ceiling_multi": 547,
+      "base_top1": 622,
+      "base_all10": 583,
+      "base_multi10": 188,
+      "model_top1": 677,
+      "model_all10": 814,
+      "model_multi10": 389,
+      "wins": 251,
+      "losses": 20,
+      "base_mrr": 0.5188645043765507,
+      "model_mrr": 0.5573078097568537,
+      "project_wins": 13,
+      "project_losses": 0
+    },
+    "info": {
+      "over_ten": 89,
+      "graph_signal": 630,
+      "graph_positive": 375
+    }
+  },
+  "subject_dev": {
+    "projects": 13,
+    "plain": {
+      "queries": 514,
+      "multi": 292,
+      "ceiling": 374,
+      "ceiling_multi": 172,
+      "base_top1": 211,
+      "base_all10": 182,
+      "base_multi10": 36,
+      "model_top1": 232,
+      "model_all10": 262,
+      "model_multi10": 91,
+      "wins": 90,
+      "losses": 10,
+      "base_mrr": 0.5207770674345175,
+      "model_mrr": 0.5689632334108873,
+      "project_wins": 11,
+      "project_losses": 0
+    },
+    "graph": {
+      "queries": 514,
+      "multi": 292,
+      "ceiling": 374,
+      "ceiling_multi": 172,
+      "base_top1": 211,
+      "base_all10": 182,
+      "base_multi10": 36,
+      "model_top1": 234,
+      "model_all10": 263,
+      "model_multi10": 92,
+      "wins": 91,
+      "losses": 10,
+      "base_mrr": 0.5207770674345175,
+      "model_mrr": 0.5712850483501845,
+      "project_wins": 11,
+      "project_losses": 0
+    },
+    "info": {
+      "over_ten": 18,
+      "graph_signal": 235,
+      "graph_positive": 128
+    }
+  },
+  "prod_diagnostic": {
+    "projects": 7,
+    "plain": {
+      "queries": 82,
+      "multi": 43,
+      "ceiling": 74,
+      "ceiling_multi": 36,
+      "base_top1": 43,
+      "base_all10": 60,
+      "base_multi10": 24,
+      "model_top1": 42,
+      "model_all10": 56,
+      "model_multi10": 22,
+      "wins": 4,
+      "losses": 8,
+      "base_mrr": 0.6528980166175288,
+      "model_mrr": 0.6207574825939246,
+      "project_wins": 2,
+      "project_losses": 4
+    },
+    "graph": {
+      "queries": 82,
+      "multi": 43,
+      "ceiling": 74,
+      "ceiling_multi": 36,
+      "base_top1": 43,
+      "base_all10": 60,
+      "base_multi10": 24,
+      "model_top1": 41,
+      "model_all10": 56,
+      "model_multi10": 22,
+      "wins": 4,
+      "losses": 8,
+      "base_mrr": 0.6528980166175288,
+      "model_mrr": 0.6158816671768756,
+      "project_wins": 2,
+      "project_losses": 4
+    },
+    "info": {
+      "over_ten": 0,
+      "graph_signal": 48,
+      "graph_positive": 26
+    }
+  }
+}
