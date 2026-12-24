@@ -52,7 +52,7 @@ fn synthetic_stream() {
     assert_eq!(replies[0], json!({"files":[]}));
     let replies = &replies[1..];
     assert_eq!(replies[0], replies[2]);
-    assert_eq!(replies[1], json!({"files":[],"raw":[]}));
+    assert_eq!(replies[1], json!({"files":[],"raw":[],"positions":[]}));
     let rows = replies[0]["files"].as_array().unwrap();
     assert_eq!(rows.len(), expected.len());
     let mut paths = BTreeSet::new();

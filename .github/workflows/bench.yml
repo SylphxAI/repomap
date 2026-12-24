@@ -1,6 +1,7 @@
-name: Disjoint history ranking and open DEV
+name: Span proposals on open DEV
 on: workflow_dispatch
 permissions:
+  actions: read
   contents: read
 jobs:
   transfer:
@@ -28,17 +29,23 @@ jobs:
           cargo test --release --locked
           mkdir out
           { git rev-parse HEAD; git version; rustc -Vv; python -V; python -m pip freeze; sha256sum target/release/repomap-features ../../scripts/dev_localization.tsv; } > out/refs.log
-      - name: Train on independent history and measure transfer
+      - name: Fetch pinned model trained without DEV
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51526699844 -n transfer -D frozen
+          cp frozen/model.json .
+          echo "ec65492c16e1f4616f208a3f831fd1aa788e93c44e0bda90315f1a8d6ae9aa20  model.json" | sha256sum -c -
+      - name: Compare span predictors with original file ranks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/venv/bin/python" -B run.py target/release/repomap-features out
-          sha256sum out/model.json out/summary.json >> out/refs.log
+          sha256sum model.json out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
           path: |
-            validation/train/out/model.json
             validation/train/out/summary.json
             validation/train/out/refs.log

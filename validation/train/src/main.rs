@@ -1,6 +1,7 @@
 //! Offline candidate capture. Search decides which files are eligible and in
 //! what order. Only the leading distinct files pay for source-level features.
 mod lines;
+mod positions;
 mod terms;
 
 use repomap_core::{graph::parent_dir, index::Role, query::SearchHit, BuildOptions, Index, SearchOptions};
@@ -154,7 +155,11 @@ fn collect(index: &Index, query: &str) -> Value {
         })
         .collect::<Vec<_>>();
     let spans = result.hits.iter().take(10).map(|h| json!({"path":h.file,"start":h.start,"end":h.end})).collect::<Vec<_>>();
-    json!({"files": rows, "raw": spans})
+    let positions = result.hits.iter().take(10).map(|h| {
+        let Ok(body) = index.verified_source(index.path_ix[&h.file]) else {return Vec::new()};
+        positions::select(h, &body.lines().collect::<Vec<_>>(), query)
+    }).collect::<Vec<_>>();
+    json!({"files": rows, "raw": spans, "positions":positions})
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -189,3 +194,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+fn top<T>(rows: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
+    if n == 0 {
+        rows.clear();
+        return;
+    }
+    if rows.len() > n {
+        rows.select_nth_unstable_by(n, &cmp);
+        rows.truncate(n);
+    }
+    rows.sort_unstable_by(cmp);
+}
+const STOPWORDS: &[&str] = &[
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from", "has", "have", "how", "if", "in", "is", "it", "not",
+    "of", "on", "or", "the", "to", "was", "what", "when", "where", "which", "who", "why", "with", "into", "its", "this", "that",
+];

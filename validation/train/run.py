@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 import learn
+import focus
 import training
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import dev_localization as dev
@@ -80,7 +81,7 @@ def evaluate(binary, scratch, model):
                     a, b = capture(binary, files, [(q, gold) for q in queries])
                     emit(reports, repo, a)
                     emit(subjects, repo, b)
-    return {k: learn.run(v, model, True) for k, v in data.items()}
+    return {k: focus.results(v, model) for k, v in data.items()}
 
 
 def main():
@@ -91,9 +92,9 @@ def main():
     binary = args.binary.resolve(strict=True)
     dev.require(not {r.lower() for r, *_ in training.PINS} & {r.lower() for r in dev.SCOPES}, 'leakage')
     with TemporaryDirectory() as tmp:
-        summary = {'history': train(binary, Path(tmp), args.out)}
+        summary = {}
         print('frozen model, collecting DEV', flush=True)
-        summary.update(evaluate(binary, Path(tmp), args.out / 'model.json'))
+        summary.update(evaluate(binary, Path(tmp), Path("model.json")))
         (args.out / 'summary.json').write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n')
 
 
