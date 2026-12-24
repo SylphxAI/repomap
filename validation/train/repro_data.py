@@ -70,6 +70,7 @@ def scan(directory,pin,ext):
             raise ValueError('wrong parent')
         if any(b'\0' in files[p] for p in c):
             continue
+        targets = {p:[] for p in targets}
         yield base,files,[(q,targets),(q+'\n\n'+sample,targets)]
 
 
