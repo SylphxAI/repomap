@@ -1,0 +1,16 @@
+report 82 Acc1, All5, All10, Recall10, RR10
+baseline 37.0 39.0 58.0 0.798 0.5903
+current 37.0 39.0 58.0 0.798 0.5903
+source 31.0 38.0 58.0 0.7919 0.5309
+report 43 Acc1, All5, All10, Recall10, RR10
+baseline 22.0 10.0 23.0 0.7078 0.6483
+current 22.0 10.0 23.0 0.7078 0.6483
+source 18.0 10.0 24.0 0.7194 0.5806
+subject 82 Acc1, All5, All10, Recall10, RR10
+baseline 42.0 46.0 60.0 0.8264 0.6389
+current 42.0 46.0 60.0 0.8264 0.6389
+source 40.0 45.0 60.0 0.8264 0.6221
+subject 43 Acc1, All5, All10, Recall10, RR10
+baseline 25.0 12.0 25.0 0.762 0.6808
+current 25.0 12.0 25.0 0.762 0.6808
+source 25.0 11.0 25.0 0.762 0.6722
