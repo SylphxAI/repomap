@@ -289,38 +289,43 @@ impl Index {
         let unmatched = cache.len();
         cache.retain(|p, _| deferred.iter().any(|d| under(p, &d.dir)));
         let stale = cache.len() != unmatched;
-        let results: Vec<Option<(bool, CacheEntry)>> = candidates
-            .par_iter()
-            .zip(prior.into_par_iter())
-            .map(|(c, hit)| {
-                if let Some(hit) = hit {
-                    return Some((true, hit));
-                }
-                let bytes = std::fs::read(&c.abs).ok()?;
-                let src = String::from_utf8_lossy(&bytes);
-                if looks_generated(&src) {
-                    return None;
-                }
-                let facts = parse::extract(&c.path, c.lang, &src);
-                Some((false, CacheEntry { mtime: c.mtime, size: c.size, facts }))
-            })
-            .collect();
-        let parse_ms = t1.elapsed().as_millis();
-
-        let mut stats = Stats { files_seen: candidates.len(), walk_ms, parse_ms, ..Default::default() };
+        let mut stats = Stats { files_seen: candidates.len(), walk_ms, ..Default::default() };
         let mut kept: Vec<(&Candidate, CacheEntry)> = Vec::with_capacity(candidates.len());
-        let mut dirty = false;
-        for (c, r) in candidates.iter().zip(results) {
-            if let Some((hit, entry)) = r {
-                if hit {
-                    stats.files_cached += 1;
-                } else {
-                    stats.files_parsed += 1;
-                    dirty = true;
+        if prior.iter().all(Option::is_some) {
+            // Avoid starting the worker pool or moving every entry through a
+            // second results buffer when there is nothing to parse.
+            kept.extend(candidates.iter().zip(prior.into_iter().flatten()));
+            stats.files_cached = kept.len();
+        } else {
+            let results: Vec<Option<(bool, CacheEntry)>> = candidates
+                .par_iter()
+                .zip(prior.into_par_iter())
+                .map(|(c, hit)| {
+                    if let Some(hit) = hit {
+                        return Some((true, hit));
+                    }
+                    let bytes = std::fs::read(&c.abs).ok()?;
+                    let src = String::from_utf8_lossy(&bytes);
+                    if looks_generated(&src) {
+                        return None;
+                    }
+                    let facts = parse::extract(&c.path, c.lang, &src);
+                    Some((false, CacheEntry { mtime: c.mtime, size: c.size, facts }))
+                })
+                .collect();
+            for (c, r) in candidates.iter().zip(results) {
+                if let Some((hit, entry)) = r {
+                    if hit {
+                        stats.files_cached += 1;
+                    } else {
+                        stats.files_parsed += 1;
+                    }
+                    kept.push((c, entry));
                 }
-                kept.push((c, entry));
             }
         }
+        let dirty = stats.files_parsed != 0;
+        stats.parse_ms = t1.elapsed().as_millis();
         // Serialize borrowed entries before assembly consumes their strings and
         // chunks. The encoded bytes use a bounded buffer, even for large repos.
         if opts.use_cache && (dirty || stale) {

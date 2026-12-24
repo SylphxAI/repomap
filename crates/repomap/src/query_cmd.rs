@@ -108,7 +108,8 @@ pub(super) fn query_cmd(cmd: &str, args: &Args) -> Result<()> {
         a.insert("workspace".into(), json!(v));
     }
     let ws = workspace::Workspace::one_shot();
-    let out = tools::call(&ws, cmd, &Value::Object(a), &root).map_err(|e| anyhow::anyhow!(e))?;
+    let render = if args.on("json") { tools::SearchRender::Json } else { tools::SearchRender::Text };
+    let out = tools::call_for(&ws, cmd, &Value::Object(a), &root, render).map_err(|e| anyhow::anyhow!(e))?;
     if args.on("json") {
         println!("{}", out.json);
     } else {
