@@ -54,13 +54,13 @@ def train(root,out):
     return models,stats
 
 
-def evaluate(models,binary,stream,control):
+def evaluate(models,binary,stream,control, *, index=sf.Index, infer=sm.infer):
     totals = Counter()
     groups = defaultdict(Counter)
     for repo,_,files,cases,_ in stream:
         rows = capture(binary,files,cases,paths_only=True)
         start = perf_counter()
-        idx = sf.Index()
+        idx = index()
         idx.refresh(files)
         totals['build_ms'] += 1000*(perf_counter()-start)
         totals['trees'] += 1
@@ -68,7 +68,7 @@ def evaluate(models,binary,stream,control):
             base = [f['path'] for f in row['files']]
             start = perf_counter()
             paths,x,pairs = idx.slate(q)
-            scores = sm.infer(models,x,pairs)
+            scores = infer(models,x,pairs)
             proposed = sm.blend(base,paths,scores)
             totals['predict_ms'] += 1000*(perf_counter()-start)
             raw = base[:10]

@@ -79,8 +79,12 @@ def fit(root,indices,ablate):
             stats['enrolled'] += EXPECTED[PINS[i][0]][0]
             stats['nonempty'] += len(xs)
             stats['files'] += len(ys)
-            blocks.append((np.concatenate(xs),np.array(ys),dest))
-        stats['width'] = blocks[0][0].shape[1]
+            # A project may use only extensions unsupported by the engine.
+            # Keep its block (including its fold position) even when empty.
+            blocks.append((np.concatenate(xs) if xs else None,np.array(ys,dtype=np.int64),dest))
+        sample = next(x for x,_,_ in blocks if x is not None)
+        stats['width'] = sample.shape[1]
+        blocks = [(x if x is not None else sample[:0],y,dest) for x,y,dest in blocks]
         return sm.fit_all(blocks),stats
 
 
