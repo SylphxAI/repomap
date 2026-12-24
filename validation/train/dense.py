@@ -3,10 +3,6 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
-import torch
-from safetensors.torch import load_file
-from tokenizers import Tokenizer
-from transformers import T5Config, T5EncoderModel
 
 HASHES = {
     'model.safetensors':'dd27e15ae2bd6267ba96978ba31bca8b7999640c865bd2ab9bfc956768047f50',
@@ -17,6 +13,11 @@ HASHES = {
 
 class Encoder:
     def __init__(self, path):
+        import torch
+        from safetensors.torch import load_file
+        from tokenizers import Tokenizer
+        from transformers import T5Config, T5EncoderModel
+        self.encode = torch.inference_mode()(self.encode)
         path = Path(path)
         for f, h in HASHES.items():
             if sha256((path/f).read_bytes()).hexdigest() != h:
@@ -36,8 +37,8 @@ class Encoder:
         self.cache = {}
         self.tokens = 0
 
-    @torch.inference_mode()
     def encode(self, texts):
+        import torch
         keys = [sha256(t.encode()).digest() for t in texts]
         unseen = {k:t for k,t in zip(keys,texts) if k not in self.cache}
         ids = list(unseen)
