@@ -13,3 +13,7 @@ Opportunity gate before learning any deployment policy: a perfect selector given
 ## Replay
 
 Python and training inputs from [Witnesses](WITNESSES.md). `python -B -m unittest test_cloze test_witnesses`. Same extraction with `--masked` and a **fresh output directory**, then same aggregation. No mixing arms. The `calls` and `definitions` keys correspond to use and in-definition evidence. Weights `log((files+1)/(context-file-frequency+.5))`, doubled for heading or call/field terms. Case-sensitive matching of declarations, case-insensitive after extraction. Example file votes for a name discounted by 1, 1/2, 1/4; file score sums three strongest name votes. Git history only needed to check the native reference and labels.
+
+## Result — stop
+
+[Counts](cloze/screen.json), frozen 66f4ccb, code 5a30741. Perfect selection from five extra offers could only complete 41 more cases (20 multi), vs 76 (33) from definition contexts and 117 (54) from the next native hits. Just three possible additions beyond the native pool. Swapping two lost 69 and won 15, 1,108→1,054/1,922, multi 191→165/661. Every query received offers. Do not advance to DEV.
