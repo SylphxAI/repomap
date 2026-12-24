@@ -59,7 +59,7 @@ def capture(binary, files, cases, paths_only=False):
             elif not paths_only:
                 row['features'] = regions.capture(q, files, {'raw':row['raw']})
                 views.augment(q, files, row['files'])
-            elif not os.getenv('WITNESS'):
+            elif not os.getenv('WITNESS') and not os.getenv('KEEP_RAW'):
                 del row['raw']
             if os.getenv('DIFFUSION'):
                 import diffusion

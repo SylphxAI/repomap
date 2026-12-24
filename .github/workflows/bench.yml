@@ -53,6 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
+          KEEP_RAW: "1"
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/venv/bin/python" -B draft_eval.py target/release/repomap-features out "$RUNNER_TEMP/encoder"
