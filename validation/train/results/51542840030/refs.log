@@ -1,0 +1,38 @@
+4373f5eec76dc07f13075fcf0ed4cfff77970635
+git version 2.56.1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Python 3.11.18
+certifi==2026.11.20
+charset-normalizer==3.5.3
+coloredlogs==15.0.1
+filelock==4.7.0
+flatbuffers==26.12.11
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface_hub==0.36.2
+humanfriendly==10.1
+idna==3.22
+mpmath==1.3.0
+numpy==2.2.6
+onnxruntime==1.23.2
+packaging==26.4
+protobuf==7.37.1
+PyYAML==6.0.5
+requests==2.34.2
+scipy==1.15.3
+sympy==1.14.0
+tokenizers==0.21.4
+tqdm==4.70.2
+typing_extensions==4.16.0
+urllib3==2.8.1
+6c8619631f7980651621e013f8feb916ef1b63ab768738578aba572788c2be87  target/release/repomap-features
+fe00704bf1e7eb05c4240e77e773b18d4aaefa9160dbf77bc5ab96fdde51c25b  ../../scripts/dev_localization.tsv
+85690e1ea7839a0c3840f0712d8ca6848ff60ace7952e3553fdf61ae71fc2d04  issue/manifest.jsonl
+a8c7a1f6b99128e68442ebac62b5006593871a1bd922acbd8def0ef2393e8b60  out/model.json
+cbe4598fa1e1ad1d592caf6292ff739447a187fa4a4f8545bc0a37fdeaa1f88e  out/summary.json
