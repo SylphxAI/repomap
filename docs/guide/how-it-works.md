@@ -17,6 +17,20 @@ RepoMap 2.0 can [share an immutable index](/guide/snapshots) while each process 
    - Each further chunk from the same file counts less, so results spread over files.
 8. **Serve.** The MCP server holds the index in memory. It checks a cheap file fingerprint before each query and rebuilds only when something changed.
 
+## Unsaved buffers (Rust library)
+
+For an editor with an existing single-repository `Index`, keep a linker for one indexed code file. Each replacement takes the **entire** UTF-8 buffer, reparses that file, and returns a read-only graph view. For example, with `index`, a symbol ID `caller`, and the edited `source`:
+
+```rust
+let editor = index.edit_graph("src/client.ts")?;
+let view = editor.replace(source)?;
+for edge in view.outgoing(caller) {
+    println!("{}: {}", edge.line, view.symbol(edge.to).name);
+}
+```
+
+Symbol and file IDs refer to the base index. Use `incoming` and `outgoing` for symbol edges, `dependencies` and `dependents` for file edges. Replacements are relative to the original index, not previous views. Keep other files and resolution settings fixed. On any error (for example a changed import, declaration identity or file membership), discard the view and rebuild from the updated checkout. Search, ranks, impact reports, CLI and MCP still use the indexed revision. Buffer timings exclude editor setup, filesystem refresh and ranking.
+
 ## Accuracy notes
 
 repomap resolves calls statically. It does not see dynamic dispatch, reflection, dependency injection or string-based routing, and when a call could mean several definitions it leaves the call out rather than guess. `impact` therefore also lists **importing files**, which catches usage that the call graph misses. Treat call edges as strong hints with a `file:line` you can check, not as proof.
