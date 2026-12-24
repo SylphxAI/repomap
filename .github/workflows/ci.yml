@@ -361,7 +361,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     name: test other OS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
