@@ -1,4 +1,4 @@
-name: Screen argument influence on open Python DEV
+name: Measure a manual-page bridge on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -42,14 +42,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Score parameter identity and call-flow control
+      - name: Score fixed manual proposals
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B valueflow_eval.py target/release/repomap-features out
-          sha256sum valueflow*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B manuals_eval.py target/release/repomap-features out
+          sha256sum manuals*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
