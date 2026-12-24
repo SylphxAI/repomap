@@ -14,9 +14,10 @@ from python_dev import panel
 from run import capture, dev
 
 
-def reports(root, *, ranges=False):
+def reports(root, *, ranges=False, include=None):
     tasks = dev.pins()
     for repo in dev.SCOPES:
+        if include is not None and repo not in include: continue
         shard = [p for p in tasks if p['repo']==repo]
         with TemporaryDirectory(dir=root) as work:
             git = dev.fetch(repo,shard,work,depth=2200)
