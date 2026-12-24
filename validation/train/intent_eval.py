@@ -14,7 +14,7 @@ from python_dev import panel
 from run import capture, dev
 
 
-def reports(root):
+def reports(root, *, ranges=False):
     tasks = dev.pins()
     for repo in dev.SCOPES:
         shard = [p for p in tasks if p['repo']==repo]
@@ -24,7 +24,12 @@ def reports(root):
                 files,gold,_ = dev.snapshot(git,p)
                 query = dev.report(p,None)
                 dev.require(not any(Path(f).name.lower() in query.lower() for f in gold),'filename')
-                yield repo,p['parent'],files,[(query,dict.fromkeys(gold))],work
+                labels=dict.fromkeys(gold)
+                if ranges:
+                    before=dev.source_tree(git,p['parent'],dev.SCOPES[repo])
+                    after=dev.source_tree(git,p['fix'],dev.SCOPES[repo])
+                    labels={f:training.ranges(work,before[f],after[f]) for f in sorted(gold)}
+                yield repo,p['parent'],files,[(query,labels)],work
 
 
 def subjects(root):

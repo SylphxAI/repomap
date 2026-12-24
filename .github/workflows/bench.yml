@@ -1,4 +1,4 @@
-name: Conditional code surprisal on open DEV
+name: Line origin diagnostics on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -32,13 +32,6 @@ jobs:
           python -m pip install --only-binary=:all: tokenizers==0.22.1 transformers==4.57.3 safetensors==0.6.2 networkx jinja2 sympy==1.14.0
           python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
           python -m pip check
-          export SURPRISE_PATH="$RUNNER_TEMP/encoder"
-          mkdir "$SURPRISE_PATH"
-          url=https://huggingface.co/Salesforce/codegen-350M-multi/resolve
-          for file in tokenizer.json config.json; do
-            curl -fsSL --retry 3 -o "$SURPRISE_PATH/$file" "$url/b25de779e2044ed5e7707505dea0e5a9bb08556a/$file"
-          done
-          curl -fsSL --retry 3 -o "$SURPRISE_PATH/model.safetensors" "$url/3d7bb07839ce9564dcc03a5ab765e1735533a264/model.safetensors"
           python -B -m unittest -v
           cargo build --release --locked
           cargo test --release --locked
@@ -56,8 +49,8 @@ jobs:
           WITNESS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B surprise_eval.py target/release/repomap-features out "$RUNNER_TEMP/encoder"
-          sha256sum surprise.py surprise_eval.py dense.py dense_eval.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B lineage_eval.py target/release/repomap-features out
+          sha256sum lineage.py lineage_eval.py intent.py paired.py intent_eval.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
