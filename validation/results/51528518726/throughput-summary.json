@@ -1,0 +1,2094 @@
+{
+  "protocol": "stdio-search10-v1",
+  "host": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "cpus": 4,
+  "binary": {
+    "candidate": "4f7d933a4fbbab7fca6638a4a5a243462dead8f1bf5836c8f33248fabd7fe34b",
+    "baseline": "a081d1275b1a9c9012129c982a2dfd983a137778acca069361d7e1b5894cdb41"
+  },
+  "clients": 8,
+  "rounds": 4,
+  "rayon_workers_total": 8,
+  "source_sha256": {
+    "bench_load.py": "6b27e39b158dfe802e95d2cd3b9b1474b25eab2bfa89f24329e0dc166da4e85d",
+    "bench_shared.py": "49d1361f74b550ab960dadfed67a77cad59725d6180333713839a2cfe515a415",
+    "bench_pair.py": "abaed04feee009b8f9038a2cd2a1fb28bf0d9ef0f1556d66fcee4f927679cbac",
+    "bench_search.py": "8ae6c783db49ae807d61c0722c332d9aea2310c6c1d8842800c8c8fd5c7ffd71"
+  },
+  "timer": "RPC to JSON-RPC decode, nearest-rank p95. QPS covers full concurrent wall time including nested hit decode and digest.",
+  "rss": "Post-batch service/bridge snapshot. Summed RSS can count shared pages repeatedly. No controller.",
+  "repos": {
+    "rust-analyzer": {
+      "pin": "aaddfb73fd95f2c0bf001b474dca91ae28bcce3a",
+      "indexes": {
+        "candidate": {
+          "files": 1751,
+          "symbols": 29024,
+          "chunks": 48393,
+          "model": "potion-code-16M-v2"
+        },
+        "baseline": {
+          "files": 1751,
+          "symbols": 29024,
+          "chunks": 48393,
+          "model": "potion-code-16M-v2"
+        }
+      },
+      "arms": {
+        "novel": {
+          "task_sha256": "deb7cc537da8a5ef53ab7d62dd149e7748d519502351086a8b51330fc1cf06d2",
+          "runs": [
+            {
+              "turn": 0,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1632.6428059999785,
+              "elapsed_s": 0.47920024400002603,
+              "qps": 1001.6689390499849,
+              "p50_ms": 7.273979000018471,
+              "p95_ms": 13.084184000035748,
+              "p99_ms": 17.534016000013253,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 140.69140625,
+                  "pss_mib": 129.568359375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.5078125,
+                  "pss_mib": 129.4970703125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 139.578125,
+                  "pss_mib": 128.509765625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.72265625,
+                  "pss_mib": 129.666015625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.1640625,
+                  "pss_mib": 129.1748046875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.45703125,
+                  "pss_mib": 129.283203125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.8203125,
+                  "pss_mib": 129.7509765625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.3125,
+                  "pss_mib": 129.365234375
+                }
+              ],
+              "sum_rss_mib": 1123.25390625,
+              "sum_pss_mib": 1034.8154296875
+            },
+            {
+              "turn": 0,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 502.85370200003854,
+              "elapsed_s": 0.4134901550000336,
+              "qps": 1160.849887707631,
+              "p50_ms": 6.68995800000971,
+              "p95_ms": 8.831382000039412,
+              "p99_ms": 10.216680999974415,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 143.375,
+                  "pss_mib": 137.7841796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.2421875,
+                  "pss_mib": 1.2451171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.3203125,
+                  "pss_mib": 1.3310546875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28515625,
+                  "pss_mib": 1.22265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1640625,
+                  "pss_mib": 1.1953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.296875,
+                  "pss_mib": 1.224609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.265625,
+                  "pss_mib": 1.20703125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.17578125,
+                  "pss_mib": 1.2001953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.12890625,
+                  "pss_mib": 1.1943359375
+                }
+              ],
+              "sum_rss_mib": 193.25390625,
+              "sum_pss_mib": 147.6044921875
+            },
+            {
+              "turn": 0,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 502.7719779999984,
+              "elapsed_s": 0.4150317609999661,
+              "qps": 1156.5379932453873,
+              "p50_ms": 6.549465500029328,
+              "p95_ms": 8.849836000024425,
+              "p99_ms": 10.240151999994396,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 143.4296875,
+                  "pss_mib": 137.8203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.046875,
+                  "pss_mib": 1.1904296875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.15625,
+                  "pss_mib": 1.203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.05859375,
+                  "pss_mib": 1.4130859375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.00390625,
+                  "pss_mib": 1.177734375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.84765625,
+                  "pss_mib": 1.146484375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.06640625,
+                  "pss_mib": 1.19921875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.84375,
+                  "pss_mib": 1.1513671875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.87890625,
+                  "pss_mib": 1.16015625
+                }
+              ],
+              "sum_rss_mib": 191.33203125,
+              "sum_pss_mib": 147.4619140625
+            },
+            {
+              "turn": 0,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1676.1615199999937,
+              "elapsed_s": 0.5267610440000112,
+              "qps": 911.2291151127527,
+              "p50_ms": 6.803925500037167,
+              "p95_ms": 16.514339000025302,
+              "p99_ms": 22.10115200000473,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 141.3671875,
+                  "pss_mib": 130.7705078125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.36328125,
+                  "pss_mib": 129.8427734375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 139.7578125,
+                  "pss_mib": 129.220703125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.91015625,
+                  "pss_mib": 130.404296875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.37109375,
+                  "pss_mib": 130.88671875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.5859375,
+                  "pss_mib": 129.9951171875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 139.828125,
+                  "pss_mib": 129.255859375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.16796875,
+                  "pss_mib": 130.6181640625
+                }
+              ],
+              "sum_rss_mib": 1125.3515625,
+              "sum_pss_mib": 1040.994140625
+            },
+            {
+              "turn": 1,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1678.42671599999,
+              "elapsed_s": 0.5510511409999594,
+              "qps": 871.0625281148548,
+              "p50_ms": 7.240550999995321,
+              "p95_ms": 16.17080200003329,
+              "p99_ms": 20.122060000005604,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 141.80859375,
+                  "pss_mib": 131.1298828125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.953125,
+                  "pss_mib": 131.2060546875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.6328125,
+                  "pss_mib": 130.27734375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.125,
+                  "pss_mib": 130.6103515625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.0625,
+                  "pss_mib": 130.3037109375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.82421875,
+                  "pss_mib": 130.03125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.68359375,
+                  "pss_mib": 130.1171875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.90625,
+                  "pss_mib": 130.4951171875
+                }
+              ],
+              "sum_rss_mib": 1128.99609375,
+              "sum_pss_mib": 1044.1708984375
+            },
+            {
+              "turn": 1,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 504.9881580000033,
+              "elapsed_s": 0.4169892680000089,
+              "qps": 1151.108761868638,
+              "p50_ms": 6.538901999988411,
+              "p95_ms": 8.912973999997575,
+              "p99_ms": 10.023587999967276,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 142.8671875,
+                  "pss_mib": 137.2490234375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0078125,
+                  "pss_mib": 1.185546875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.06640625,
+                  "pss_mib": 1.203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.03125,
+                  "pss_mib": 1.1953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0,
+                  "pss_mib": 1.244140625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.02734375,
+                  "pss_mib": 1.1962890625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.98046875,
+                  "pss_mib": 1.1806640625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.08203125,
+                  "pss_mib": 1.2763671875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0,
+                  "pss_mib": 1.185546875
+                }
+              ],
+              "sum_rss_mib": 191.0625,
+              "sum_pss_mib": 146.916015625
+            },
+            {
+              "turn": 1,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 501.1068800000089,
+              "elapsed_s": 0.4217395570000235,
+              "qps": 1138.1431787295523,
+              "p50_ms": 6.545181500001718,
+              "p95_ms": 9.215378000021701,
+              "p99_ms": 11.815732999991724,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 142.8359375,
+                  "pss_mib": 137.0185546875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1484375,
+                  "pss_mib": 1.203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28125,
+                  "pss_mib": 1.3193359375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.49609375,
+                  "pss_mib": 1.2041015625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1953125,
+                  "pss_mib": 1.2197265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.20703125,
+                  "pss_mib": 1.21484375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.25,
+                  "pss_mib": 1.220703125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.31640625,
+                  "pss_mib": 1.3134765625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1328125,
+                  "pss_mib": 1.2001953125
+                }
+              ],
+              "sum_rss_mib": 191.86328125,
+              "sum_pss_mib": 146.9140625
+            },
+            {
+              "turn": 1,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1645.9133040000324,
+              "elapsed_s": 0.46231992200000604,
+              "qps": 1038.242085531399,
+              "p50_ms": 6.234336500000381,
+              "p95_ms": 13.695914000038556,
+              "p99_ms": 18.88150700000324,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 141.1171875,
+                  "pss_mib": 129.9462890625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.22265625,
+                  "pss_mib": 129.1513671875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.50390625,
+                  "pss_mib": 129.4853515625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.08203125,
+                  "pss_mib": 129.83984375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.33984375,
+                  "pss_mib": 129.1865234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.3203125,
+                  "pss_mib": 129.2587890625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.75390625,
+                  "pss_mib": 129.6533203125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.80859375,
+                  "pss_mib": 129.6123046875
+                }
+              ],
+              "sum_rss_mib": 1125.1484375,
+              "sum_pss_mib": 1036.1337890625
+            },
+            {
+              "turn": 2,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1631.77733699996,
+              "elapsed_s": 0.5078981109999745,
+              "qps": 945.0714417010779,
+              "p50_ms": 6.598097499988853,
+              "p95_ms": 14.002643000026183,
+              "p99_ms": 17.550882999955775,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 140.796875,
+                  "pss_mib": 129.7265625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.2421875,
+                  "pss_mib": 129.1865234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.05859375,
+                  "pss_mib": 129.8623046875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.2890625,
+                  "pss_mib": 129.1904296875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.02734375,
+                  "pss_mib": 129.9931640625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.515625,
+                  "pss_mib": 129.4140625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.21875,
+                  "pss_mib": 128.99609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.40234375,
+                  "pss_mib": 129.333984375
+                }
+              ],
+              "sum_rss_mib": 1124.55078125,
+              "sum_pss_mib": 1035.703125
+            },
+            {
+              "turn": 2,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 501.0976689999893,
+              "elapsed_s": 0.4254588620000277,
+              "qps": 1128.1936818605243,
+              "p50_ms": 6.743056000004799,
+              "p95_ms": 9.106504999977005,
+              "p99_ms": 10.30873999997084,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 143.89453125,
+                  "pss_mib": 138.1806640625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.24609375,
+                  "pss_mib": 1.2177734375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.2578125,
+                  "pss_mib": 1.2763671875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.19140625,
+                  "pss_mib": 1.2041015625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.4375,
+                  "pss_mib": 1.3076171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.13671875,
+                  "pss_mib": 1.1982421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.4921875,
+                  "pss_mib": 1.2099609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28125,
+                  "pss_mib": 1.2880859375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.2265625,
+                  "pss_mib": 1.236328125
+                }
+              ],
+              "sum_rss_mib": 193.1640625,
+              "sum_pss_mib": 148.119140625
+            },
+            {
+              "turn": 2,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 507.661574999986,
+              "elapsed_s": 0.4162941989999922,
+              "qps": 1153.0307199885074,
+              "p50_ms": 6.55049200000235,
+              "p95_ms": 8.84620800002267,
+              "p99_ms": 10.079560999997739,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 141.45703125,
+                  "pss_mib": 135.896484375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.015625,
+                  "pss_mib": 1.2216796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.08984375,
+                  "pss_mib": 1.2275390625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.59765625,
+                  "pss_mib": 1.166015625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.90625,
+                  "pss_mib": 1.181640625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.05859375,
+                  "pss_mib": 1.2265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.06640625,
+                  "pss_mib": 1.2236328125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0546875,
+                  "pss_mib": 1.2001953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.97265625,
+                  "pss_mib": 1.216796875
+                }
+              ],
+              "sum_rss_mib": 189.21875,
+              "sum_pss_mib": 145.560546875
+            },
+            {
+              "turn": 2,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1704.4381549999912,
+              "elapsed_s": 0.5622947190000218,
+              "qps": 853.6448659052431,
+              "p50_ms": 7.5288545000091744,
+              "p95_ms": 16.654588999983844,
+              "p99_ms": 21.21292600003244,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 140.12109375,
+                  "pss_mib": 129.5126953125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.7734375,
+                  "pss_mib": 130.1005859375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.97265625,
+                  "pss_mib": 130.556640625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.96484375,
+                  "pss_mib": 130.4736328125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.1328125,
+                  "pss_mib": 130.4248046875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.41015625,
+                  "pss_mib": 130.7607421875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.52734375,
+                  "pss_mib": 131.0029296875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.4609375,
+                  "pss_mib": 129.8212890625
+                }
+              ],
+              "sum_rss_mib": 1127.36328125,
+              "sum_pss_mib": 1042.6533203125
+            },
+            {
+              "turn": 3,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1696.452455000042,
+              "elapsed_s": 0.5586477139999602,
+              "qps": 859.2176929592416,
+              "p50_ms": 7.504022500000929,
+              "p95_ms": 15.966243999969265,
+              "p99_ms": 19.545905999962088,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 139.71875,
+                  "pss_mib": 129.263671875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.2578125,
+                  "pss_mib": 129.607421875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.97265625,
+                  "pss_mib": 130.36328125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.06640625,
+                  "pss_mib": 130.486328125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.8984375,
+                  "pss_mib": 130.4951171875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.38671875,
+                  "pss_mib": 129.9287109375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.7109375,
+                  "pss_mib": 130.0322265625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.2890625,
+                  "pss_mib": 129.658203125
+                }
+              ],
+              "sum_rss_mib": 1124.30078125,
+              "sum_pss_mib": 1039.8349609375
+            },
+            {
+              "turn": 3,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 535.5579270000135,
+              "elapsed_s": 0.4515394499999843,
+              "qps": 1063.0300408967958,
+              "p50_ms": 7.019082499994056,
+              "p95_ms": 9.437994999984767,
+              "p99_ms": 11.053570999990825,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 142.12109375,
+                  "pss_mib": 136.58203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.11328125,
+                  "pss_mib": 1.251953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0546875,
+                  "pss_mib": 1.2265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.05078125,
+                  "pss_mib": 1.248046875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0078125,
+                  "pss_mib": 1.2197265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.8359375,
+                  "pss_mib": 1.1474609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.15234375,
+                  "pss_mib": 1.2607421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.109375,
+                  "pss_mib": 1.201171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.8828125,
+                  "pss_mib": 1.1513671875
+                }
+              ],
+              "sum_rss_mib": 190.328125,
+              "sum_pss_mib": 146.2890625
+            },
+            {
+              "turn": 3,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 534.7632869999757,
+              "elapsed_s": 0.44290944499999796,
+              "qps": 1083.7429759485085,
+              "p50_ms": 6.896544000028371,
+              "p95_ms": 9.306659999992917,
+              "p99_ms": 10.858617999986109,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 142.6015625,
+                  "pss_mib": 136.7421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.20703125,
+                  "pss_mib": 1.224609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.40234375,
+                  "pss_mib": 1.3017578125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.4375,
+                  "pss_mib": 1.142578125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.30859375,
+                  "pss_mib": 1.2998046875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.15234375,
+                  "pss_mib": 1.2109375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.21484375,
+                  "pss_mib": 1.2216796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.26171875,
+                  "pss_mib": 1.25
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.22265625,
+                  "pss_mib": 1.396484375
+                }
+              ],
+              "sum_rss_mib": 191.80859375,
+              "sum_pss_mib": 146.7900390625
+            },
+            {
+              "turn": 3,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 1688.1102859999828,
+              "elapsed_s": 0.5075293770000258,
+              "qps": 945.758062000765,
+              "p50_ms": 7.3265849999870625,
+              "p95_ms": 14.959104000013212,
+              "p99_ms": 20.54340899996987,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 140.1015625,
+                  "pss_mib": 129.064453125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.84375,
+                  "pss_mib": 129.7548828125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.75390625,
+                  "pss_mib": 129.8017578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 141.16015625,
+                  "pss_mib": 130.041015625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.73046875,
+                  "pss_mib": 129.5849609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.921875,
+                  "pss_mib": 129.796875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 140.09765625,
+                  "pss_mib": 128.94140625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 139.8125,
+                  "pss_mib": 128.8056640625
+                }
+              ],
+              "sum_rss_mib": 1124.421875,
+              "sum_pss_mib": 1035.791015625
+            }
+          ],
+          "summary": {
+            "baseline": {
+              "independent": {
+                "ready_ms": 1687.439585500016,
+                "qps": 865.1401105370483,
+                "p50_ms": 7.372286749998125,
+                "p95_ms": 16.342570500029296,
+                "p99_ms": 20.66749300001902,
+                "sum_rss_mib": 1126.357421875,
+                "sum_pss_mib": 1041.82373046875
+              },
+              "shared": {
+                "ready_ms": 506.32486649999464,
+                "qps": 1152.0697409285726,
+                "p50_ms": 6.549978750015839,
+                "p95_ms": 8.881405000011,
+                "p99_ms": 10.159856499996067,
+                "sum_rss_mib": 190.6953125,
+                "sum_pss_mib": 146.6025390625
+              },
+              "paired_qps_ratios": [
+                1.2692065848908711,
+                1.3214995763390909,
+                1.3507147597798554,
+                1.2372068797089149
+              ],
+              "median_paired_qps_ratio": 1.295353080614981,
+              "median_paired_rss_ratio": 0.1692589888991197
+            },
+            "candidate": {
+              "independent": {
+                "ready_ms": 1639.2780550000055,
+                "qps": 973.7135005253749,
+                "p50_ms": 6.936038250003662,
+                "p95_ms": 13.84927850003237,
+                "p99_ms": 18.216194999979507,
+                "sum_rss_mib": 1124.486328125,
+                "sum_pss_mib": 1035.7470703125
+              },
+              "shared": {
+                "ready_ms": 501.9802910000237,
+                "qps": 1133.1684302950384,
+                "p50_ms": 6.716507000007255,
+                "p95_ms": 9.160941499999353,
+                "p99_ms": 10.583678999978474,
+                "sum_rss_mib": 192.513671875,
+                "sum_pss_mib": 147.25927734375
+              },
+              "paired_qps_ratios": [
+                1.158915727993541,
+                1.096221386698095,
+                1.1937654997063885,
+                1.1458987446068758
+              ],
+              "median_paired_qps_ratio": 1.1524072363002085,
+              "median_paired_rss_ratio": 0.17117708334619763
+            }
+          },
+          "changed_between_versions": [],
+          "task_count": 480
+        }
+      }
+    },
+    "django": {
+      "pin": "75c4403f07b8ad25893f7832dbe8fc6814b53b2d",
+      "indexes": {
+        "candidate": {
+          "files": 3431,
+          "symbols": 41019,
+          "chunks": 33103,
+          "model": "potion-code-16M-v2"
+        },
+        "baseline": {
+          "files": 3431,
+          "symbols": 41019,
+          "chunks": 33103,
+          "model": "potion-code-16M-v2"
+        }
+      },
+      "arms": {
+        "novel": {
+          "task_sha256": "361f002f4847052c63f8a4420d9e1986ca76eb9bebfe88b791f3bf09ea7ed05b",
+          "runs": [
+            {
+              "turn": 0,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2765.1968790000296,
+              "elapsed_s": 0.45443980999999667,
+              "qps": 1056.2454904644105,
+              "p50_ms": 6.195708000035438,
+              "p95_ms": 13.469786000030126,
+              "p99_ms": 20.226315999991584,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 157.15234375,
+                  "pss_mib": 146.4990234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.95703125,
+                  "pss_mib": 146.4765625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.29296875,
+                  "pss_mib": 146.55859375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.66015625,
+                  "pss_mib": 148.0830078125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.41015625,
+                  "pss_mib": 147.7685546875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.09765625,
+                  "pss_mib": 146.49609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.21484375,
+                  "pss_mib": 146.9931640625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.08203125,
+                  "pss_mib": 146.7353515625
+                }
+              ],
+              "sum_rss_mib": 1259.8671875,
+              "sum_pss_mib": 1175.6103515625
+            },
+            {
+              "turn": 0,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 675.8599369999843,
+              "elapsed_s": 0.32969573100001526,
+              "qps": 1455.8878228240626,
+              "p50_ms": 5.129907500020181,
+              "p95_ms": 7.199511000010261,
+              "p99_ms": 9.896025000045938,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 158.76171875,
+                  "pss_mib": 153.1728515625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.92578125,
+                  "pss_mib": 1.1826171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.9375,
+                  "pss_mib": 1.1591796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.078125,
+                  "pss_mib": 1.2099609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.04296875,
+                  "pss_mib": 1.2001953125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.96875,
+                  "pss_mib": 1.189453125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.00390625,
+                  "pss_mib": 1.203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.93359375,
+                  "pss_mib": 1.1572265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.09375,
+                  "pss_mib": 1.3076171875
+                }
+              ],
+              "sum_rss_mib": 206.74609375,
+              "sum_pss_mib": 162.7822265625
+            },
+            {
+              "turn": 0,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 680.9279930000116,
+              "elapsed_s": 0.3394296929999996,
+              "qps": 1414.13674141938,
+              "p50_ms": 5.31699550001008,
+              "p95_ms": 7.494673999985935,
+              "p99_ms": 8.950079999976879,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 160.5546875,
+                  "pss_mib": 154.802734375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.21484375,
+                  "pss_mib": 1.2294921875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1640625,
+                  "pss_mib": 1.208984375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.19140625,
+                  "pss_mib": 1.216796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.25390625,
+                  "pss_mib": 1.2421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.5,
+                  "pss_mib": 1.1640625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28125,
+                  "pss_mib": 1.3681640625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.09375,
+                  "pss_mib": 1.19921875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.3125,
+                  "pss_mib": 1.3798828125
+                }
+              ],
+              "sum_rss_mib": 209.56640625,
+              "sum_pss_mib": 164.8115234375
+            },
+            {
+              "turn": 0,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2164.771851000012,
+              "elapsed_s": 0.3853645209999854,
+              "qps": 1245.5739276528213,
+              "p50_ms": 4.615372500012427,
+              "p95_ms": 12.409293000018806,
+              "p99_ms": 17.040748999988864,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 157.39453125,
+                  "pss_mib": 146.42578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.75390625,
+                  "pss_mib": 146.642578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.203125,
+                  "pss_mib": 147.21875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.421875,
+                  "pss_mib": 146.4970703125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.3984375,
+                  "pss_mib": 146.81640625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.93359375,
+                  "pss_mib": 146.853515625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.140625,
+                  "pss_mib": 147.1015625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.609375,
+                  "pss_mib": 146.5458984375
+                }
+              ],
+              "sum_rss_mib": 1261.85546875,
+              "sum_pss_mib": 1174.1015625
+            },
+            {
+              "turn": 1,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2524.1550790000247,
+              "elapsed_s": 0.516798633999997,
+              "qps": 928.7950246401053,
+              "p50_ms": 5.85828050000714,
+              "p95_ms": 16.75683299998809,
+              "p99_ms": 23.195641000029354,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 158.609375,
+                  "pss_mib": 147.5087890625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.0703125,
+                  "pss_mib": 146.962890625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.55078125,
+                  "pss_mib": 146.5771484375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.77734375,
+                  "pss_mib": 147.1201171875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.9296875,
+                  "pss_mib": 146.7900390625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.01953125,
+                  "pss_mib": 146.9150390625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.76953125,
+                  "pss_mib": 147.0849609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.31640625,
+                  "pss_mib": 147.2763671875
+                }
+              ],
+              "sum_rss_mib": 1264.04296875,
+              "sum_pss_mib": 1176.2353515625
+            },
+            {
+              "turn": 1,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 658.0353059999311,
+              "elapsed_s": 0.3469580119999591,
+              "qps": 1383.4527043579455,
+              "p50_ms": 5.411489500033895,
+              "p95_ms": 7.668646000070112,
+              "p99_ms": 8.972774000085337,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 159.5703125,
+                  "pss_mib": 153.697265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.23828125,
+                  "pss_mib": 1.3037109375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.33203125,
+                  "pss_mib": 1.26171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.24609375,
+                  "pss_mib": 1.21484375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.29296875,
+                  "pss_mib": 1.2275390625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.234375,
+                  "pss_mib": 1.2314453125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28515625,
+                  "pss_mib": 1.32421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.30859375,
+                  "pss_mib": 1.3115234375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1328125,
+                  "pss_mib": 1.2060546875
+                }
+              ],
+              "sum_rss_mib": 209.640625,
+              "sum_pss_mib": 163.7783203125
+            },
+            {
+              "turn": 1,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 663.6270180000565,
+              "elapsed_s": 0.35332795700003317,
+              "qps": 1358.511237195858,
+              "p50_ms": 5.463510499964741,
+              "p95_ms": 8.567116999984137,
+              "p99_ms": 10.690156000009665,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 159.8515625,
+                  "pss_mib": 154.234375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.10546875,
+                  "pss_mib": 1.2666015625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.93359375,
+                  "pss_mib": 1.1650390625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.08203125,
+                  "pss_mib": 1.2080078125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.16796875,
+                  "pss_mib": 1.3544921875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0703125,
+                  "pss_mib": 1.1943359375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0078125,
+                  "pss_mib": 1.1875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.90625,
+                  "pss_mib": 1.1630859375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.01953125,
+                  "pss_mib": 1.19921875
+                }
+              ],
+              "sum_rss_mib": 208.14453125,
+              "sum_pss_mib": 163.97265625
+            },
+            {
+              "turn": 1,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2776.8046940000204,
+              "elapsed_s": 0.43454170199993314,
+              "qps": 1104.6120494094116,
+              "p50_ms": 5.332441999996718,
+              "p95_ms": 13.453449000053297,
+              "p99_ms": 19.180261999963477,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 157.08984375,
+                  "pss_mib": 146.439453125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.5625,
+                  "pss_mib": 148.0361328125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.3046875,
+                  "pss_mib": 147.625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.0,
+                  "pss_mib": 146.5078125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.28125,
+                  "pss_mib": 147.6865234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.03125,
+                  "pss_mib": 146.6005859375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.5390625,
+                  "pss_mib": 146.025390625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.2109375,
+                  "pss_mib": 146.5869140625
+                }
+              ],
+              "sum_rss_mib": 1260.01953125,
+              "sum_pss_mib": 1175.5078125
+            },
+            {
+              "turn": 2,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2788.113363000093,
+              "elapsed_s": 0.451392751999947,
+              "qps": 1063.375514722612,
+              "p50_ms": 5.738099000041075,
+              "p95_ms": 13.767569000037838,
+              "p99_ms": 18.980830000032256,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 156.8515625,
+                  "pss_mib": 146.6240234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.8203125,
+                  "pss_mib": 146.576171875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.88671875,
+                  "pss_mib": 148.2099609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.55078125,
+                  "pss_mib": 147.091796875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.046875,
+                  "pss_mib": 146.5263671875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.26171875,
+                  "pss_mib": 146.642578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.78515625,
+                  "pss_mib": 146.2666015625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.82421875,
+                  "pss_mib": 146.2216796875
+                }
+              ],
+              "sum_rss_mib": 1258.02734375,
+              "sum_pss_mib": 1174.1591796875
+            },
+            {
+              "turn": 2,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 701.9702600000528,
+              "elapsed_s": 0.3276260310000225,
+              "qps": 1465.0850499726225,
+              "p50_ms": 5.044513999962419,
+              "p95_ms": 7.14438899990455,
+              "p99_ms": 8.199780000040846,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 158.2265625,
+                  "pss_mib": 152.5693359375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.9375,
+                  "pss_mib": 1.1826171875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.03515625,
+                  "pss_mib": 1.2265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1015625,
+                  "pss_mib": 1.2099609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.12890625,
+                  "pss_mib": 1.2138671875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.8984375,
+                  "pss_mib": 1.1630859375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0703125,
+                  "pss_mib": 1.2421875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0546875,
+                  "pss_mib": 1.220703125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.078125,
+                  "pss_mib": 1.21875
+                }
+              ],
+              "sum_rss_mib": 206.53125,
+              "sum_pss_mib": 162.2470703125
+            },
+            {
+              "turn": 2,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 660.9423769999694,
+              "elapsed_s": 0.32692264199999954,
+              "qps": 1468.2372473913895,
+              "p50_ms": 5.038902500018594,
+              "p95_ms": 7.125052999981563,
+              "p99_ms": 8.937005999996472,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 159.6328125,
+                  "pss_mib": 153.798828125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.19140625,
+                  "pss_mib": 1.205078125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.38671875,
+                  "pss_mib": 1.318359375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.28125,
+                  "pss_mib": 1.36328125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.2265625,
+                  "pss_mib": 1.2529296875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1953125,
+                  "pss_mib": 1.20703125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.35546875,
+                  "pss_mib": 1.2578125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.1796875,
+                  "pss_mib": 1.203125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.2734375,
+                  "pss_mib": 1.2216796875
+                }
+              ],
+              "sum_rss_mib": 209.72265625,
+              "sum_pss_mib": 163.828125
+            },
+            {
+              "turn": 2,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2169.2985259999205,
+              "elapsed_s": 0.3919649890000301,
+              "qps": 1224.5991694935876,
+              "p50_ms": 5.027004499993382,
+              "p95_ms": 11.988201000008303,
+              "p99_ms": 15.28625599996758,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 157.453125,
+                  "pss_mib": 146.455078125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.3671875,
+                  "pss_mib": 146.67578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.80859375,
+                  "pss_mib": 146.7861328125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.671875,
+                  "pss_mib": 146.568359375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.0078125,
+                  "pss_mib": 146.97265625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.2265625,
+                  "pss_mib": 147.259765625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 156.828125,
+                  "pss_mib": 146.13671875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.6015625,
+                  "pss_mib": 146.490234375
+                }
+              ],
+              "sum_rss_mib": 1260.96484375,
+              "sum_pss_mib": 1173.3447265625
+            },
+            {
+              "turn": 3,
+              "version": "candidate",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2164.598907000027,
+              "elapsed_s": 0.38179735599999276,
+              "qps": 1257.2114302436632,
+              "p50_ms": 4.990792000000965,
+              "p95_ms": 12.090350999983457,
+              "p99_ms": 15.282216000059634,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 158.359375,
+                  "pss_mib": 147.18359375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.65625,
+                  "pss_mib": 146.6416015625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.40625,
+                  "pss_mib": 146.6943359375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.3671875,
+                  "pss_mib": 147.2578125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.8515625,
+                  "pss_mib": 146.8193359375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.88671875,
+                  "pss_mib": 146.751953125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.4609375,
+                  "pss_mib": 147.3134765625
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.3984375,
+                  "pss_mib": 147.2958984375
+                }
+              ],
+              "sum_rss_mib": 1264.38671875,
+              "sum_pss_mib": 1175.9580078125
+            },
+            {
+              "turn": 3,
+              "version": "candidate",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 667.709962999993,
+              "elapsed_s": 0.34121903200002635,
+              "qps": 1406.7210647264333,
+              "p50_ms": 5.239390999975058,
+              "p95_ms": 7.275592999917535,
+              "p99_ms": 8.643716999927165,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 160.1953125,
+                  "pss_mib": 154.384765625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.12109375,
+                  "pss_mib": 1.205078125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.25,
+                  "pss_mib": 1.216796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.46875,
+                  "pss_mib": 1.208984375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.31640625,
+                  "pss_mib": 1.35546875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.12890625,
+                  "pss_mib": 1.2080078125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.20703125,
+                  "pss_mib": 1.2099609375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.203125,
+                  "pss_mib": 1.216796875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.25,
+                  "pss_mib": 1.228515625
+                }
+              ],
+              "sum_rss_mib": 209.140625,
+              "sum_pss_mib": 164.234375
+            },
+            {
+              "turn": 3,
+              "version": "baseline",
+              "mode": "shared",
+              "engines": 1,
+              "rayon_each": 8,
+              "ready_ms": 663.7537729999394,
+              "elapsed_s": 0.331981380000002,
+              "qps": 1445.8642228669485,
+              "p50_ms": 5.124523500057876,
+              "p95_ms": 7.170828999960577,
+              "p99_ms": 8.177717999956258,
+              "processes": [
+                {
+                  "role": "server",
+                  "rss_mib": 158.1484375,
+                  "pss_mib": 152.5244140625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.55859375,
+                  "pss_mib": 1.12890625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0234375,
+                  "pss_mib": 1.220703125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.9140625,
+                  "pss_mib": 1.1748046875
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.0078125,
+                  "pss_mib": 1.2119140625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.95703125,
+                  "pss_mib": 1.1787109375
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 5.546875,
+                  "pss_mib": 1.125
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.140625,
+                  "pss_mib": 1.265625
+                },
+                {
+                  "role": "bridge",
+                  "rss_mib": 6.08984375,
+                  "pss_mib": 1.287109375
+                }
+              ],
+              "sum_rss_mib": 205.38671875,
+              "sum_pss_mib": 162.1171875
+            },
+            {
+              "turn": 3,
+              "version": "baseline",
+              "mode": "independent",
+              "engines": 8,
+              "rayon_each": 1,
+              "ready_ms": 2809.724867,
+              "elapsed_s": 0.4447771359999706,
+              "qps": 1079.1921642303837,
+              "p50_ms": 5.933486999992965,
+              "p95_ms": 13.637432999985322,
+              "p99_ms": 19.019960999912655,
+              "processes": [
+                {
+                  "role": "independent",
+                  "rss_mib": 157.39453125,
+                  "pss_mib": 146.7529296875
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.04296875,
+                  "pss_mib": 146.5615234375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.73828125,
+                  "pss_mib": 148.1064453125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.59765625,
+                  "pss_mib": 148.1474609375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.39453125,
+                  "pss_mib": 147.814453125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 159.3671875,
+                  "pss_mib": 148.751953125
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 158.3125,
+                  "pss_mib": 147.6484375
+                },
+                {
+                  "role": "independent",
+                  "rss_mib": 157.5546875,
+                  "pss_mib": 146.927734375
+                }
+              ],
+              "sum_rss_mib": 1265.40234375,
+              "sum_pss_mib": 1180.7109375
+            }
+          ],
+          "summary": {
+            "baseline": {
+              "independent": {
+                "ready_ms": 2782.459028500057,
+                "qps": 1071.2838394764979,
+                "p50_ms": 5.83579300001702,
+                "p95_ms": 13.553609500007724,
+                "p99_ms": 19.100111499938066,
+                "sum_rss_mib": 1259.943359375,
+                "sum_pss_mib": 1175.55908203125
+              },
+              "shared": {
+                "ready_ms": 669.8068549999618,
+                "qps": 1450.8760228455055,
+                "p50_ms": 5.1272155000390285,
+                "p95_ms": 7.185169999985419,
+                "p99_ms": 9.047902500043392,
+                "sum_rss_mib": 206.638671875,
+                "sum_pss_mib": 162.5146484375
+              },
+              "paired_qps_ratios": [
+                1.3783612199697413,
+                1.229853719160673,
+                1.377768276294004,
+                1.3397653085241346
+              ],
+              "median_paired_qps_ratio": 1.3587667924090692,
+              "median_paired_rss_ratio": 0.16413610748795715
+            },
+            "candidate": {
+              "independent": {
+                "ready_ms": 2167.0351884999664,
+                "qps": 1235.0865485732045,
+                "p50_ms": 5.0088982499971735,
+                "p95_ms": 12.249822000001132,
+                "p99_ms": 16.16350249997822,
+                "sum_rss_mib": 1262.94921875,
+                "sum_pss_mib": 1175.02978515625
+              },
+              "shared": {
+                "ready_ms": 664.3261699999812,
+                "qps": 1410.4289030729067,
+                "p50_ms": 5.278193249992569,
+                "p95_ms": 7.385133499951735,
+                "p99_ms": 8.943542999986676,
+                "sum_rss_mib": 209.603515625,
+                "sum_pss_mib": 164.03125
+              },
+              "paired_qps_ratios": [
+                1.1353294333032493,
+                1.4895134746162249,
+                1.1989533260900007,
+                1.1189216315459312
+              ],
+              "median_paired_qps_ratio": 1.167141379696625,
+              "median_paired_rss_ratio": 0.16596363304181638
+            }
+          },
+          "changed_between_versions": [],
+          "task_count": 480
+        }
+      }
+    }
+  }
+}
