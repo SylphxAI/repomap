@@ -66,7 +66,7 @@ jobs:
           chmod +x bin/repomap
           tail -1 bin/provenance | sha256sum -c -
           bin/repomap model
-          python -m pip install -q --only-binary=:all: -r validation/train/requirements.txt pyarrow==20.0.0 safetensors==0.6.2 networkx jinja2 sympy==1.14.0 filelock fsspec typing-extensions
+          python -m pip install -q --only-binary=:all: -r validation/train/requirements.txt pyarrow==20.0.0 safetensors==0.6.2 packaging==25.0 networkx jinja2 sympy==1.14.0 filelock fsspec typing-extensions
           python -m pip install -q --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
           python -m pip check
           python -B validation/replication/highlight.py smoke

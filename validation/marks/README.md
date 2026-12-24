@@ -55,7 +55,7 @@ export PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1
 stage=$(mktemp -d)
 python3 -m venv "$stage/venv"
 . "$stage/venv/bin/activate"
-python -m pip install --only-binary=:all: -r ../train/requirements.txt safetensors==0.6.2 networkx jinja2 sympy==1.14.0 typing-extensions filelock fsspec
+python -m pip install --only-binary=:all: -r ../train/requirements.txt safetensors==0.6.2 packaging==25.0 networkx jinja2 sympy==1.14.0 typing-extensions filelock fsspec
 python -m pip install --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
 python -m pip check
 mkdir "$stage/merged"

@@ -25,3 +25,5 @@ at ten, repeat metrics on multi. Require agreement with release scorer on
 shared metrics; include insertion anchors per Verified, unlike D+. No claim
 about complete fixes, generalization beyond these tests, or speed. No changes
 to the product or new model selection from this test.
+
+Environment correction: 51632633736 failed on synthetic smoke before data access (missing packaging import). Supply packaging 25.0 explicitly. No change to locked code or test.
