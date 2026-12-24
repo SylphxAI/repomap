@@ -1,4 +1,4 @@
-name: Short subject transfer and graph ablation
+name: Native hybrid file signals on development data
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -8,7 +8,7 @@ permissions:
 jobs:
   transfer:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: validation/train
@@ -31,11 +31,19 @@ jobs:
           cargo test --release --locked
           mkdir out
           { git rev-parse HEAD; git version; rustc -Vv; python -V; python -m pip freeze; sha256sum target/release/repomap-features ../../scripts/dev_localization.tsv; } > out/refs.log
-      - name: Compare bounded retrieval features on open subjects
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/sylphx/models
+          key: models-potion-code-16M-v2
+      - run: target/release/repomap-features --model
+      - name: Compare native hybrid stages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B short.py target/release/repomap-features out
-          sha256sum subject_dev.py training.py out/model.json out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B native.py target/release/repomap-features out
+          sha256sum native.py subject_dev.py training.py out/model.json out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer

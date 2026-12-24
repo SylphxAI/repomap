@@ -1,6 +1,7 @@
 """Capture open training issues and public DEV features, returning only aggregate results."""
 
 import argparse
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -32,6 +33,10 @@ def capture(binary, files, cases, paths_only=False):
         requests = [(json.dumps(dict(query=q), ensure_ascii=False) + '\n').encode() for q, _ in cases]
         dev.require(all(len(q) <= 1 << 20 for q in requests), 'request size')
         env = dict(PATH='/usr/bin:/bin', HOME=home, REPOMAP_EMBED='0', RAYON_NUM_THREADS='4')
+        if os.getenv('NATIVE'):
+            (Path(home)/'.cache').mkdir()
+            (Path(home)/'.cache/sylphx').symlink_to(Path.home()/'.cache/sylphx', target_is_directory=True)
+            env.update(NATIVE='1',REPOMAP_EMBED='1')
         raw = dev.run(binary, root, cwd=home, env=env, input=b''.join(requests))
         rows = [json.loads(r) for r in raw.splitlines()]
         dev.require(len(rows) == len(cases), 'wrong response count')

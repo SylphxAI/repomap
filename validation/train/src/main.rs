@@ -136,6 +136,19 @@ fn file_features(index: &Index, files: &[File], rank: usize, q: &Terms) -> Value
 }
 
 fn collect(index: &Index, query: &str) -> Value {
+    if std::env::var_os("NATIVE").is_some() {
+        assert!(repomap_core::semantic::model().is_some());
+        let mut passes=Vec::new();
+        for include_tests in [true,false] {
+            let result=index.search(query, &SearchOptions{limit:HITS,include_tests,snippet_lines:0,..Default::default()});
+            let mut rows=repomap_core::query::signals::take();
+            let files=result.hits.iter().filter_map(|h| rows.remove(&index.path_ix[&h.file]).map(|x|json!({"path":h.file,"x":x}))).collect::<Vec<_>>();
+            assert!(rows.is_empty());
+            passes.push(files);
+        }
+        let tests=index.files.iter().filter(|f| f.is_test).map(|f| &f.path).collect::<Vec<_>>();
+        return json!({"files":passes[0],"core":passes[1],"tests":tests,"raw":[],"positions":[]});
+    }
     let result = index.search(query, &SearchOptions { limit: HITS, ..Default::default() });
     let mut files: Vec<File> = Vec::new();
     for (i, hit) in result.hits.iter().take(HITS).enumerate() {
@@ -174,7 +187,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let (Some(root), None) = (args.next(), args.next()) else { return Err("usage: repomap-features ROOT".into()) };
     // Set before Index::build starts any worker threads.
-    std::env::set_var("REPOMAP_EMBED", "0");
+    if root=="--model" {
+        assert!(repomap_core::semantic::ensure() && repomap_core::semantic::model().is_some());
+        return Ok(());
+    }
+    if std::env::var_os("NATIVE").is_none(){std::env::set_var("REPOMAP_EMBED", "0");}
     let index = Index::build(Path::new(&root), &BuildOptions { use_cache: false, ..Default::default() })?;
     let mut input = io::stdin().lock();
     let mut output = io::BufWriter::new(io::stdout().lock());

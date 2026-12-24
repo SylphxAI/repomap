@@ -5,7 +5,7 @@
 //! Keep short discovery queries, identifiers and filters on their native ranking.
 use super::*;
 use crate::qterms::QueryTerms;
-fn lexical(index: &Index, q: &str) -> HashMap<u32, f32> {
+pub(super) fn lexical(index: &Index, q: &str) -> HashMap<u32, f32> {
     let mut tokens = tokenize(q);
     tokens.sort_unstable();
     tokens.dedup();

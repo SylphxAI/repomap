@@ -10,6 +10,7 @@ mod lines;
 mod neighborhood;
 mod parallel;
 mod reports;
+pub mod signals;
 mod sites;
 mod snippets;
 mod symbols;
@@ -239,11 +240,11 @@ impl Index {
         type Fused<'a> = (f32, u32, Option<u32>, &'a [&'a String]);
         let count = bm.len() + sym_scores.len() + id_syms.len() + dense.iter().map(|(rows, _)| rows.len()).sum::<usize>();
         let mut fused: HashMap<(u32, u32), Fused> = HashMap::with_capacity(count);
-        for (rank, h) in bm.into_iter().enumerate() {
+        for (rank, h) in bm.iter().enumerate() {
             let c = &self.bm25.chunks[h.chunk as usize];
             let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
             e.0 += w_lex / (k + rank as f32);
-            e.3 = &matched_words[h.matched];
+            e.3 = &matched_words[h.matched.clone()];
         }
         for (rank, (s, score)) in sym_scores.iter().enumerate() {
             let sym = &self.symbols[*s as usize];
@@ -263,11 +264,11 @@ impl Index {
             }
         }
         // Preserve accumulation order, even when the independent lists were scored concurrently.
-        for (hits, w) in dense {
+        for (hits, w) in &dense {
             for (rank, (cid, _)) in hits.iter().enumerate() {
                 let c = &self.bm25.chunks[*cid as usize];
                 let e = fused.entry((c.file, c.start)).or_insert((0.0, c.end, c.symbol, &[]));
-                e.0 += w / (k + rank as f32);
+                e.0 += *w / (k + rank as f32);
             }
         }
 
@@ -370,10 +371,15 @@ impl Index {
         if report {
             let wider = SearchOptions { limit: opts.limit.max(100), path: opts.path.clone(), kind: None, ..*opts };
             joint::select(self, &mut ranked, &wider, q);
-            reports::rerank(self, q, &qt, &mut ranked);
-            ranked.truncate(opts.limit);
+
+
         } else {
             joint::select(self, &mut ranked, opts, q);
+        }
+        signals::capture(self, q, &qt, &ranked, &bm, &fbm, &sym_scores, &id_syms, &dense);
+        if report {
+            reports::rerank(self, q, &qt, &mut ranked);
+            ranked.truncate(opts.limit);
         }
         let mut hits: Vec<SearchHit> = ranked
             .into_iter()
