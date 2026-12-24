@@ -40,6 +40,7 @@ Commands:
   trace <from> [to]     Call path between two symbols, or a call tree (--callers)
   impact [target...]    Blast radius of a change (--changed for a structural gate, --tests-only for test paths)
   impact --oracle       Exact symbol impact as JSON: pass path:line#name or --batch for one target per stdin line
+                        Add --sites for direct reference lines instead
   edit                  Preview JSON replacement on stdin (--apply writes on Unix)
   db [table]            Database map: tables, keys, indexes and the code that queries them
                         (repo schema files, or live read-only via --url-env DATABASE_URL;
@@ -177,7 +178,7 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let args = Args::parse(raw);
-    if args.flag("oracle").is_some() || args.flag("batch").is_some() {
+    if ["oracle", "batch", "sites"].iter().any(|k| args.flag(k).is_some()) {
         return oracle::run(&cmd, &args);
     }
     if args.on("include-fixtures") {
