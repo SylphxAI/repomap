@@ -1,4 +1,4 @@
-name: Screen behavioral interventions on open Python DEV
+name: Screen scaled companion retrieval on open DEV
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -11,7 +11,7 @@ permissions:
 jobs:
   transfer:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: validation/train
@@ -42,15 +42,14 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Evaluate edit ranges
+      - name: Fit and evaluate companion retrieval
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
-          WITNESS: '1'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" -B interventions_eval.py target/release/repomap-features out
-          sha256sum interventions.py interventions_eval.py paired.py short.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
+          "$RUNNER_TEMP/venv/bin/python" -B constellation_eval.py target/release/repomap-features out
+          sha256sum constellation*.py intent_eval.py python_dev/panel.py run.py native.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
