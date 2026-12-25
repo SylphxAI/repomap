@@ -32,3 +32,19 @@ class Test(unittest.TestCase):
         self.assertEqual(x[-1,42],1.5)
         self.assertAlmostEqual(p[-1,0,2],.1)
         self.assertAlmostEqual(p[-1,0,-2],.99)
+
+    def test_truncate(self):
+        import union_fit as uf
+        import torch
+        x,m,z,v,y,p,a = (torch.from_numpy(k) for k in uf.allocate(2))
+        v[0,:5] = True
+        v[1,:2] = True
+        x[0,3:5,0] = 100
+        y[:, -1] = 1
+        y[0,4],y[1,0] = 1,1
+        logits = torch.arange(uf.SLOTS).float().repeat(2,1)
+        c = uf.screen((x,m,z,v,y,p,a),lambda *args:logits)
+        self.assertEqual((c['outside_selected'],c['native_all10'],c['restricted_all10'],c['union_all10']), (1,1,1,2))
+        model = uf.Model()
+        model.normalize(x,m,v,a)
+        self.assertTrue(torch.isfinite(model(x,m,z,v,p,a)).all())
