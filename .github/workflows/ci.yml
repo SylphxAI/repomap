@@ -478,7 +478,7 @@ jobs:
   ci-ok:
     if: always()
     needs: [static-and-policy, formal-proofs, kani, lint, cli, real-contracts, scale-and-chaos, e2e-and-live-truth, responsive, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
-    runs-on: sylphx-linux-control
+    runs-on: ${{ github.event_name == 'merge_group' && 'sylphx-linux-control-merge' || 'sylphx-linux-control' }}
     timeout-minutes: 5
     permissions:
       contents: read

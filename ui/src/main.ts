@@ -1,3 +1,4 @@
+import { depthGroup } from "./depth-group";
 import Graph from "graphology";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 import FA2Layout from "graphology-layout-forceatlas2/worker";
@@ -588,10 +589,10 @@ async function mount(data: Data) {
     renderer.refresh({ skipIndexation: true });
   }
 
-  function fileRow(i: string, extra = "", color = "") {
+  function fileRow(i: string) {
     const d = data.nodes[+i];
-    const dot = color ? `<span class="depth" style="background:${color}"></span>` : `<span class="depth" style="background:${commColor(d.c)}"></span>`;
-    return `<div class="row" data-node="${i}">${dot}<span class="n">${esc(base(d.p))} <span class="muted">${esc(dir(d.p))}</span></span><span class="ln">${extra}</span></div>`;
+    const dot = `<span class="depth" style="background:${commColor(d.c)}"></span>`;
+    return `<div class="row" data-node="${i}">${dot}<span class="n">${esc(base(d.p))} <span class="muted">${esc(dir(d.p))}</span></span></div>`;
   }
 
   function renderPanel(node: string, symLine?: number) {
@@ -680,7 +681,10 @@ async function mount(data: Data) {
   panel.addEventListener("click", (e) => {
     const row = (e.target as HTMLElement).closest(".row") as HTMLElement | null;
     if (!row) return;
-    if (row.dataset.node) select(row.dataset.node);
+    if (row.dataset.node) {
+      select(row.dataset.node);
+      panel.querySelector<HTMLElement>(".close")!.focus();
+    }
     else if (row.classList.contains("sym") && state.selected) showSymbol(data.nodes[+state.selected], row);
   });
 
@@ -733,6 +737,7 @@ async function mount(data: Data) {
     state.mode = state.mode === mode ? "none" : mode;
     panel.querySelectorAll("[data-act]").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.act === state.mode));
     const box = panel.querySelector("#mode")!;
+    panel.querySelector(".body")!.scrollTop = 0;
     if (state.mode === "none") {
       state.depth.clear();
       box.innerHTML = "";
@@ -742,15 +747,20 @@ async function mount(data: Data) {
     state.depth = bfs(state.selected, state.mode === "impact" ? "in" : "out", state.mode === "impact" ? 3 : 2);
     const by: string[][] = [[], [], [], []];
     state.depth.forEach((dd, k) => { if (dd > 0) by[dd].push(k); });
-    const mods = new Set([...state.depth.keys()].map((k) => data.nodes[+k].c));
-    const tests = [...state.depth.keys()].filter((k) => data.nodes[+k].t).length;
     if (state.mode === "impact") {
+      const mods = new Set([...state.depth.keys()].map((k) => data.nodes[+k].c));
+      const tests = [...state.depth.keys()].filter((k) => data.nodes[+k].t).length;
       const total = state.depth.size - 1;
-      box.innerHTML = `<div class="summary"><b>${fmt(by[1].length)}</b> ${DB ? "tables reference this directly" : "files depend on this directly"}, <b>${fmt(total - by[1].length)}</b> more indirectly — ${fmt(mods.size)} ${DB ? "groups" : `modules, ${fmt(tests)} test files`}.</div>
-        ${[1, 2, 3].filter((k) => by[k].length).map((k) => `<section><h3><span>${k === 1 ? "Direct" : `Depth ${fmt(k)}`}</span><span>${fmt(by[k].length)}</span></h3>${by[k].slice(0, 80).map((i) => fileRow(i, "", DEPTH[k])).join("")}</section>`).join("")}`;
+      box.innerHTML = `<div class="summary"><b>${fmt(by[1].length)}</b> ${DB ? "tables reference this directly" : "files depend on this directly"}, <b>${fmt(total - by[1].length)}</b> more indirectly — ${fmt(mods.size)} ${DB ? "groups" : `modules, ${fmt(tests)} test files`}.</div>`;
     } else {
       box.innerHTML = `<div class="summary deps"><b>${fmt(by[1].length)}</b> direct dependencies, <b>${fmt(by[2].length)}</b> at depth ${fmt(2)}.</div>`;
     }
+    by.forEach((ids, depth) => {
+      if (!ids.length) return;
+      const label = depth === 1 ? "Direct" : `Depth ${fmt(depth)}`;
+      const color = state.mode === "deps" ? DEP : DEPTH[depth];
+      box.append(depthGroup(label, ids, color, (id) => data.nodes[+id].p));
+    });
     zoomTo([...state.depth.keys()]);
     renderer.refresh({ skipIndexation: true });
   }
