@@ -51,3 +51,18 @@ class Test(unittest.TestCase):
         f.seek(0)
         self.assertEqual(json.loads(f.readline())['gold'],[[0,[[1,2]]]])
         self.assertEqual(np.load(f,allow_pickle=False).shape,(0,j.TOTAL))
+
+    def test_scoring(self):
+        import jointline_fit as jf
+        f = io.BytesIO()
+        g,x = j.encode(self.data,self.raw,'query',[])
+        record(f,self.raw,g,x,{'a':[(2,2)],'b':[(1,2)]})
+        f.seek(0)
+        raw,groups,x,gold = jf.read(f)
+        y = jf.labels(groups,gold)
+        np.testing.assert_array_equal(y,[0,1,1,0,0])
+        c = jf.Counter()
+        jf.update(c,raw,gold,{'joint':j.project(groups,y)})
+        self.assertEqual(c['joint_exact_multi_any'],1)
+        self.assertEqual(c['joint_exact_multi_all_old'],0)
+        self.assertEqual(c['native_exact_labels'],2)
