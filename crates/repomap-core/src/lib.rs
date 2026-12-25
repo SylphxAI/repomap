@@ -11,6 +11,10 @@ pub mod db;
 pub mod export;
 pub mod graph;
 pub mod index;
+// Only the compiler-generated ABI boundary needs FFI. Graph code forbids unsafe.
+mod kernels {
+    include!(concat!(env!("OUT_DIR"), "/kernels.rs"));
+}
 pub mod lang;
 pub mod multirepo;
 pub mod parse;
