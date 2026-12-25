@@ -13,7 +13,7 @@ class Local:
         self.tokens=self.cache=self.calls=0
 
     def send(self,url,**data):
-        self.http.request('POST','/'+url,json.dumps(data),{'Content-Type':'application/json'})
+        self.http.request('POST','/'+url,json.dumps(data),{'Content-Type':'application/json','Connection':'close'})
         response=self.http.getresponse()
         if response.status!=200: raise ValueError('local inference')
         return json.load(response)
