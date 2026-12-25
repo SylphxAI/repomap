@@ -1,0 +1,51 @@
+{
+  "fit_indices": [
+    0,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    14,
+    15,
+    16,
+    18,
+    19,
+    20,
+    22
+  ],
+  "held_indices": [
+    1,
+    5,
+    9,
+    13,
+    17,
+    21
+  ],
+  "held": {
+    "nonempty": 1922,
+    "native_all10": 1108,
+    "native_multi10": 191,
+    "native_wins": 136,
+    "native_losses": 54,
+    "full_all10": 1190,
+    "full_multi10": 223,
+    "full_wins": 0,
+    "full_losses": 0,
+    "perturb_all10": 1208,
+    "perturb_multi10": 230,
+    "perturb_wins": 43,
+    "perturb_losses": 61,
+    "better": 5,
+    "worse": 1,
+    "queries": 1922,
+    "multi": 661,
+    "projects": 6,
+    "perturb_better": 1,
+    "perturb_worse": 4
+  }
+}

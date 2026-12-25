@@ -104,3 +104,5 @@ On six reused development projects from the 23-project Story training material, 
 [Redundancy adjustment](train/VOTES.md) tied Lattice at 1,196 complete, multi 230 vs 225. Only one more complete hit than permuted weights. Rejected.
 
 [Cross-encoder](train/ALIGN.md) 1,182 vs 1,213 control. Rejected. [Caller-origin migration](https://github.com/SylphxAI/repomap/tree/d594315/validation/agent/origin/receipts) 119 new targets in reused projects: zero solves across all six arms, even on simple tasks. Don't mistake high menu accuracy (54/71 primary) or -27.24% agent tokens vs trace for a solve win.
+
+[Partial-query support](train/PERTURB.md) passed the training screen (1,208 complete and 230 multi). In [development CI](train/results/51691025516), Python 141→155/182, multi 20→26/40, **but** other long reports 61→62/82, multi 25→23/43 and subjects 222→195/514. Rejected; not a Python deployment result. [Direct action loss](train/SURVIVAL.md) did not help on the training screen (1,190 and 223).
