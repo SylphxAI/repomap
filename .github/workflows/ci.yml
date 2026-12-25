@@ -205,6 +205,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+          compression-level: 0
 
   e2e-and-live-truth:
     needs: cli
@@ -279,6 +280,9 @@ jobs:
 
   responsive:
     needs: cli
+    strategy:
+      matrix:
+        viewport: [mobile, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -295,7 +299,7 @@ jobs:
       - name: Responsive graph controls
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
-        run: node scripts/graph-responsive.mjs
+        run: node scripts/graph-responsive.mjs ${{ matrix.viewport }}
 
   action:
     needs: cli
@@ -316,62 +320,11 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:18
-        env: { POSTGRES_PASSWORD: pw, POSTGRES_DB: app }
-        ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-      mysql:
-        image: mysql:8.4@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70
-        env: { MYSQL_ROOT_PASSWORD: pw, MYSQL_DATABASE: app }
-        ports: ['3306:3306']
-        options: --health-cmd "mysqladmin ping -ppw" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - *cli
-      - name: Seed schemas
-        run: |
-          set -euo pipefail
-          cat > /tmp/schema.sql <<'SQL'
-          create table orgs (id integer primary key, name varchar(100) not null);
-          create table users (id integer primary key, org_id integer, email varchar(200) not null unique, foreign key (org_id) references orgs(id));
-          create table posts (id integer primary key, author_id integer not null, title text, constraint posts_author foreign key (author_id) references users(id));
-          create index posts_author_idx on posts(author_id);
-          SQL
-          PGPASSWORD=pw psql -h 127.0.0.1 -U postgres -d app -v ON_ERROR_STOP=1 -f /tmp/schema.sql
-          app_pass=$(openssl rand -hex 16)
-          echo "::add-mask::$app_pass"
-          PGPASSWORD=pw psql -h 127.0.0.1 -U postgres -d app -v ON_ERROR_STOP=1 -v app_pass="$app_pass" <<'SQL'
-          CREATE ROLE repomap_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'app_pass';
-          GRANT SELECT ON ALL TABLES IN SCHEMA public TO repomap_app;
-          SQL
-          PGPASSWORD="$app_pass" psql -h 127.0.0.1 -U repomap_app -d app -tAc "select not rolsuper and not rolbypassrls from pg_roles where rolname=current_user" | grep -qx t
-          mysql -h 127.0.0.1 -uroot -ppw app < /tmp/schema.sql
-          echo "app_pass=$app_pass" >> "$GITHUB_ENV"
-      - name: Introspect read-only and check nothing was written
-        env:
-          MY_URL: mysql://root:pw@127.0.0.1:3306/app
-        run: |
-          set -euo pipefail
-          B="$REPOMAP_BIN"
-          F=crates/repomap-core/tests/fixture
-          pg_host=127.0.0.1:5432/app
-          printf -v PG_URL 'postgres://%s:%s@%s' repomap_app "$app_pass" "$pg_host"
-          export PG_URL
-          for v in PG_URL MY_URL; do
-            $B db --url-env $v --json -C $F > /tmp/$v.json
-            jq -e '.tables | map(select(.name=="posts"))[0].foreign_keys[0].ref_table == "users"' /tmp/$v.json
-            jq -e '.tables | map(select(.name=="users"))[0].foreign_keys[0].ref_table == "orgs"' /tmp/$v.json
-            if grep -Fq "$app_pass" /tmp/$v.json; then exit 1; fi
-            ! grep -q 'pw@' /tmp/$v.json
-            $B db posts --url-env $v -C $F | grep -q author_id
-          done
-          PGPASSWORD="$app_pass" psql -h 127.0.0.1 -U repomap_app -d app -tAc "select count(*) from information_schema.tables where table_schema='public'" | grep -qx 3
-          bad_pass=wrongsecret
-          printf -v bad_url 'postgres://%s:%s@%s' repomap_app "$bad_pass" "$pg_host"
-          if BAD_URL="$bad_url" $B db --url-env BAD_URL 2> /tmp/err.txt; then exit 1; fi
-          ! grep -q wrongsecret /tmp/err.txt
+      - name: Verify read-only introspection on PostgreSQL and MySQL
+        run: bash scripts/live-db.sh
 
   docker:
     permissions:
