@@ -1,0 +1,68 @@
+{
+  "MonoGame/MonoGame": [
+    50,
+    22,
+    232,
+    "4adf4b9ef567d2d77dfda437c8b08b8dc0484f18cbca905dee2ac3bb558ac081"
+  ],
+  "OpenRA/OpenRA": [
+    296,
+    86,
+    892,
+    "784f43547347cc2bec6a474284acac5addb701eff492d55567d78529586bd489"
+  ],
+  "caddyserver/caddy": [
+    60,
+    23,
+    224,
+    "acf6eef5e8f1559affdbbb8af7566aadadfa9f174d048c2e5b24c54799126877"
+  ],
+  "helix-editor/helix": [
+    103,
+    40,
+    304,
+    "3494b73a0da7b276c52fbe53baef83c5f5d68732d30b6f79fbbf084ac71f0de0"
+  ],
+  "helm/helm": [
+    28,
+    13,
+    65,
+    "99b2cd1b79669fb86e3ea50815df80771216c349d2701d52c39e9177cd1bce01"
+  ],
+  "rclone/rclone": [
+    134,
+    40,
+    440,
+    "34337caa8a84d8daee9bb2d03b295cb0ed5ca1f56520ba930779d282c927b2e9"
+  ],
+  "syncthing/syncthing": [
+    294,
+    124,
+    1511,
+    "7a8aeb22b7b05bdce65e57e9eb17067147182fb2622f234267b32ad68f9ed7cf"
+  ],
+  "tauri-apps/tauri": [
+    61,
+    32,
+    352,
+    "03a8c301a9467b59ee971df2772da2a6e42da8d7c25e2e07a12d97cee3ea524a"
+  ],
+  "tokio-rs/tokio": [
+    121,
+    53,
+    695,
+    "6948b5247c1c9fed2be4938daecb933c28d2caaaea8ab6d9afdf419cec34729c"
+  ],
+  "typst/typst": [
+    59,
+    20,
+    274,
+    "37a34d609f99685fbb9981d4c443db2f170dfdb7918d10f32cf6737cf8bfd3d7"
+  ],
+  "uutils/coreutils": [
+    120,
+    27,
+    681,
+    "02a1721169fec159445e32088e661b1f7a9c0ed1ba226609b92559dadc0e4f93"
+  ]
+}

@@ -130,6 +130,10 @@ def allocate(n):
 def read(root,indices):
     baseline = json.loads(Path('currents/screen.json').read_bytes())['digests']
     data = allocate(sum(cf.EXPECTED[cf.PINS[i][0]][0] for i in indices))
+    return decode(root,indices,data,baseline)
+
+
+def decode(root,indices,data,baseline=None):
     x,m,z,valid,y = data
     j = 0
     for i in indices:
@@ -148,7 +152,7 @@ def read(root,indices):
                 valid[j,:n] = True
                 y[j,:n],y[j,-1] = d[:-1],d[-1]
                 j += 1
-        if check.hexdigest()!=baseline[str(i)]:
+        if baseline is not None and check.hexdigest()!=baseline[str(i)]:
             raise ValueError(f'native inputs differ: project {i}')
     return tuple(torch.from_numpy(d[:j]) for d in data)
 

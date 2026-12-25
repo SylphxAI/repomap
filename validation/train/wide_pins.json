@@ -1,0 +1,13 @@
+[
+  ["MonoGame/MonoGame", "a33bc1e87d36b9b24865d04185052d846b1e348c", "cs"],
+  ["OpenRA/OpenRA", "858393b16c9510b799ed183bdbea8d15aadd420f", "cs"],
+  ["caddyserver/caddy", "5d7ae8cad6598afddddab8fe68dcae058d67b0d6", "go"],
+  ["helix-editor/helix", "ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4", "rs"],
+  ["helm/helm", "b7d816c989077db831c8a6b7f80bd7f4fe7fd71b", "go"],
+  ["rclone/rclone", "8c7410122f23cd2f6e4681e5b5a3891a264b9b0a", "go"],
+  ["syncthing/syncthing", "3875bc41607eb4843d7d95deb607ac5fe5d6efde", "go"],
+  ["tauri-apps/tauri", "3da58562fd5bf671610d2d71d169665b44710498", "rs"],
+  ["tokio-rs/tokio", "1aa0232aa3d476e65c2de473a59912fdce2a6b83", "rs"],
+  ["typst/typst", "172df910adba27499c471d187b2b4461ea109828", "rs"],
+  ["uutils/coreutils", "9abc6e47fadcb0db1fd69bbd598c660ca270780d", "rs"]
+]

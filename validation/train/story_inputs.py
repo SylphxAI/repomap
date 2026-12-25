@@ -144,7 +144,7 @@ def groups(directory, repo, pin, extensions):
         yield parent, fix, n, files, found[n], labels
 
 
-def check():
+def check(extra=()):
     import ast
     from python_dev.panel import ROOTS
     import subject_dev
@@ -160,7 +160,7 @@ def check():
     owners = {r.split('/')[0].casefold() for r in blocked}
     owners.update('astropy django matplotlib mwaskom pallets psf pydata pylint-dev pytest-dev '
                   'scikit-learn sphinx-doc sympy'.split())
-    for repo, pin, extensions in PINS:
+    for repo, pin, extensions in (*PINS,*extra):
         owner = repo.split('/')[0].casefold()
         if (not re.fullmatch(r'[\w-]+/[\w-][\w.-]*', repo, re.ASCII)
                 or owner in owners or not re.fullmatch('[a-f0-9]{40}',pin)

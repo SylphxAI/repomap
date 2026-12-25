@@ -41,8 +41,8 @@ def align(index,source,query,slate,links):
     return x,edges,encode(z)
 
 
-def extract(args,i):
-    repo,pin,ext = cf.PINS[i]
+def extract(args,i,pins=cf.PINS,expected=cf.EXPECTED):
+    repo,pin,ext = pins[i]
     work = args.bare/repo.replace('/','_')
     result = {}
     index = Index()
@@ -61,7 +61,7 @@ def extract(args,i):
                 np.save(f,a,allow_pickle=False)
             if j%50==0:
                 print('training',i,j,flush=True)
-    if result[repo]!=cf.EXPECTED[repo]:
+    if result[repo]!=expected[repo]:
         raise ValueError('input drift')
     dest.rename(dest.with_suffix('.data'))
     print('done',i,flush=True)
