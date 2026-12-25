@@ -21,8 +21,12 @@ pub(crate) fn fixed_arity(args: Node, src: &str, definition: bool) -> Option<usi
     Some(n)
 }
 
-pub(super) fn call(root: Node, byte: usize, src: &str) -> Option<usize> {
-    let mut node = root.named_descendant_for_byte_range(byte, byte + 1)?;
+pub(super) fn call(call_node: Node, byte: usize, src: &str) -> Option<usize> {
+    let mut node = if call_node.named_child_count() == 0 && call_node.start_byte() <= byte && byte < call_node.end_byte() {
+        call_node
+    } else {
+        call_node.named_descendant_for_byte_range(byte, byte + 1)?
+    };
     for _ in 0..5 {
         node = node.parent()?;
         if let Some(args) = node.child_by_field_name("arguments") {

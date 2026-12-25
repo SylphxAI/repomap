@@ -43,11 +43,15 @@ pub(crate) fn extract(path: &str, source: &str) -> Vec<Contract> {
             }
         }
         if !sql && line.contains('.') && line.contains('(') {
-            for c in API.captures_iter(line) {
-                add(format!("http:{}:{}", c[2].to_ascii_uppercase(), &c[3]), matches!(&c[1], "app" | "server" | "router"));
+            if [".get", ".put", ".patch", ".post", ".delete"].iter().any(|m| line.contains(m)) {
+                for c in API.captures_iter(line) {
+                    add(format!("http:{}:{}", c[2].to_ascii_uppercase(), &c[3]), matches!(&c[1], "app" | "server" | "router"));
+                }
             }
-            for c in EVENT.captures_iter(line) {
-                add(format!("event:{}", &c[2]), matches!(&c[1], "emit" | "publish"));
+            if [".emit", ".publish", ".subscribe", ".on"].iter().any(|m| line.contains(m)) {
+                for c in EVENT.captures_iter(line) {
+                    add(format!("event:{}", &c[2]), matches!(&c[1], "emit" | "publish"));
+                }
             }
         }
     }

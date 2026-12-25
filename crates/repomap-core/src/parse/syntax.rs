@@ -74,8 +74,8 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     let mut defs: Vec<RawDef> = Vec::new();
     let mut impls: Vec<(usize, usize, String)> = Vec::new();
     // Keep the complete receiver next to the existing short qualifier for
-    // module lookups. E.g. obj.pkg.read() must not bind to imported pkg.
-    type RawCall<'src> = (String, usize, bool, Option<String>, bool, Option<&'src str>);
+    // module lookups, plus the matched AST node to avoid re-descending from root.
+    type RawCall<'src, 't> = (String, usize, bool, Option<String>, bool, Option<&'src str>, Option<tree_sitter::Node<'t>>);
     let mut calls: Vec<RawCall> = Vec::new();
     let mut imports: Vec<String> = Vec::new();
     let mut bindings = bindings::Bindings::default();
@@ -95,7 +95,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let mut import_name: Option<String> = None;
         let mut qual: Option<String> = None;
         let mut receiver = None;
-        let mut mcall: Option<(String, usize)> = None;
+        let mut mcall: Option<(String, usize, tree_sitter::Node)> = None;
         for cap in m.captures() {
             let cname = names[cap.index as usize];
             match cname {
@@ -108,19 +108,19 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 }
                 "cpp.call" => {
                     if let Some((scope, id)) = cpp_callable(cap.node) {
-                        calls.push((text(id), id.start_byte(), false, scope.map(text), scope.is_some(), None));
+                        calls.push((text(id), id.start_byte(), false, scope.map(text), scope.is_some(), None, Some(id)));
                     }
                 }
                 "name" => name = Some(text(cap.node)),
                 "owner" => owner = Some(text(cap.node)),
-                "call" => calls.push((text(cap.node), cap.node.start_byte(), false, None, false, None)),
-                "mcall" => mcall = Some((text(cap.node), cap.node.start_byte())),
+                "call" => calls.push((text(cap.node), cap.node.start_byte(), false, None, false, None, Some(cap.node))),
+                "mcall" => mcall = Some((text(cap.node), cap.node.start_byte(), cap.node)),
                 "qual" => {
                     let raw = cap.node.utf8_text(bytes).unwrap_or("");
                     qual = Some(qualifier(raw));
                     receiver = Some(raw);
                 }
-                "ref" => calls.push((text(cap.node), cap.node.start_byte(), true, None, false, None)),
+                "ref" => calls.push((text(cap.node), cap.node.start_byte(), true, None, false, None, None)),
                 "import" => {
                     imports.push(clean_import(&text(cap.node)));
                     bindings.import(lang, cap.node, src);
@@ -137,8 +137,8 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 }
             }
         }
-        if let Some((name, byte)) = mcall {
-            calls.push((name, byte, false, qual.take(), true, receiver));
+        if let Some((name, byte, node)) = mcall {
+            calls.push((name, byte, false, qual.take(), true, receiver, Some(node)));
         }
         if let (Some(from), Some(n)) = (import_from, import_name) {
             let joined = if from.ends_with('.') { format!("{from}{n}") } else { format!("{from}.{n}") };
@@ -212,7 +212,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
         let start = line_of(line_starts, d.start_byte);
         let end = line_of(line_starts, d.end_byte.saturating_sub(1).max(d.start_byte));
         let sig_line = &src[line_starts[(start - 1) as usize]..];
-        let sig_line = sig_line.lines().next().unwrap_or("").trim();
+        let sig_line = sig_line.split_once('\n').map_or(sig_line, |(l, _)| l).trim_end_matches('\r').trim();
         let signature = if pairs.is_some() {
             String::new()
         } else if sig_line.len() <= 160 {
@@ -258,7 +258,7 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     }
     // Attribute each call to its innermost enclosing callable/container definition.
     let mut call_facts = Vec::with_capacity(calls.len());
-    for (name, byte, heritage, qual, member, receiver) in calls {
+    for (name, byte, heritage, qual, member, receiver, call_node) in calls {
         if name.is_empty() || name.len() > 120 {
             continue;
         }
@@ -268,8 +268,8 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
                 facts.bindings.push(binding);
             }
         }
-        let arity = if heritage { None } else { arity::call(tree.root_node(), byte, src) };
-        let receiver_type = receiver.and_then(|r| super::receiver::annotation(lang, tree.root_node(), byte, r, src));
+        let arity = if heritage { None } else { call_node.and_then(|node| arity::call(node, byte, src)) };
+        let receiver_type = receiver.and_then(|r| call_node.and_then(|node| super::receiver::annotation(lang, node, byte, r, src)));
         call_facts.push(CallFact {
             receiver_type,
             arity,

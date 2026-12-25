@@ -163,13 +163,8 @@ thread_local! {
 const MAX_CHUNK_LINES: u32 = 150;
 const WINDOW: u32 = 60;
 
-pub(crate) fn git_blob(src: &str) -> String {
-    use sha1::Digest;
-    let mut blob = sha1::Sha1::new();
-    blob.update(format!("blob {}\0", src.len()));
-    blob.update(src);
-    blob.finalize().iter().map(|b| format!("{b:02x}")).collect()
-}
+mod scan;
+pub(crate) use scan::{git_blob, line_starts};
 
 pub fn extract(path: &str, lang: Option<Lang>, src: &str) -> FileFacts {
     let line_starts = line_starts(src);
@@ -303,16 +298,6 @@ fn line_starts_of(fixed: &str, starts: &[usize], src: &str) -> Vec<usize> {
     } else {
         line_starts(fixed)
     }
-}
-
-pub(crate) fn line_starts(src: &str) -> Vec<usize> {
-    let mut starts = vec![0];
-    for (i, b) in src.bytes().enumerate() {
-        if b == b'\n' && i + 1 < src.len() {
-            starts.push(i + 1);
-        }
-    }
-    starts
 }
 
 fn line_of(line_starts: &[usize], byte: usize) -> u32 {
