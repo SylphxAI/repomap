@@ -238,7 +238,7 @@ impl Links<'_> {
     }
 }
 
-pub(super) fn link(files: &[Unit], incoming: &mut [Vec<usize>], implementors: &mut [Vec<usize>]) {
+pub(super) fn link(files: &[Unit], incoming: &mut [Vec<usize>], implementors: &mut [Vec<usize>], mut sites: Option<&mut Sites>) {
     let links = Links { files, names: Names::build(files), imports: imports::Modules::new(files) };
     for (i, u) in files.iter().enumerate() {
         let facts = &u.facts;
@@ -256,6 +256,9 @@ pub(super) fn link(files: &[Unit], incoming: &mut [Vec<usize>], implementors: &m
                         break;
                     }
                     from = s.parent;
+                }
+                if let Some(rows) = &mut sites {
+                    rows.entry(to).or_default().push((i, c.line));
                 }
                 incoming[to].push(u.base + from.map_or(facts.symbols.len(), |j| j as usize));
             }

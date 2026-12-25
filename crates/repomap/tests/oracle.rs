@@ -88,6 +88,8 @@ fn rejects_mixed_modes_before_building() {
     let dir = fixture();
     for args in [
         &["impact", "--batch"][..],
+        &["impact", "--sites", TARGET],
+        &["impact", "--oracle", "--sites=false", TARGET],
         &["impact", "--oracle"],
         &["impact", "--oracle", TARGET, TARGET],
         &["impact", "--oracle", "--batch", TARGET],
@@ -102,4 +104,47 @@ fn rejects_mixed_modes_before_building() {
         assert!(out.stdout.is_empty(), "{args:?}");
         assert!(String::from_utf8_lossy(&out.stderr).contains("--oracle"), "{args:?}");
     }
+}
+
+#[test]
+fn sites_report_only_direct_reference_lines_in_path_order() {
+    let dir = fixture();
+    fs::write(dir.path().join("repo/a.ts"), "import { checkout } from './lib';\ncheckout();\ncheckout(); checkout();\n").unwrap();
+    let out = cli(dir.path()).args(["impact", "--oracle", "--sites", "-C", "repo", "lib.ts:2#checkout"]).output().unwrap();
+    assert!(out.status.success());
+    let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        answer,
+        json!({"target":"lib.ts:2#checkout", "files":3, "sites":[
+            {"path":"a.ts","line":2}, {"path":"a.ts","line":3}, {"path":"lib.test.ts","line":2}
+        ]})
+    );
+    assert!(!dir.path().join("cache").exists());
+}
+
+#[test]
+fn batch_sites_distinguish_receivers_within_one_caller() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = "package p
+type A struct{}
+type B struct{}
+func (a A) save() {}
+func (b B) save() {}
+func write(a A, b B) {
+    a.save()
+    b.save()
+}
+";
+    fs::write(dir.path().join("lib.go"), src).unwrap();
+    let mut child =
+        cli(dir.path()).args(["impact", "--oracle", "--sites", "--batch"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"lib.go:4#save\nmissing\nlib.go:5#save\nlib.go:6#write\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let rows: Vec<Value> = String::from_utf8(out.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0]["sites"], json!([{"path":"lib.go","line":7}]));
+    assert!(rows[1]["error"].is_string());
+    assert_eq!(rows[2]["sites"], json!([{"path":"lib.go","line":8}]));
+    assert_eq!(rows[3]["sites"], json!([]));
 }
