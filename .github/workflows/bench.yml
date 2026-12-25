@@ -1,4 +1,4 @@
-name: Transfer stability across readings of open reports
+name: Diagnose transfer shift on open reports
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -41,16 +41,16 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Compare one frozen intervention model to the unchanged native slate
+      - name: Compare frozen model with history and selection placebos
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
           . "$RUNNER_TEMP/venv/bin/activate"
-          python -B -m unittest -v test_perturb test_lattice test_currents test_perturb_eval
-          python -B perturb_eval.py target/release/repomap-features out
-          sha256sum perturb*.py perturb/full.npz lattice*.py currents*.py tissue*.py intent*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
+          python -B -m unittest -v test_perturb test_lattice test_currents test_perturb_eval test_shift
+          python -B shift_eval.py target/release/repomap-features out
+          sha256sum shift_eval.py perturb*.py perturb/full.npz lattice*.py currents*.py tissue*.py intent*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
