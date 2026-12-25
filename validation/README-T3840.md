@@ -1,6 +1,20 @@
 # Local graph latency and localization: evidence index
 
-December 24, 2026 UTC. Research records, not release notes. **Only the runtime work landed.** We have not demonstrated 93% complete file recall, generalization of a new ranker, or more real bugs fixed. The following comparisons use different commits. Do not combine their best columns as one system.
+December 24–25, 2026 UTC. Research records, not release notes. **Only the runtime work landed.** We have not demonstrated 93% complete file recall, generalization of a new ranker, or more real bugs fixed. The following comparisons use different commits. Do not combine their best columns as one system.
+
+## Cross-check the primary receipts offline
+
+[Immutable inputs and computed summary](audit.json) · [audit source](audit.py). From this validation directory with Git history and Python 3.11:
+
+```sh
+git fetch origin refs/heads/validation/t3840-perf refs/heads/validation/t3840-real
+python3 -B audit.py > /tmp/repomap-audit.json && diff -u audit.json /tmp/repomap-audit.json
+```
+
+This checks records, **not** predictions. No model or case data are opened for inference, no external service is needed after fetch. The script checks historical ordering and selected freeze digests, the D+ seal vs the published retirement commitment, aggregate counts and paired identities, four paired runtime summaries from timings (cached = samples after first), 12 paired load rounds, and agent accounting and gates. It does not independently reconstruct labels, intervals, inference, or custody. See each study for replay scope and instructions.
+
+* Mark rows: `[native, lexical, learned, n]`, `exact` = any exact, `line` = any overlap. Rank rows: `[2.0, separate candidate, n]`. Failed Verified transfer and zero multi exact-all are intentional parts of the record.
+* Agent rows for the [Go tag study](https://github.com/SylphxAI/repomap/tree/65dc9342a26e59c5d7dd5a1186e245c2b1b3a2d4/validation/agent/route): `[solves, tokens]`, plus `[sites advantage in percentage points, token savings %]` on each comparator. High ambiguity (88) is primary, moderate (26) and simple (24) are controls, pooled (138) includes all three. Prototype `336702e`, **not** a measurement of #225 or a general bug-fixing agent.
 
 ## Shipped code
 
