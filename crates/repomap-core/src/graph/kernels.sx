@@ -112,15 +112,3 @@ fn repomap_graph_symbol_weight(source: u64, target: u64) -> u64
 {
     if source == target { 1045220557 } else { 1065353216 }
 }
-
-#[total]
-#[export_c]
-fn repomap_graph_unbound_member(count: u64, length: u64, generic: u64) -> u64
-    ensures { result <= 1 &&
-        (result == 1 => (count == 1 && length >= 4 && generic == 0)) &&
-        ((count == 1 && length >= 4 && generic == 0) => result == 1) }
-{
-    if count != 1 { return 0; }
-    if length < 4 { return 0; }
-    if generic == 0 { 1 } else { 0 }
-}

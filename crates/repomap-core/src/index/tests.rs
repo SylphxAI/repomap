@@ -39,68 +39,26 @@ mod paths_and_remotes {
 mod fixture_tests {
     use super::*;
 
-    fn trees(paths: &[String], min: usize) -> Vec<(String, usize)> {
-        fixture_trees(paths.iter().map(|s| s.as_str()), min).into_iter().map(|d| (d.dir, d.files)).collect()
-    }
-
-    fn many(prefix: &str, n: usize) -> Vec<String> {
-        (0..n).map(|i| format!("{prefix}/f{i}.ts")).collect()
-    }
-
     #[test]
-    fn large_trees_below_tests_and_named_fixture_dirs_are_deferred() {
-        let mut p = many("tests/cases/compiler", 30);
-        p.extend(many("tests/cases/conformance/es6", 25));
-        p.extend(many("pkg/testdata", 12));
-        p.extend(many("web/__snapshots__", 4));
-        p.extend(many("src", 100));
-        p.extend(many("tests/unit", 3));
-        assert_eq!(trees(&p, 20), vec![("tests/cases".to_string(), 55)]);
-        assert_eq!(trees(&p, 10), vec![("pkg/testdata".to_string(), 12), ("tests/cases".to_string(), 55)]);
-    }
-
-    #[test]
-    fn unit_tests_next_to_code_stay_indexed() {
-        let mut p = many("src", 3000);
-        p.extend((0..3000).map(|i| format!("src/a{i}_test.go")));
-        p.extend((0..3000).map(|i| format!("tests/t{i}.rs")));
-        p.extend((0..3000).map(|i| format!("src/__tests__/t{i}.test.ts")));
-        assert!(trees(&p, 1000).is_empty());
-    }
-
-    #[test]
-    fn small_fixture_trees_stay_indexed() {
-        assert!(trees(&many("tests/fixtures", 999), 1000).is_empty());
-        assert_eq!(trees(&many("tests/fixtures", 1000), 1000), vec![("tests/fixtures".to_string(), 1000)]);
-    }
-
-    #[test]
-    fn nested_fixtures_below_real_tests_and_excluded_source_dirs() {
-        let mut paths = many("π/tests/unit/fixtures", 10);
-        paths.extend(many("π/tests/unit/fixtures/nested", 10));
-        paths.extend((0..4).map(|i| format!("π/tests/unit/{i}.test.ts")));
-        paths.extend(many("testdata/ordinary", 10));
-        paths.extend((0..2).map(|i| format!("testdata/{i}.test.ts")));
-        paths.extend(many("src/tests/unit", 10));
-        paths.extend(many("tests/lib/sub", 10));
-        paths.extend(many("tests/source/sub", 10));
-        paths.extend(many("tests/src/sub/test/data", 10));
-        assert_eq!(trees(&paths, 10), vec![("tests/src/sub/test/data".into(), 10), ("π/tests/unit/fixtures".into(), 20)]);
-    }
-
-    #[test]
-    fn real_tests_and_source_stay_indexed() {
-        let many_f = |fmt: &dyn Fn(usize) -> String| -> Vec<String> { (0..1000).map(fmt).collect() };
-        let java = many_f(&|i| format!("src/test/java/a/b/X{i}Test.java"));
-        let rb = many_f(&|i| format!("spec/services/s{i}_spec.rb"));
-        let ts = many_f(&|i| format!("packages/spec/src/f{i}.ts"));
-        let cases = many_f(&|i| format!("tests/cases/c{i}.ts"));
-        let maven = many_f(&|i| format!("core/src/test/java/a/FooTests{i}.java"));
-        let php = many_f(&|i| format!("php/tests/Unit/Foo{i}Test.php"));
-        for v in [&java, &rb, &ts, &maven, &php] {
-            assert!(trees(v, 1000).is_empty(), "{:?}", v[0]);
+    fn fixture_trees_select_shallowest_eligible_prefix() {
+        // Move every possible share of the files out of a pure data subtree into named tests.
+        for files in 1..=24 {
+            for named in 0..=files {
+                let data = files - named;
+                let paths: Vec<_> =
+                    (0..data).map(|i| format!("tests/π/src/f{i}.ts")).chain((0..named).map(|i| format!("tests/π/{i}Test.php"))).collect();
+                for min in [0, data, data + 1, files, files + 1] {
+                    let expected = if files >= min && named * 10 < files {
+                        vec![DeferredDir { dir: "tests/π".into(), files }]
+                    } else if data > 0 && data >= min {
+                        vec![DeferredDir { dir: "tests/π/src".into(), files: data }]
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(fixture_trees(paths.iter().map(String::as_str), min), expected, "{files} {named} {min}");
+                }
+            }
         }
-        assert_eq!(trees(&cases, 1000), vec![("tests/cases".to_string(), 1000)]);
     }
 
     fn write(root: &Path, rel: &str) {

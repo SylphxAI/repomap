@@ -37,24 +37,16 @@ pub(super) fn path_penalty(f: &crate::index::FileEntry) -> f32 {
     use crate::index::Role;
     let p = f.path.as_str();
     let name = p.rsplit('/').next().unwrap_or(p);
-    let mut w = match f.role {
-        Role::Core => 1.0,
-        Role::Test => 0.3,
-        Role::Example | Role::Doc | Role::Bench => 0.3,
+    let compat =
+        p.split('/').any(|s| s.eq_ignore_ascii_case("compat") || s.eq_ignore_ascii_case("_compat") || s.eq_ignore_ascii_case("legacy"));
+    let kind = if name.eq_ignore_ascii_case("__init__.py") || name.eq_ignore_ascii_case("package-info.java") {
+        1
+    } else if name.as_bytes().last_chunk::<5>().is_some_and(|ext| ext.eq_ignore_ascii_case(b".d.ts")) {
+        2
+    } else {
+        0
     };
-    if p.split('/').any(|s| s.eq_ignore_ascii_case("compat") || s.eq_ignore_ascii_case("_compat") || s.eq_ignore_ascii_case("legacy")) {
-        w *= 0.3;
-    }
-    if name.eq_ignore_ascii_case("__init__.py") || name.eq_ignore_ascii_case("package-info.java") {
-        w *= 0.5;
-    }
-    if name.as_bytes().last_chunk::<5>().is_some_and(|ext| ext.eq_ignore_ascii_case(b".d.ts")) {
-        w *= 0.7;
-    }
-    if f.lang.is_none() {
-        w *= 0.85;
-    }
-    w
+    f32::from_bits(crate::kernels::path_penalty((f.role == Role::Core) as u64, compat as u64, kind, f.lang.is_none() as u64) as u32)
 }
 
 pub(super) struct PathWords<'a> {
@@ -101,6 +93,26 @@ impl<'a> PathWords<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_penalty_preserves_each_rounded_product() {
+        for flags in 0..8 {
+            let core = flags & 1;
+            let compat = flags >> 1 & 1;
+            let unknown = flags >> 2;
+            for (kind, factor) in [1.0, 0.5, 0.7].into_iter().enumerate() {
+                let mut expected = if core != 0 { 1.0_f32 } else { 0.3 };
+                if compat != 0 {
+                    expected *= 0.3;
+                }
+                expected *= factor;
+                if unknown != 0 {
+                    expected *= 0.85;
+                }
+                assert_eq!(crate::kernels::path_penalty(core, compat, kind as u64, unknown), u64::from(expected.to_bits()));
+            }
+        }
+    }
 
     #[test]
     fn prefilter_keeps_case_splits_parent_names_and_trimmed_matches() {

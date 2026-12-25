@@ -13,6 +13,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Keep release assertions and the latency gate, not packaging optimizations.
+# Published binaries use Cargo.toml, never this workflow's profile.
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+  CARGO_INCREMENTAL: '0'
+
 jobs:
   static-and-policy:
     runs-on: ubuntu-latest
@@ -52,6 +62,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/ci-rust
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Verify Lean proofs and resolver differential (A/B)
         run: |
@@ -60,11 +71,34 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
           bash formal/resolver/verify.sh
+
+  kani:
+    needs: static-and-policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: verifier
+        with:
+          key: kani-0.68.0-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            ~/.cargo/bin/kani
+            ~/.cargo/bin/cargo-kani
+            ~/.kani
+            ~/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu
+      - name: Install Kani
+        if: steps.verifier.outputs.cache-hit != 'true'
+        run: |
+          cargo install --locked kani-verifier --version '=0.68.0'
+          cargo kani setup
       - name: Verify Rust boundaries with Kani 0.68.0 (Stage C)
         run: |
           set -euo pipefail
-          cargo install --locked kani-verifier --version '=0.68.0'
-          cargo kani setup
           kani --version | grep -F 'Kani Rust Verifier 0.68.0 '
           kani crates/repomap-core/src/kani_proofs.rs --output-format terse | tee "$RUNNER_TEMP/kani.log"
           grep -Fx 'Complete - 3 successfully verified harnesses, 0 failures, 3 total.' "$RUNNER_TEMP/kani.log"
@@ -79,6 +113,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/ci-rust
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Enforce time and size budgets on 600k symbols
         run: |
@@ -86,37 +121,71 @@ jobs:
           cargo test --locked -p sylphx-repomap-core --test integration map_budget_on_a_huge_focused_map_is_linear_and_exact -- --exact | tee "$RUNNER_TEMP/scale"
           grep -F '1 passed; 0 failed' "$RUNNER_TEMP/scale"
 
-  real-contracts:
-    # The test suite links many binaries. Do not repeat thin LTO across all
-    # of them; release packaging retains the shipping profile.
-    env:
-      CARGO_PROFILE_RELEASE_LTO: 'false'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  lint:
     needs: static-and-policy
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     permissions:
       contents: read
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  real-contracts:
+    needs: static-and-policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-rust
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Check Silex inputs and native outputs
         working-directory: crates/repomap-core
         run: |
           sha256sum --check graph.lock
           if command -v silexc; then echo "SILEXC=$(command -v silexc)" >> "$GITHUB_ENV"; fi
-          if command -v sccache; then echo 'RUSTC_WRAPPER=sccache' >> "$GITHUB_ENV"; fi
-          if command -v ld.wild; then echo 'RUSTFLAGS=-C link-arg=-fuse-ld=wild' >> "$GITHUB_ENV"; fi
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --release --locked --workspace
-      - name: Record graph parity and incremental latency
-        run: cargo test --release --locked -p sylphx-repomap-core --lib graph::delta -- --nocapture
-      - run: cargo build --release --locked -p sylphx-repomap
+      - name: Run workspace contracts including graph parity and incremental latency
+        run: cargo test --release --locked --workspace -- --show-output
+      - run: sccache --show-stats
+
+  cli:
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    needs: static-and-policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - id: build
+        run: |
+          cargo build --release --locked -p sylphx-repomap
+          echo "sha256=$(sha256sum target/release/repomap | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          sccache --show-stats
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: repomap-${{ github.sha }}
+          path: target/release/repomap
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   e2e-and-live-truth:
-    needs: real-contracts
+    needs: cli
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -127,6 +196,8 @@ jobs:
         with:
           bun-version: '1.4.0'
       - uses: ./.github/actions/ci-cli
+        with:
+          sha256: ${{ needs.cli.outputs.sha256 }}
       - run: bun install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -200,7 +271,7 @@ jobs:
         run: node scripts/graph-responsive.mjs
 
   action:
-    needs: real-contracts
+    needs: cli
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -208,12 +279,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/ci-cli
+        with:
+          sha256: ${{ needs.cli.outputs.sha256 }}
       - id: s
         uses: ./
       - run: test "${{ steps.s.outputs.score }}" -ge 0
 
   live-db:
-    needs: real-contracts
+    needs: cli
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -232,6 +305,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/ci-cli
+        with:
+          sha256: ${{ needs.cli.outputs.sha256 }}
       - name: Seed schemas
         run: |
           set -euo pipefail
@@ -279,7 +354,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    needs: real-contracts
+    needs: static-and-policy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -387,11 +462,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: false # Queue refs are single-use.
       - run: cargo test --locked --workspace
 
   ci-ok:
     if: always()
-    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
+    needs: [static-and-policy, formal-proofs, kani, lint, cli, real-contracts, scale-and-chaos, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -402,6 +479,6 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: >-
-            static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,
+            static-and-policy,formal-proofs,kani,lint,cli,real-contracts,scale-and-chaos,e2e-and-live-truth,
             action,live-db,docker,chat-senders,rust-size,
             ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers' }}

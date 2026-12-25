@@ -226,106 +226,79 @@ mod tests {
     use super::*;
     use crate::BuildOptions;
 
-    fn fixture() -> (tempfile::TempDir, Index) {
+    #[test]
+    fn issue_evidence_is_order_independent_and_preserves_chunk_ratios() {
         let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("static")).unwrap();
         for (name, content) in [
             ("api.py", "from worker import serve\ndef run():\n    return serve()\n"),
             ("worker.py", "def serve():\n    return 1\n"),
             ("sample.py", "def unrelated():\n    return 2\n"),
             ("README.md", "# Running the service\n"),
+            ("static/sample.py", "def bundled():\n    return 3\n"),
         ] {
             std::fs::write(dir.path().join(name), content).unwrap();
         }
         let index = Index::build(dir.path(), &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        (dir, index)
-    }
+        let [api, worker, other, doc, asset] =
+            ["api.py", "worker.py", "sample.py", "README.md", "static/sample.py"].map(|p| index.path_ix[p]);
+        for percent in 25..=100 {
+            let score = percent as f32 / 100.0;
+            let rows = [(api, 0, 1.0), (worker, 0, score), (worker, 1, score / 4.0), (other, 0, 0.99), (doc, 0, 0.9), (asset, 0, 0.8)];
+            let rank = |query, profile| {
+                let terms = crate::qterms::analyze(query);
+                let mut forward = rows;
+                let mut reverse = rows;
+                reverse.reverse();
+                adjust(&index, &terms, &mut forward, profile);
+                adjust(&index, &terms, &mut reverse, profile);
+                reverse.reverse();
+                assert_eq!(forward, reverse, "{query}, profile={profile}, score={score}");
+                assert_eq!(forward.map(|(f, c, _)| (f, c)), rows.map(|(f, c, _)| (f, c)));
+                let [best, linked, chunk, unrelated, readme, bundle] = forward.map(|row| row.2);
+                assert_eq!((best, unrelated), (1.0, 0.99));
+                assert!(linked >= score && if score < best { linked < best } else { linked == best });
+                assert!((linked - 4.0 * chunk).abs() <= f32::EPSILON);
+                (linked, readme, bundle)
+            };
 
-    #[test]
-    fn linked_support_is_bounded_and_preserves_first_hit() {
-        let (_dir, index) = fixture();
-        let api = index.path_ix["api.py"];
-        let worker = index.path_ix["worker.py"];
-        let other = index.path_ix["sample.py"];
-        let rows = [(api, (), 1.0), (other, (), 0.99), (worker, (), 0.95), (worker, (), 0.2)];
-        let mut forward = rows;
-        let mut reverse = rows;
-        reverse.reverse();
-        let q = crate::qterms::analyze("worker returns the wrong result\nwhen called through api");
-        adjust(&index, &q, &mut forward, 3);
-        adjust(&index, &q, &mut reverse, 3);
-        reverse.reverse();
-        assert_eq!(forward, reverse);
-        assert_eq!(forward[0].2, 1.0);
-        assert!(forward[2].2 > forward[1].2 && forward[2].2 < forward[0].2);
-        assert!(forward[3].2 > rows[3].2 && forward[3].2 < forward[2].2);
-    }
-
-    #[test]
-    fn explicit_auxiliary_intent_survives_and_filters_cannot_expand() {
-        let (_dir, index) = fixture();
-        let rows = [(index.path_ix["api.py"], (), 1.0), (index.path_ix["README.md"], (), 0.9), (index.path_ix["sample.py"], (), 0.8)];
-        for query in ["fix documentation\nexample", "update the instructions\nlook at README.md"] {
-            let mut copy = rows;
-            adjust(&index, &crate::qterms::analyze(query), &mut copy, 1);
-            assert_eq!(copy, rows);
-        }
-        let mut copy = rows;
-        adjust(&index, &crate::qterms::analyze("unexpected return value\nwhen calling run()"), &mut copy, 1);
-        assert!(copy[1].2 < copy[2].2);
-        assert_eq!(copy.map(|x| x.0), rows.map(|x| x.0));
-    }
-
-    #[test]
-    fn exact_issue_declaration_support_keeps_the_best_hit() {
-        let (_dir, index) = fixture();
-        let api = index.path_ix["api.py"];
-        let worker = index.path_ix["worker.py"];
-        let other = index.path_ix["sample.py"];
-        let inputs = [(api, (), 1.0), (worker, (), 0.4), (other, (), 0.9)];
-        let q = crate::qterms::analyze("Calling `serve` returns the wrong value\nsteps to reproduce");
-        let mut control = inputs;
-        adjust(&index, &q, &mut control, 3);
-        {
-            let profile = 4;
-            let mut rows = inputs;
-            adjust(&index, &q, &mut rows, profile);
-            assert_eq!(rows[0], inputs[0]);
-            assert!(rows[1].2 < rows[0].2);
-            assert!(rows[1].2 > control[1].2);
+            let issue = "Calling `serve` returns the wrong value\nsteps to reproduce";
+            let (base, readme, bundle) = rank(issue, 1);
+            assert_eq!(base, score);
+            assert!(readme < bundle);
+            for query in ["fix documentation\nexample", "update the instructions\nlook at README.md"] {
+                assert_eq!(rank(query, 1), (score, 0.9, 0.8));
+            }
+            let weak = rank(issue, 2).0;
+            let graph = rank(issue, 3).0;
+            let declared = rank(issue, 4).0;
+            if percent <= 40 {
+                assert!(declared > graph && graph > weak && weak > base);
+            }
+            let (related, _, _) = rank("worker returns the wrong result\nwhen called through api", 3);
+            if (95..100).contains(&percent) {
+                assert!(related > 0.99);
+            }
+            assert!(rank("unexpected output\nsteps to reproduce", 4).2 < 0.8);
+            for query in ["unexpected output\nsee static/sample.py", "static assets\nsteps to reproduce"] {
+                assert_eq!(rank(query, 4).2, 0.8);
+            }
         }
     }
 
     #[test]
-    fn explicit_asset_request_overrides_the_disconnected_bundle_prior() {
-        let (_dir, mut index) = fixture();
-        let api = index.path_ix["api.py"];
-        let worker = index.path_ix["worker.py"];
-        let asset = index.path_ix["sample.py"];
-        index.files[asset as usize].path = "static/sample.py".into();
-        let rows = [(api, (), 1.0), (worker, (), 0.9), (asset, (), 0.8)];
-        {
-            let profile = 4;
-            let mut code = rows;
-            let mut named = rows;
-            adjust(&index, &crate::qterms::analyze("unexpected output\nsteps to reproduce"), &mut code, profile);
-            adjust(&index, &crate::qterms::analyze("unexpected output\nsee static/sample.py"), &mut named, profile);
-            assert!(code[2].2 < rows[2].2);
-            assert_eq!(named[2], rows[2]);
-        }
-    }
-
-    #[test]
-    fn explicit_override_controls_experiments() {
+    fn last_explicit_issue_mode_overrides_other_tuning() {
         assert_eq!(mode(None), DEFAULT_MODE);
-        assert_eq!(mode(Some("wd=2")), 0);
-        assert_eq!(mode(Some("wd=2,lines=1")), 0);
-        assert_eq!(mode(Some("lines=1")), DEFAULT_MODE);
-        assert_eq!(mode(Some("depth=0.8,flatten=1")), DEFAULT_MODE);
-        assert_eq!(mode(Some("lines=1,issue=0")), 0);
-        assert_eq!(mode(Some("issue=1,wd=2,issue=3")), 3);
-        assert_eq!(mode(Some("issue=3,lines=1")), 3);
-        assert_eq!(mode(Some("lines=0,issue=4")), 4);
-        assert_eq!(mode(Some("issue=5")), 0);
-        assert_eq!(mode(Some("issue=99")), 0);
+        for (other, implicit) in
+            [("wd=2", 0), ("wd=2,lines=1", 0), ("lines=0", DEFAULT_MODE), ("lines=1", DEFAULT_MODE), ("depth=0.8,flatten=1", DEFAULT_MODE)]
+        {
+            assert_eq!(mode(Some(other)), implicit);
+            for value in 0..=256 {
+                let expected = if value <= 4 { value as u8 } else { 0 };
+                for config in [format!("issue={value},{other}"), format!("issue=1,{other}, issue = {value}")] {
+                    assert_eq!(mode(Some(&config)), expected, "{config}");
+                }
+            }
+        }
     }
 }

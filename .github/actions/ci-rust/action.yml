@@ -1,0 +1,45 @@
+name: Rust CI linker and compiler cache
+description: Use Wild and the GitHub Actions cache on x86-64 Ubuntu after installing stable Rust.
+runs:
+  using: composite
+  steps:
+    - name: Install checksum-pinned Wild and sccache
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    # Only JavaScript actions receive the runner's cache credentials. Start the
+    # daemon here; never export those credentials to build scripts or tests.
+    - name: Start the GitHub Actions compiler cache
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'READ_WRITE' || 'READ_ONLY' }}
+      with:
+        script: |
+          const { ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL, SCCACHE_GHA_RW_MODE } = process.env
+          if (!ACTIONS_RUNTIME_TOKEN || !ACTIONS_RESULTS_URL) throw new Error('Missing Actions cache credentials')
+          await exec.exec(process.env.RUSTC_WRAPPER, ['--start-server'], {
+            env: {
+              PATH: process.env.PATH, HOME: process.env.HOME, RUNNER_TRACKING_ID: process.env.RUNNER_TRACKING_ID,
+              ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL, ACTIONS_CACHE_SERVICE_V2: 'true',
+              SCCACHE_SERVER_UDS: process.env.SCCACHE_SERVER_UDS, SCCACHE_IDLE_TIMEOUT: '0',
+              SCCACHE_GHA_ENABLED: 'on', SCCACHE_GHA_RW_MODE
+            }
+          })
+
+          const { stdout } = await exec.getExecOutput(process.env.RUSTC_WRAPPER, ['--show-stats', '--stats-format=json'], { silent: true })
+          const { cache_location, effective_cache_mode } = JSON.parse(stdout)
+          const expected = SCCACHE_GHA_RW_MODE === 'READ_WRITE' ? 'ReadWrite' : 'ReadOnly'
+          if (!cache_location.startsWith('ghac,') || effective_cache_mode !== expected) {
+            throw new Error(`Expected GitHub Actions cache in ${expected} mode`)
+          }
+          core.info(`GitHub Actions compiler cache: ${effective_cache_mode}`)
+
+    - name: Verify Wild in the linked ELF
+      shell: bash
+      run: |
+        set -euo pipefail
+        read -ra flags <<< "$RUSTFLAGS"
+        probe="$RUNNER_TEMP/ci-rust-probe"
+        echo 'fn main() {}' | "$RUSTC_WRAPPER" "$(rustup which rustc)" "${flags[@]}" - -o "$probe"
+        readelf -p .comment "$probe" | grep -F 'Linker: Wild '
+        "$probe"
