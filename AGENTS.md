@@ -39,3 +39,20 @@ npm packages are thin aliases.
 - Benchmarks run in CI (`bench.yml`, `bench-localization.yml`), not locally;
   search quality is NDCG@10 and localization is Acc@k, documented in
   `docs/benchmarks.md`. A change to ranking must not lower them.
+
+## Agent-Native Verification & Immune System
+
+Apply shared skills `agent-native-velocity`, `agent-native-verification`,
+`agent-native-immune-system`, and `frontier-transcendence`:
+
+- **Sacred Public Surface Budget**: Keep the MCP surface strictly at 6 tools
+  (`map`, `search`, `context`, `trace`, `impact`, `db`) — no Franken-tool bloat.
+- **90/10 Anti-Unit-Test-Bloat**: Keep permanent tests focused on language/SCIP
+  conformance, read-only DB security refusals (F4), and real CLI/MCP/stdio E2E
+  journeys (currently 11.2% Rust test files, 0 mock crates). Prefer property
+  invariants and differential NDCG@10 / Acc@k oracles (F1/F5) over point mocks.
+- **Fail-Closed & Zero Skips (F7)**: Maintain `0` `#[ignore]` (locked by
+  `.github/ignored-tests.json`) and `0` `.skip()`/`.todo()`. Never swallow gate
+  errors (`continue-on-error: true` allowed solely on diagnostic uploads).
+- **CI Queue Isolation (F9)**: Keep `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`
+  and route `merge_group` `ci-ok` to `sylphx-linux-control-merge`.
