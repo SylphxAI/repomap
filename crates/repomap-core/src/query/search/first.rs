@@ -133,10 +133,9 @@ mod tests {
     use crate::query::search::query_words;
 
     #[test]
-    fn seeded_short_descriptions_preserve_score_bits() {
-        let mut seed = 0xd89e_eaf5_u32;
-        for _ in 0..4096 {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+    fn all_short_description_features_preserve_score_bits() {
+        // Exhaust the 11 independent bits rather than sampling repeated cases.
+        for seed in 0..2048_u32 {
             let flag = |mask: u32| seed & mask != 0;
             let suffix = if flag(1) { " documentation" } else { "" };
             let q = format!("request options Worker queues new_job{suffix}");
@@ -147,34 +146,20 @@ mod tests {
                 [(seed >> 2 & 3) as usize];
             let ext = if flag(16) { "MD" } else { "py" };
             let actual = intent.path(&format!("src/{stem}.{ext}"), role);
-            let expected = if role != Role::Core {
-                0.0
-            } else if ext == "py" {
-                boost
-            } else if suffix.is_empty() {
-                -0.45
-            } else {
-                0.0
+            let expected = match (role, ext, suffix) {
+                (Role::Core, "py", _) => boost,
+                (Role::Core, _, "") => -0.45,
+                _ => 0.,
             };
             assert_eq!(actual.to_bits(), expected.to_bits());
             let name = if flag(32) { "new_job" } else { "queues" };
             let owner = if flag(64) { "Worker" } else { "worker" };
-            let expected = if flag(32) {
-                0.25_f32
-            } else if flag(64) {
-                0.12
-            } else {
-                0.0
-            };
+            let expected = [0.0_f32, 0.25, 0.12, 0.25][(seed >> 5 & 3) as usize];
             assert_eq!(intent.symbol(name, Some(owner)).to_bits(), expected.to_bits());
             let profile = u64::from(seed >> 7 & 3);
             let chunks = 19_999 + u64::from(seed >> 9 & 3);
-            let weight = match profile {
-                2 => 1.5_f32,
-                3 => 0.7,
-                0 if chunks > 20_000 => 0.7,
-                _ => 1.0,
-            };
+            let general = if chunks > 20_000 { 0.7_f32 } else { 1.0 };
+            let weight = [general, 1.0, 1.5, 0.7][profile as usize];
             assert_eq!(crate::kernels::description_weight(profile, chunks), u64::from(weight.to_bits()));
         }
     }

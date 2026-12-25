@@ -286,13 +286,12 @@ mod tests {
     fn request_priors_compose_with_rounded_adjustments() {
         for flags in 0..64 {
             let words = ["documentation", "tests", "examples", "generated", "templates", "settings"];
-            let mut body = vec!["widget", "legacy"];
-            for (i, word) in words.into_iter().enumerate() {
-                if flags & (1 << i) != 0 {
-                    body.push(word);
-                }
+            let mut body = String::from("widget legacy");
+            for (_, word) in words.iter().enumerate().filter(|(i, _)| flags & (1 << i) != 0) {
+                body.push(' ');
+                body.push_str(word);
             }
-            let focus = Focus::new(&body.join(" ")).unwrap();
+            let focus = Focus::new(&body).unwrap();
             let requested = |mask, yes, no| if flags & mask == 0 { no } else { yes };
             for (role, ext, base) in [
                 (Role::Doc, "txt", requested(1, 2.0, 0.45)),
@@ -306,13 +305,8 @@ mod tests {
             ] {
                 for dir in ["src", "vendor", "legacy", "legacy/vendor", "compat/vendor"] {
                     let path = format!("{dir}/widget.{ext}");
-                    let mut expected = base;
-                    if dir.ends_with("vendor") && flags & 8 == 0 {
-                        expected *= 0.3;
-                    }
-                    if dir.starts_with("legacy") {
-                        expected /= 0.3;
-                    }
+                    let penalty = if dir.ends_with("vendor") && flags & 8 == 0 { 0.3 } else { 1. };
+                    let expected = base * penalty / if dir.starts_with("legacy") { 0.3 } else { 1. };
                     assert_eq!(focus.prior(role, &path).to_bits(), expected.to_bits(), "{path} {role:?} {flags}");
                 }
             }
@@ -326,17 +320,12 @@ mod tests {
                 for flags in 0..4 {
                     let leading = flags & 1;
                     let whole = flags >> 1;
-                    let mut gain = 0.0_f32;
-                    if hits != 0 {
-                        if leading != 0 {
-                            gain += 0.16;
-                        }
-                        if whole != 0 {
-                            gain += 0.18;
-                        } else if hits >= 2 && tokens.saturating_sub(hits) <= 1 {
-                            gain += 0.21;
-                        }
-                    }
+                    let extra = match (whole, hits >= 2 && tokens.saturating_sub(hits) <= 1) {
+                        (1, _) => 0.18,
+                        (_, true) => 0.21,
+                        _ => 0.,
+                    };
+                    let gain = if hits == 0 { 0. } else { 0.16 * leading as f32 + extra };
                     assert_eq!(crate::kernels::request_stem(hits, tokens, leading, whole), u64::from(gain.to_bits()));
                 }
             }
@@ -346,46 +335,31 @@ mod tests {
     }
 
     #[test]
-    fn change_requests_preserve_both_leading_lists_and_ties() {
+    fn change_requests_freeze_leaders_and_all_ties() {
         let dir = tempfile::tempdir().unwrap();
-        let paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py", "widget.py", "g.py"];
+        let paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py", "widget.py"];
         for name in paths {
             std::fs::write(dir.path().join(name), "def example(): pass\n").unwrap();
         }
         let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
         let row = |i: usize, start, score| (index.path_ix[paths[i]], Cand { start, end: start, sym: None, score, matched: &[] }, score);
         let q = "fix widget rendering";
-        let mut rows = [
-            row(6, 1, 0.49),
-            row(6, 7, 0.3),
-            row(1, 1, 0.7),
-            row(2, 1, 0.9),
-            row(3, 1, 0.5),
-            row(4, 1, 0.5),
-            row(5, 1, 0.6),
-            row(0, 1, 1.0),
-            row(0, 2, 0.95),
-        ];
-        rows[1].2 = 0.12;
-        let original: Vec<_> = rows.iter().map(|r| (r.0, r.1.start, r.2)).collect();
-        rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
-        for i in 2..rows.len() {
-            assert_eq!(original[i], (rows[i].0, rows[i].1.start, rows[i].2));
+        let terms = crate::qterms::analyze(q);
+        let peers = [row(1, 1, 0.7), row(2, 1, 0.9), row(3, 1, 0.5), row(4, 1, 0.5), row(5, 1, 0.6), row(0, 1, 1.0), row(0, 2, 0.95)];
+        let snapshot = |(id, c, score): &(u32, Cand, f32)| (*id, c.start, c.end, *score);
+        for n in 0..=peers.len() {
+            let mut rows = vec![row(6, 1, if n == 0 { 0.95 } else { 0.49 }), row(6, 7, 0.3)];
+            rows[1].2 = if n == 0 { 0.1 } else { 0.12 };
+            rows.extend_from_slice(&peers[..n]);
+            let original: Vec<_> = rows.iter().map(snapshot).collect();
+            rerank(&index, q, &terms, &mut rows);
+            let frozen = if n < 4 { 0 } else { 2 };
+            assert!(rows[frozen..].iter().map(snapshot).eq(original[frozen..].iter().copied()));
+            if n >= 5 {
+                assert!(rows[0].2 > 0.49 && rows[0].2 < 0.5);
+                assert!(rows[1].2 > 0.12 && rows[1].2 < rows[0].2);
+                assert_eq!((rows[1].1.start, rows[1].1.end), (7, 7));
+            }
         }
-        assert!(rows[0].2 > 0.49 && rows[0].2 < 0.5);
-        assert!(rows[1].2 > 0.12 && rows[1].2 < rows[0].2);
-        assert_eq!((rows[1].1.start, rows[1].1.end), (7, 7));
-    }
-
-    #[test]
-    fn fewer_than_five_files_stay_unchanged() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("widget.py"), "def example(): pass\n").unwrap();
-        let index = Index::build(dir.path(), &crate::BuildOptions { use_cache: false, ..Default::default() }).unwrap();
-        let row = |start, score| (index.path_ix["widget.py"], Cand { start, end: start, sym: None, score, matched: &[] }, score);
-        let q = "fix widget rendering";
-        let mut rows = [row(1, 0.95), row(2, 0.1)];
-        rerank(&index, q, &crate::qterms::analyze(q), &mut rows);
-        assert_eq!((rows[0].2, rows[1].2), (0.95, 0.1));
     }
 }

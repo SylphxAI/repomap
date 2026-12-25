@@ -26,7 +26,7 @@ SILEXC=$(command -v silexc) cargo test --release --locked --lib graph::delta -- 
 ```
 
 This rebuilds on fresh targets and changes to inputs or compiler, requires
-all 188 obligations and 21 non-structural translations and checks both
+all 191 obligations and 22 non-structural translations and checks both
 outputs byte for byte before linking the fresh archive. Public builds need
 no access to the private toolchain. To change a kernel, use `rust2silex`
 for new scalar signatures and bodies, retain the shared `u64` subset and

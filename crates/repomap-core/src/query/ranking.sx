@@ -184,3 +184,14 @@ fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64
     if named != 0 { return 1048576000; }
     if owner != 0 { 1039516303 } else { 0 }
 }
+
+// A live posting has two pairs of evidence bits: path/stem, definition/exact.
+// A strong hit (even with both bits set) supersedes a weak hit. IEEE f32 bits.
+#[total]
+#[export_c]
+fn repomap_graph_live_evidence(pair: u64) -> u64
+    ensures { (pair == 0 => result == 0) && (pair == 1 => result == 1061997773) && (pair >= 2 => result == 1073741824) }
+{
+    if pair >= 2 { return 1073741824; }
+    if pair == 1 { 1061997773 } else { 0 }
+}

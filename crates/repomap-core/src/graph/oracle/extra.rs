@@ -2,8 +2,7 @@
 use crate::parse::{CallFact, FileFacts, Kind, SymbolFact};
 use std::cell::RefCell;
 use std::sync::OnceLock;
-use streaming_iterator::StreamingIterator;
-use tree_sitter::{Language, Parser, Query, QueryCursor};
+use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator};
 
 const LUA: &str = r#"
 (function_declaration name: [

@@ -117,7 +117,7 @@ impl LiveIndex {
             base.graph.insert(id, &document.links);
             base.files.push(document);
         }
-        base.terms.sort_unstable_by_key(|p| p.key);
+        base.terms.sort_unstable_by_key(|p| (p.key, p.file));
         Ok(base)
     }
 

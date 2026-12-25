@@ -23,7 +23,7 @@ fn verify(compiler: PathBuf, out: &std::path::Path, source: &str) {
         .output()
         .expect("run silexc");
     let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-    assert!(run.status.success() && log.contains("proved=188, tv=21/21(structural=0)"), "{log}");
+    assert!(run.status.success() && log.contains("proved=191, tv=22/22(structural=0)"), "{log}");
     println!("cargo:warning={log}");
     let shim = Command::new(compiler).arg("emit-rust-shim").arg(&input).arg("repomap_graph").output().unwrap();
     assert!(shim.status.success() && shim.stdout == fs::read(out.join(SHIM)).unwrap(), "Silex ABI mismatch");
