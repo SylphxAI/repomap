@@ -133,6 +133,26 @@ async function checkExcalidrawInteraction(frame) {
   // Trans.test.tsx imports render from Testing Library, so the old path
   // through App.render was spurious and one indirect dependent disappears.
   assert.equal(summary, '18 files depend on this directly, 327 more indirectly — 11 modules, 69 test files.')
+  const groups = frame.locator('#mode section')
+  assert.deepEqual(await groups.locator('h3 span').allTextContents(), ['Direct', '18', 'Depth 2', '169', 'Depth 3', '158'])
+  const indirect = groups.nth(1)
+  await indirect.getByRole('button', { name: /Show more/ }).click()
+  assert.equal(await indirect.locator('[data-node]').count(), 160)
+  const deps = frame.getByTitle('Files this one depends on (d)')
+  await deps.click()
+  assert.deepEqual(await groups.locator('h3 span').allTextContents(), ['Direct', '28', 'Depth 2', '59'])
+  assert.equal(await groups.first().getByRole('button').count(), 28)
+  assert.equal(await indirect.getByRole('button').count(), 59)
+  assert.equal(await groups.first().getByRole('button', { name: 'packages/excalidraw/appState.ts' }).count(), 1)
+  assert(await frame.locator('#panel .body').evaluate((el) => el.scrollTop === 0 && el.scrollWidth <= el.clientWidth))
+  await deps.click()
+  assert.equal(await groups.count(), 0)
+  assert.equal(await path.textContent(), restorePath)
+  await deps.click()
+  const target = 'packages/excalidraw/actions/types.ts'
+  await indirect.getByRole('button', { name: target, exact: true }).press('Enter')
+  assert.equal(await path.textContent(), target)
+  assert.equal(await groups.count(), 0)
   await frame.locator('#panel .close').click()
   assert.equal(await frame.locator('#panel.open').count(), 0)
 }
@@ -167,7 +187,7 @@ async function checkDemo(browser, mode, viewports, setup) {
       assert.match(String(gpu), /SwiftShader/i, 'Expected a real software WebGL context on the graph canvas')
       assert.equal(await overview.count(), 0)
       await checkExcalidrawInteraction(page)
-      console.log(`graph ${width}x${height}: ${gpu}; restore.ts search and impact PASS`)
+      console.log(`graph ${width}x${height}: ${gpu}; restore.ts search, impact expansion and depth-2 navigation PASS`)
     } else {
       await overview.getByRole('heading', { name: 'excalidraw: architecture overview' }).waitFor()
       assert.match(await overview.locator('.overview-stats').textContent(), /540 files · 3,592 symbols/)

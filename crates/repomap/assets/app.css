@@ -85,7 +85,9 @@ a:hover { text-decoration: underline; }
 #panel section { padding: 10px 8px 4px; }
 #panel section h3 { margin-bottom: 6px; display: flex; justify-content: space-between; }
 .row { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 7px; cursor: pointer; }
-.row:hover { background: rgba(255, 255, 255, 0.05); }
+#mode .row { background: none; border: 0; width: 100%; text-align: left; overflow-wrap: anywhere; min-height: 34px; align-items: center; }
+#mode :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#mode .row:hover, .row:hover { background: rgba(255, 255, 255, 0.05); }
 .row .k { font: 10.5px var(--mono); color: var(--bg); background: var(--muted); border-radius: 4px; padding: 0 4px; flex: none; min-width: 16px; text-align: center; }
 .row .k.function, .row .k.method { background: #8aa4ff; }
 .row .k.class, .row .k.struct { background: #ffb454; }
