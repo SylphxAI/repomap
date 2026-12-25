@@ -1,0 +1,78 @@
+//! One source: use the proved static library on its target, or the same
+//! unsigned, loop-free expressions verbatim on other Rust targets.
+#![forbid(unsafe_code)]
+
+use sha2::{Digest, Sha256};
+use std::{env, fs, path::PathBuf, process::Command};
+
+const SOURCE: &str = "src/graph/kernels.sx";
+const LIBRARY: &str = "librepomap_graph.a";
+const SHIM: &str = "librepomap_graph.rs";
+
+fn verify(compiler: PathBuf, out: &std::path::Path) {
+    println!("cargo:rerun-if-changed={}", compiler.display());
+    let run = Command::new(&compiler)
+        .args(["build", SOURCE, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "--cas-dir"])
+        .arg(out.join("cas"))
+        .arg("-o")
+        .arg(out.join(LIBRARY))
+        .output()
+        .expect("run silexc");
+    let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    assert!(run.status.success() && log.contains("proved=60, tv=11/11(structural=0)"), "{log}");
+    println!("cargo:warning={log}");
+    let shim = Command::new(compiler).args(["emit-rust-shim", SOURCE, "repomap_graph"]).output().unwrap();
+    assert!(shim.status.success() && shim.stdout == fs::read(out.join(SHIM)).unwrap(), "Silex ABI mismatch");
+}
+
+fn main() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    println!("cargo:rerun-if-env-changed=SILEXC");
+    println!("cargo:rerun-if-changed=graph.lock");
+    let mut lock = String::new();
+    for path in [SOURCE.into(), format!("native/{LIBRARY}"), format!("native/{SHIM}")] {
+        println!("cargo:rerun-if-changed={path}");
+        lock.push_str(&format!("{:x}  {path}\n", Sha256::digest(fs::read(&path).unwrap())));
+    }
+    assert_eq!(lock, include_str!("graph.lock").replace("\r\n", "\n"), "regenerate the graph with silexc");
+    let native = env::var("TARGET").unwrap() == "x86_64-unknown-linux-gnu";
+    if let Some(compiler) = env::var_os("SILEXC") {
+        assert!(native, "graph TV requires x86_64 Linux GNU");
+        verify(compiler.into(), &out);
+        for file in [LIBRARY, SHIM] {
+            assert!(fs::read(out.join(file)).unwrap() == fs::read(format!("native/{file}")).unwrap(), "{file} drift");
+        }
+    } else if native {
+        for file in [LIBRARY, SHIM] {
+            fs::copy(format!("native/{file}"), out.join(file)).unwrap();
+        }
+    }
+    let mut code = String::new();
+    if native {
+        println!("cargo:rustc-link-search=native={}", out.display());
+        code.push_str("mod abi { include!(\"librepomap_graph.rs\"); }\n");
+    }
+    for function in include_str!("src/graph/kernels.sx").replace("\r\n", "\n").split("\nfn repomap_graph_").skip(1) {
+        let (header, body) = function.split_once("\n{\n").unwrap();
+        let signature = header.lines().next().unwrap();
+        let (name, args) = signature.split_once('(').unwrap();
+        let params = args.strip_suffix(") -> u64").unwrap();
+        let names = params.split(", ").map(|p| p.strip_suffix(": u64").unwrap()).collect::<Vec<_>>();
+        code.push_str(&format!("#[inline]\npub(super) fn {signature} {{\n"));
+        if name == "damp_bits" {
+            code.push_str("assert!((16777216..2139095040).contains(&bits) && product < 281474976710656);\n");
+        } else {
+            assert!(!header.contains("requires"), "unexpected ABI precondition");
+        }
+        if native {
+            // SAFETY: pinned SysV shim and archive, u64 scalars only, no pointers,
+            // total functions with the sole requires clause checked above.
+            let args = names.join(", ");
+            code.push_str(&format!("unsafe {{ abi::repomap_graph_{name}({args}) }} }}\n"));
+        } else {
+            code.push_str(body.split_once("\n}").unwrap().0);
+            code.push_str("\n}\n");
+        }
+    }
+    fs::write(out.join("kernels.rs"), code).unwrap();
+}

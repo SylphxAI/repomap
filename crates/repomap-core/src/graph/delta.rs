@@ -47,17 +47,19 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
     let mut methods = HashSet::new();
     let mut shifted = false;
     for (i, (file, prev)) in index.files.iter().zip(&old.files).enumerate() {
-        if file.path != prev.path || file.lang != prev.lang {
-            return false;
-        }
-        let unchanged = file.digest == prev.digest;
-        clean.push(unchanged);
-        if unchanged {
-            continue;
-        }
-        // Manifest and project changes can alter import resolution globally.
-        if file.lang.is_none() {
-            return false;
+        match kernels::file_delta(
+            (file.path == prev.path).into(),
+            (file.lang == prev.lang).into(),
+            (file.digest == prev.digest).into(),
+            file.lang.is_none().into(),
+        ) {
+            1 => {
+                clean.push(true);
+                continue;
+            }
+            2 => clean.push(false),
+            // File moves and manifest changes can alter imports globally.
+            _ => return false,
         }
         if old.forwards[i] != forwarding(facts[i]) {
             if file.lang == Some(Lang::Go) {
@@ -80,11 +82,13 @@ pub(crate) fn refresh(index: &mut Index, facts: &[&FileFacts], old: &Index) -> b
             let a = &index.symbols[id];
             let b = &old.symbols[before];
             let parent = |s: &crate::index::Symbol, base| s.parent.map(|p| p - base);
-            if a.name != b.name
-                || a.owner != b.owner
-                || parent(a, file.sym_start) != parent(b, prev.sym_start)
-                || a.kind != b.kind
-                || a.arity != b.arity
+            if kernels::dirty_declaration(
+                (a.name != b.name).into(),
+                (a.owner != b.owner).into(),
+                (parent(a, file.sym_start) != parent(b, prev.sym_start)).into(),
+                (a.kind != b.kind).into(),
+                (a.arity != b.arity).into(),
+            ) == 1
             {
                 affected.extend([a.name.as_str(), b.name.as_str()]);
             }
@@ -176,14 +180,13 @@ fn invalidate_imports(old: &Index, mut pending: Vec<usize>, clean: &mut [bool]) 
         }
         for &id in &old.file_in[module] {
             let edge = &old.file_edges[id as usize];
-            if edge.imports == 0 {
-                continue;
-            }
             let source = edge.from as usize;
-            clean[source] = false;
-            if old.forwards[source].is_some() {
-                pending.push(source);
+            match kernels::import_delta(edge.imports.into(), old.forwards[source].is_some().into()) {
+                0 => continue,
+                2 => pending.push(source),
+                _ => {}
             }
+            clean[source] = false;
         }
     }
 }
@@ -191,9 +194,7 @@ fn invalidate_imports(old: &Index, mut pending: Vec<usize>, clean: &mut [bool]) 
 impl Reuse<'_> {
     pub(super) fn same_topology(&self, syms: &[SymEdge], files: &[FileEdge]) -> bool {
         let (se, fe) = self.old.broad.as_ref().map(|(a, b)| (a, b)).unwrap_or((&self.old.sym_edges, &self.old.file_edges));
-        self.renumber.is_none()
-            && files.len() == fe.len()
-            && syms.len() == se.len()
+        kernels::reuse_rank(self.renumber.is_some().into(), files.len() as u64, fe.len() as u64, syms.len() as u64, se.len() as u64) == 1
             && fe.iter().zip(files).all(|(a, b)| (a.from, a.to, a.imports, a.calls) == (b.from, b.to, b.imports, b.calls))
             && se.iter().zip(syms).all(|(a, b)| (a.from, a.to, a.kind) == (b.from, b.to, b.kind))
     }
@@ -210,161 +211,177 @@ impl Reuse<'_> {
 mod tests {
     use super::*;
     use crate::BuildOptions;
+    use sha2::{Digest, Sha256};
     use std::fs;
-    #[test]
-    fn overload_changes_reuse_broad_rank_and_rebind_only_the_caller() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let source = root.join("Example.java");
-        let change = |args: &str| {
-            fs::write(
-                &source,
-                format!("class Example {{ void draw(int x){{}} void draw(int x,int y){{}} void invoke(){{draw({args});}} }}"),
-            )
-            .unwrap();
-        };
-        fs::write(root.join("Unrelated.java"), "class Unrelated {}").unwrap();
-        let opts = BuildOptions { use_cache: false, ..Default::default() };
-        let targets = |index: &Index| {
-            index
-                .sym_edges
-                .iter()
-                .filter(|e| index.symbols[e.from as usize].name == "invoke")
-                .map(|e| index.symbols[e.to as usize].arity)
-                .collect::<Vec<_>>()
-        };
-        change("1");
-        let first = Index::build(root, &opts).unwrap();
-        assert_eq!(targets(&first), [Some(1)]);
-        change("1, 2");
-        let delta = Index::refresh(root, &opts, Some(&first)).unwrap();
-        let clean = Index::build(root, &opts).unwrap();
-        assert_eq!(targets(&delta), [Some(2)]);
-        assert_eq!(targets(&delta), targets(&clean));
-        assert_eq!(delta.stats.relinked_graph_rows, 1);
-        assert!(delta.stats.reused_ranking);
-        assert_eq!(first.sym_rank, clean.sym_rank);
-        assert_eq!(delta.sym_rank, clean.sym_rank);
-    }
 
-    #[test]
-    fn incremental_rows_equal_full_link_after_call_edits() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let src = root.join("entry.py");
-        fs::write(root.join("helpers.py"), "def left(): pass\ndef right(): pass\n").unwrap();
-        fs::write(root.join("client.py"), "from entry import start\ndef run(): start()\n").unwrap();
-        let change = |body: &str| fs::write(&src, format!("from helpers import left, right\ndef start():\n    {body}\n")).unwrap();
-        change("left()");
-        let opts = BuildOptions { use_cache: false, ..Default::default() };
-        let mut prior = Index::build(root, &opts).unwrap();
-        for (body, reuse) in [("right()", false), ("# line moves\n    right()", true), ("left(); right()", false), ("pass", false)] {
-            change(body);
-            let delta = Index::refresh(root, &opts, Some(&prior)).unwrap();
-            let full = Index::build(root, &opts).unwrap();
-            assert_eq!(delta.stats.relinked_graph_rows, 1);
-            assert_eq!(delta.stats.reused_graph_rows, 2);
-            assert_eq!(delta.stats.reused_ranking, reuse);
-            let bytes = |i: &Index| {
-                postcard::to_stdvec(&(
-                    &i.sym_edges,
-                    &i.sym_in,
-                    &i.sym_out,
-                    &i.file_edges,
-                    &i.file_rank,
-                    &i.sym_rank,
-                    &i.communities,
-                    &i.file_in,
-                    &i.file_out,
-                ))
-                .unwrap()
-            };
-            assert_eq!(bytes(&delta), bytes(&full));
-            prior = delta;
+    fn seeded() -> impl FnMut(u32) -> u32 {
+        let mut x = 0x0146_941au32;
+        move |n| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x % n
         }
-        fs::write(src, "def stop(): pass").unwrap();
-        let invalid = Index::refresh(root, &opts, Some(&prior)).unwrap();
-        assert_eq!(invalid.stats.relinked_graph_rows, 2);
-        assert_eq!(invalid.stats.reused_graph_rows, 1);
     }
 
-    fn serialized(i: &Index) -> Vec<u8> {
-        postcard::to_stdvec(&(
-            &i.broad,
-            &i.sym_edges,
-            &i.sym_in,
-            &i.sym_out,
-            &i.file_edges,
-            &i.file_in,
-            &i.file_out,
-            &i.file_rank,
-            &i.sym_rank,
-            &i.community,
-            &i.communities,
-        ))
-        .unwrap()
+    // Both SHA-256s captured with the unmodified linker at 146941a. Postcard
+    // preserves f32 bits; omit checkout paths, clocks, Git and unordered maps.
+    fn graph(i: &Index) -> Vec<u8> {
+        let paths = i.files.iter().map(|f| &f.path).collect::<Vec<_>>();
+        let symbols = i.symbols.iter().collect::<Vec<_>>();
+        let calls = (&i.broad, &i.sym_edges, &i.sym_in, &i.sym_out);
+        let files = (&i.file_edges, &i.file_in, &i.file_out);
+        postcard::to_stdvec(&(paths, symbols, calls, files, &i.file_rank, &i.sym_rank, &i.community, &i.communities)).unwrap()
+    }
+
+    fn called<'a>(index: &'a Index, caller: &str) -> Option<(&'a str, Option<usize>)> {
+        let mut calls = index.sym_edges.iter().filter(|e| index.symbols[e.from as usize].name == caller);
+        let target = &index.symbols[calls.next()?.to as usize];
+        assert!(calls.next().is_none(), "{caller}");
+        Some((&index.files[target.file as usize].path, target.arity))
     }
 
     #[test]
-    fn edits_rebind_missing_calls_and_remap_unrelated_edges() {
+    fn seeded_edits_match_clean_link_and_restore_initial_graph() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let write = |name: &str, src: &str| fs::write(root.join(name), src).unwrap();
-        write("a.py", "def existing(x): return x");
-        write("b.py", "def waiting(): return fresh(1)");
-        write("c.py", "from a import existing as invoke\ndef user(): return invoke(1)");
-        write("d.py", "def stable(): return target()");
-        write("e.py", "def target(): return 42");
         let opts = BuildOptions { use_cache: false, ..Default::default() };
-        let mut old = Index::build(root, &opts).unwrap();
-        for (source, count) in [
-            ("def existing(x,y): return x+y", 2),
-            ("def fresh(x): return x\ndef existing(x,y): return fresh(x)", 3),
-            ("def fresh(x): return x", 3),
-            ("def existing(x): return x", 3),
+        let java =
+            |args: &str| format!("class Example {{ void draw(int x){{}} void draw(int x,int y){{}} void invoke(){{draw({args});}} }}");
+        let entry = |body: &str| format!("from helpers import left, right\ndef start():\n    {body}\n");
+        let existing = "def existing(x): return x";
+        let lib = "export function build(x:number){}";
+        let bridge = "export { build as schedule } from './lib'";
+        for (path, src) in [
+            ("Example.java", java("1").as_str()),
+            ("a.py", existing),
+            ("b.py", "def waiting(): return fresh(1)"),
+            ("c.py", "from a import existing as moved\ndef user(): return moved(1)"),
+            ("helpers.py", "def left(): pass\ndef right(): pass\n"),
+            ("entry.py", entry("left()").as_str()),
+            ("run.py", "from entry import start\ndef run(): start()"),
+            ("client.ts", "import { api as submit } from './public'; function main(){submit(42)}"),
+            ("public.ts", "export { schedule as api } from './bridge'"),
+            ("bridge.ts", bridge),
+            ("lib.ts", lib),
+            ("next.ts", lib),
         ] {
-            write("a.py", source);
-            let live = Index::refresh(root, &opts, Some(&old)).unwrap();
-            let reference = Index::build(root, &opts).unwrap();
-            assert_eq!(serialized(&live), serialized(&reference), "{source}");
-            assert_eq!(live.stats.relinked_graph_rows, count, "{source}");
-            assert_eq!(live.stats.reused_graph_rows, 5 - count);
-            old = live;
+            fs::write(root.join(path), src).unwrap();
         }
+        let mut live = Index::build(root, &opts).unwrap();
+        let initial = graph(&live);
+        let mut sha = Sha256::new();
+        sha.update(&initial);
+        let mut edit = |old: &mut Index, path: &str, src: &str, rows| {
+            fs::write(root.join(path), src).unwrap();
+            let next = Index::refresh(root, &opts, Some(old)).unwrap();
+            let clean = graph(&Index::build(root, &opts).unwrap());
+            assert!(graph(&next) == clean, "delta != clean: {path} {src}");
+            assert_eq!(next.stats.relinked_graph_rows, rows, "{path} {src}");
+            assert_eq!(next.stats.reused_graph_rows, old.files.len() - rows);
+            sha.update(clean);
+            *old = next;
+        };
+        assert_eq!(called(&live, "invoke"), Some(("Example.java", Some(1))));
+        let ranks = live.sym_rank.clone();
+        edit(&mut live, "Example.java", &java("1,2"), 1);
+        assert_eq!(called(&live, "invoke"), Some(("Example.java", Some(2))));
+        assert!(live.stats.reused_ranking);
+        assert_eq!(live.sym_rank, ranks);
+        for (body, reuse) in [("right()", false), ("# moved\n    right()", true), ("left(); right()", false), ("pass", false)] {
+            edit(&mut live, "entry.py", &entry(body), 1);
+            assert_eq!(live.stats.reused_ranking, reuse);
+        }
+        edit(&mut live, "entry.py", "def stop(): pass", 2);
+        assert_eq!(called(&live, "run"), None);
+        edit(&mut live, "entry.py", &entry("left()"), 2);
+        for (source, rows, bound) in [
+            ("def existing(x,y): return x+y", 2, false),
+            ("def fresh(x): return x\ndef existing(x,y): return fresh(x)", 3, true),
+            ("def fresh(x): return x", 3, true),
+            (existing, 3, false),
+        ] {
+            edit(&mut live, "a.py", source, rows);
+            assert_eq!(called(&live, "waiting").is_some(), bound);
+        }
+        for (path, src, rows, target) in [
+            ("lib.ts", "export function rename(x:number){}", 4, None),
+            ("lib.ts", lib, 4, Some("lib.ts")),
+            ("bridge.ts", "export { build as schedule } from './next'", 3, Some("next.ts")),
+            ("bridge.ts", "export { schedule } from './public'", 3, None),
+            ("bridge.ts", bridge, 3, Some("lib.ts")),
+        ] {
+            edit(&mut live, path, src, rows);
+            assert_eq!(called(&live, "main").map(|t| t.0), target);
+        }
+        let mut pick = seeded();
+        for _ in 0..16 {
+            let calls = (0..1 + pick(8)).map(|_| ["left()", "right()", "missing()"][pick(3) as usize]).collect::<Vec<_>>();
+            edit(&mut live, "entry.py", &entry(&calls.join("; ")), 1);
+        }
+        edit(&mut live, "entry.py", &entry("left()"), 1);
+        edit(&mut live, "Example.java", &java("1"), 1);
+        assert!(graph(&live) == initial);
+        assert_eq!(format!("{:x}", sha.finalize()), "4aa0e8a07662f9afba34156e513ace2349a1b462c4cb0d74d79eea36a47baed8");
     }
 
     #[test]
-    fn transitive_aliases_and_barrel_retargets_match_full_link() {
+    fn weighted_pagerank_bits() {
+        // Every possible significand, at both ends of the normal damping domain.
+        if !cfg!(debug_assertions) {
+            for exponent in [2, 254] {
+                for fraction in 0..1 << 23 {
+                    let x = f32::from_bits(exponent << 23 | fraction);
+                    assert_eq!(damp(x).to_bits(), (0.85 * x).to_bits());
+                }
+            }
+        }
+        let mut pick = seeded();
+        let mut sha = Sha256::new();
+        for n in 0..=128 {
+            // Vary density and skew; include dangling nodes, self-loops and repeated edges.
+            let scale = 1 << pick(26);
+            let edges = (0..n * pick(13))
+                .map(|_| FileEdge { from: pick(n), to: pick(n), imports: pick(4), calls: 1 + pick(scale) })
+                .collect::<Vec<_>>();
+            sha.update(postcard::to_stdvec(&pagerank(n as usize, &edges)).unwrap());
+        }
+        assert_eq!(format!("{:x}", sha.finalize()), "25baa72a559ac08edbabe16c29f365deb8d36a6541e5bb739619fd917d2b4659");
+    }
+
+    #[test]
+    #[cfg(not(debug_assertions))]
+    fn live_incremental_p95() {
+        use std::time::{Duration, Instant};
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let write = |name: &str, src: &str| fs::write(root.join(name), src).unwrap();
-        write("client.ts", "import { api as submit } from './public'; function main(){submit(42)}");
-        write("public.ts", "export { schedule as api } from './bridge'");
-        write("bridge.ts", "export { build as schedule } from './lib'");
-        write("lib.ts", "export function build(x:number){}");
-        write("next.ts", "export function build(x:number){}");
-        write("island.ts", "export function idle(){}");
-        let opts = BuildOptions { use_cache: false, ..Default::default() };
-        let mut old = Index::build(root, &opts).unwrap();
-        for (path, src, target) in [
-            ("lib.ts", "export function rename(x:number){}", None),
-            ("lib.ts", "export function build(x:number){}", Some("lib.ts")),
-            ("bridge.ts", "export { build as schedule } from './next'", Some("next.ts")),
-            ("bridge.ts", "export { schedule } from './public'", None),
-            ("bridge.ts", "export { build as schedule } from './lib'", Some("lib.ts")),
-        ] {
-            write(path, src);
-            let live = Index::refresh(root, &opts, Some(&old)).unwrap();
-            let reference = Index::build(root, &opts).unwrap();
-            assert_eq!(serialized(&live), serialized(&reference), "{src}");
-            assert!(live.stats.reused_graph_rows > 0);
-            let called = live
-                .sym_edges
-                .iter()
-                .find(|e| live.symbols[e.from as usize].name == "main")
-                .map(|e| live.files[live.symbols[e.to as usize].file as usize].path.as_str());
-            assert_eq!(called, target, "{src}");
-            old = live;
+        for n in 0..256 {
+            fs::write(root.join(format!("unit{n:03}.py")), format!("def unit{n:03}(): return unit{:03}()", (n + 1) % 256)).unwrap();
         }
+        let build = || Index::build(root, &BuildOptions { use_cache: false, ..Default::default() }).unwrap();
+        let (mut prev, mut next) = (build(), build());
+        assert_eq!(prev.files.len(), 256);
+        let parse = |path: &str, src: &str| crate::parse::extract(path, Some(Lang::Python), src);
+        let mut rows: Vec<_> = prev.files.iter().map(|f| parse(&f.path, &fs::read_to_string(root.join(&f.path)).unwrap())).collect();
+        // Three equal-width edits rotate through two workspaces. Only the digest and
+        // call change; declarations and symbol byte ranges are identical.
+        let mut times = Vec::new();
+        for i in 1..=200 {
+            let target = ["unit001", "unit128", "unit255"][i % 3];
+            let src = format!("def unit000(): return {target}()");
+            let start = Instant::now();
+            rows[0] = parse("unit000.py", &src);
+            next.files[0].digest = rows[0].digest;
+            next.stats = Default::default();
+            assert!(refresh(&mut next, &rows.iter().collect::<Vec<_>>(), &prev));
+            times.push(start.elapsed());
+            assert_eq!(next.stats.reused_graph_rows, 255);
+            assert!(!next.stats.reused_ranking);
+            assert_eq!(called(&next, "unit000").unwrap().0, format!("{target}.py"));
+            std::mem::swap(&mut prev, &mut next);
+        }
+        times.sort_unstable();
+        eprintln!("256-file Python ring, 200 in-memory caller edits (parse + delta + rerank): p50 {:?}, p95 {:?}", times[99], times[189]);
+        assert!(times[189] < Duration::from_millis(10));
     }
 }

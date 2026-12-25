@@ -1,6 +1,10 @@
 //! Linking: import resolution, call resolution, file graph, PageRank and
 //! Louvain communities.
 
+#![forbid(unsafe_code)]
+
+use crate::kernels;
+
 mod aliases;
 mod bindings;
 mod communities;
@@ -63,7 +67,7 @@ fn link_rows(index: &mut Index, facts: &[&FileFacts], reuse: Option<delta::Reuse
         for e in &broad {
             let from_file = index.symbols[e.from as usize].file;
             let to_file = index.symbols[e.to as usize].file;
-            let w = if from_file == to_file { 0.2 } else { 1.0 };
+            let w = f32::from_bits(kernels::symbol_weight(from_file.into(), to_file.into()) as u32);
             sym_rank[e.to as usize] += w * (file_rank[from_file as usize] + 1.0 / n.max(1) as f32);
         }
         for s in 0..ns {
@@ -243,17 +247,16 @@ impl CallScratch {
             let caller = c.from.map(|s| s + base);
             let ok = |s: &u32| {
                 let sym = &index.symbols[*s as usize];
-                if bound.is_some_and(|files| sym.parent.is_some() || sym.owner.is_some() || files.binary_search(&sym.file).is_err()) {
-                    return false;
-                }
-                if Some(*s) == caller {
-                    return false;
-                }
-                if c.heritage {
-                    sym.kind.is_container()
-                } else {
-                    sym.kind.is_callable() || matches!(sym.kind, crate::parse::Kind::Class | crate::parse::Kind::Struct)
-                }
+                let visible =
+                    bound.is_none_or(|files| sym.parent.is_none() && sym.owner.is_none() && files.binary_search(&sym.file).is_ok());
+                kernels::call_target(
+                    (Some(*s) == caller).into(),
+                    visible.into(),
+                    c.heritage.into(),
+                    sym.kind.is_container().into(),
+                    sym.kind.is_callable().into(),
+                    matches!(sym.kind, crate::parse::Kind::Class | crate::parse::Kind::Struct).into(),
+                ) == 1
             };
             cands.clear();
             cands.extend(ids.iter().copied().filter(ok));
@@ -345,7 +348,7 @@ fn choose_target(
         return;
     }
     if c.member {
-        if cands.len() != 1 || c.name.len() < 4 || GENERIC_METHODS.contains(&c.name.as_str()) {
+        if kernels::unbound_member(cands.len() as u64, c.name.len() as u64, GENERIC_METHODS.contains(&c.name.as_str()).into()) == 0 {
             cands.clear();
         }
     } else if cands.len() > 1 {
@@ -395,6 +398,17 @@ fn pick_closest(index: &Index, from: u32, cands: &[u32]) -> Option<u32> {
     cands.iter().copied().max_by_key(|c| common_prefix(p, &index.files[*c as usize].path))
 }
 
+// Multiply by 0.85f32 (14260634 / 2^24), rounding the 48-bit product
+// once to nearest, ties to even. Rank mass has a positive teleport floor.
+// Keep IEEE propagation for exceptional public inputs (e.g. zero-weight edges).
+fn damp(rank: f32) -> f32 {
+    let bits = u64::from(rank.to_bits());
+    if !(0x01000000..0x7f800000).contains(&bits) {
+        return 0.85 * rank;
+    }
+    f32::from_bits(kernels::damp_bits(bits, kernels::damp_product(bits)) as u32)
+}
+
 /// Compute file centrality with weighted PageRank. Each dependency receives a
 /// share of its caller's rank proportional to the edge weight. Files without
 /// outgoing edges redistribute their weight uniformly, as does teleportation.
@@ -402,7 +416,7 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
     if n == 0 {
         return Vec::new();
     }
-    let d = 0.85f32;
+    let mut damped = vec![0f32; n];
     let mut out_w = vec![0f32; n];
     for e in edges {
         out_w[e.from as usize] += e.weight();
@@ -415,27 +429,32 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
         for i in 0..n {
             if out_w[i] == 0.0 {
                 dangling += rank[i];
+            } else {
+                damped[i] = damp(rank[i]);
             }
         }
         for e in edges {
             let f = e.from as usize;
-            next[e.to as usize] += d * rank[f] * e.weight() / out_w[f];
+            next[e.to as usize] += damped[f] * e.weight() / out_w[f];
         }
-        let base = (1.0 - d) / n as f32 + d * dangling / n as f32;
+        let base = (1.0 - 0.85f32) / n as f32 + damp(dangling) / n as f32;
         let mut delta = 0f32;
         for i in 0..n {
             let v = next[i] + base;
             delta += (v - rank[i]).abs();
             rank[i] = v;
         }
-        if delta < 1e-6 {
+        if kernels::converged(delta.to_bits().into()) == 1 {
             break;
         }
     }
     // Normalise so the top file is 1.0.
-    let max = rank.iter().cloned().fold(0f32, f32::max).max(1e-12);
+    // Unsigned order agrees with nonnegative IEEE order. Like f32::max,
+    // ignore NaNs produced by zero-weight edges.
+    let max =
+        rank.iter().copied().filter(|x| !x.is_nan()).map(|v| u64::from(v.to_bits())).fold(1e-12f32.to_bits().into(), kernels::max_rank);
     for r in &mut rank {
-        *r /= max;
+        *r /= f32::from_bits(max as u32);
     }
     rank
 }
