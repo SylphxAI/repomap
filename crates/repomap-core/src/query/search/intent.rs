@@ -144,70 +144,34 @@ impl Focus {
         let exact = |name: &str| self.words.iter().any(|w| w == name);
         let extension = path.rsplit_once('.').map(|(_, s)| s).unwrap_or("");
         let name = path.rsplit('/').next().unwrap_or(path);
-        let mut multiplier = match role {
-            Role::Doc => {
-                if self.docs {
-                    2.0
-                } else {
-                    0.45
-                }
-            }
-            Role::Test | Role::Bench => {
-                if self.tests {
-                    2.0
-                } else {
-                    0.5
-                }
-            }
-            Role::Example => {
-                if self.samples {
-                    2.0
-                } else {
-                    0.5
-                }
-            }
-            Role::Core => 1.0,
+        let (role, requested) = match role {
+            Role::Doc => (1, self.docs),
+            Role::Test | Role::Bench => (2, self.tests),
+            Role::Example => (2, self.samples),
+            Role::Core => (0, false),
         };
-        if role == Role::Core {
-            multiplier *= match extension {
-                "md" | "mdx" | "rst" | "adoc" | "txt" if !self.docs => 0.4,
-                "html" | "css" | "scss" if !self.templates => 0.6,
-                "json" | "yaml" | "yml" | "toml" | "ini" if !self.config => 0.6,
-                _ => 1.0,
-            };
-        }
-        if !self.generated
-            && (segments().any(|s| matches!(s, "vendor" | "third_party" | "generated" | "dist"))
-                || name.contains(".generated.")
-                || name.contains(".min.")
-                || name.contains(".g."))
-        {
-            multiplier *= 0.3;
-        }
-        // Restore the ordinary path score for explicitly requested compatibility code.
-        if segments().any(|s| matches!(s, "legacy" | "compat" | "_compat") && exact(s.trim_start_matches('_'))) {
-            multiplier /= 0.3;
-        }
-        multiplier
+        let (extension, explicit) = match extension {
+            "md" | "mdx" | "rst" | "adoc" | "txt" => (1, self.docs),
+            "html" | "css" | "scss" => (2, self.templates),
+            "json" | "yaml" | "yml" | "toml" | "ini" => (2, self.config),
+            _ => (0, false),
+        };
+        let prior = crate::kernels::request_prior(role, requested as u64, extension, explicit as u64);
+        let generated = segments().any(|s| matches!(s, "vendor" | "third_party" | "generated" | "dist"))
+            || name.contains(".generated.")
+            || name.contains(".min.")
+            || name.contains(".g.");
+        let restore = segments().any(|s| matches!(s, "legacy" | "compat" | "_compat") && exact(s.trim_start_matches('_')));
+        f32::from_bits(crate::kernels::request_adjust(prior, generated as u64, self.generated as u64, restore as u64) as u32)
     }
 
     fn stem_score(&self, stem: &str) -> f32 {
         let tokens = tokenize(stem);
         let matched = |word: &str| tokens.iter().any(|token| same_word(token, word));
         let hits = self.words.iter().filter(|w| matched(w)).count();
-        if hits == 0 {
-            return 0.0;
-        }
         let leading = self.words.first().is_some_and(|w| matched(w));
         let whole = tokens.first().is_some_and(|first| self.words.iter().any(|w| same_word(first.trim_matches('_'), w)));
-        let specific = tokens.len().saturating_sub(hits) <= 1;
-        let mut gain = if leading { 0.16 } else { 0.0 };
-        if whole {
-            gain += 0.18;
-        } else if hits >= 2 && specific {
-            gain += 0.21;
-        }
-        gain
+        f32::from_bits(crate::kernels::request_stem(hits as u64, tokens.len() as u64, leading as u64, whole as u64) as u32)
     }
 }
 
@@ -319,19 +283,66 @@ mod tests {
     }
 
     #[test]
-    fn requests_for_docs_or_tests_disable_the_corresponding_penalty() {
-        let change = Focus::new("stale cache entries").unwrap();
-        assert!(change.prior(Role::Doc, "guide.md") < 1.0);
-        assert!(change.prior(Role::Test, "tests/check.ts") < 1.0);
-        assert!(change.prior(Role::Core, "generated/routes.rs") < 1.0);
-        assert!(change.stem_score("CacheEntries") > change.stem_score("cacheless"));
-        let docs = Focus::new("documentation for unit tests").unwrap();
-        assert!(docs.prior(Role::Doc, "guide.md") >= 1.0);
-        assert!(docs.prior(Role::Test, "tests/check.ts") >= 1.0);
-        assert!(docs.prior(Role::Core, "generated/routes.rs") < 1.0);
-        let legacy = Focus::new("support for legacy timers").unwrap();
-        assert!(legacy.prior(Role::Core, "legacy/timer.rs") > 1.0);
-        assert_eq!(change.prior(Role::Core, "legacy/timer.rs"), 1.0);
+    fn request_priors_compose_with_rounded_adjustments() {
+        for flags in 0..64 {
+            let words = ["documentation", "tests", "examples", "generated", "templates", "settings"];
+            let mut body = vec!["widget", "legacy"];
+            for (i, word) in words.into_iter().enumerate() {
+                if flags & (1 << i) != 0 {
+                    body.push(word);
+                }
+            }
+            let focus = Focus::new(&body.join(" ")).unwrap();
+            let requested = |mask, yes, no| if flags & mask == 0 { no } else { yes };
+            for (role, ext, base) in [
+                (Role::Doc, "txt", requested(1, 2.0, 0.45)),
+                (Role::Test, "css", requested(2, 2.0, 0.5)),
+                (Role::Bench, "md", requested(2, 2.0, 0.5)),
+                (Role::Example, "ini", requested(4, 2.0, 0.5)),
+                (Role::Core, "md", requested(1, 1.0, 0.4)),
+                (Role::Core, "css", requested(16, 1.0, 0.6)),
+                (Role::Core, "toml", requested(32, 1.0, 0.6)),
+                (Role::Core, "rs", 1.0_f32),
+            ] {
+                for dir in ["src", "vendor", "legacy", "legacy/vendor", "compat/vendor"] {
+                    let path = format!("{dir}/widget.{ext}");
+                    let mut expected = base;
+                    if dir.ends_with("vendor") && flags & 8 == 0 {
+                        expected *= 0.3;
+                    }
+                    if dir.starts_with("legacy") {
+                        expected /= 0.3;
+                    }
+                    assert_eq!(focus.prior(role, &path).to_bits(), expected.to_bits(), "{path} {role:?} {flags}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stem_gain_matches_saturating_specificity() {
+        for hits in [0, 1, 2, 3, 4, u64::MAX - 1, u64::MAX] {
+            for tokens in [0, 1, 2, 3, 4, 5, 6, u64::MAX - 1, u64::MAX] {
+                for flags in 0..4 {
+                    let leading = flags & 1;
+                    let whole = flags >> 1;
+                    let mut gain = 0.0_f32;
+                    if hits != 0 {
+                        if leading != 0 {
+                            gain += 0.16;
+                        }
+                        if whole != 0 {
+                            gain += 0.18;
+                        } else if hits >= 2 && tokens.saturating_sub(hits) <= 1 {
+                            gain += 0.21;
+                        }
+                    }
+                    assert_eq!(crate::kernels::request_stem(hits, tokens, leading, whole), u64::from(gain.to_bits()));
+                }
+            }
+        }
+        let focus = Focus::new("stale cache entries").unwrap();
+        assert!(focus.stem_score("CacheEntries") > focus.stem_score("cacheless"));
     }
 
     #[test]

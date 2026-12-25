@@ -5,23 +5,27 @@
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf, process::Command};
 
-const SOURCE: &str = "src/graph/kernels.sx";
+const SOURCES: [&str; 4] = ["src/graph/kernels.sx", "src/graph/resolve.sx", "src/index/selection.sx", "src/query/ranking.sx"];
 const LIBRARY: &str = "librepomap_graph.a";
 const SHIM: &str = "librepomap_graph.rs";
 
-fn verify(compiler: PathBuf, out: &std::path::Path) {
+fn verify(compiler: PathBuf, out: &std::path::Path, source: &str) {
+    let input = out.join("graph.sx");
+    fs::write(&input, source).unwrap();
     println!("cargo:rerun-if-changed={}", compiler.display());
     let run = Command::new(&compiler)
-        .args(["build", SOURCE, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "--cas-dir"])
+        .arg("build")
+        .arg(&input)
+        .args(["--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "--cas-dir"])
         .arg(out.join("cas"))
         .arg("-o")
         .arg(out.join(LIBRARY))
         .output()
         .expect("run silexc");
     let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-    assert!(run.status.success() && log.contains("proved=60, tv=11/11(structural=0)"), "{log}");
+    assert!(run.status.success() && log.contains("proved=188, tv=21/21(structural=0)"), "{log}");
     println!("cargo:warning={log}");
-    let shim = Command::new(compiler).args(["emit-rust-shim", SOURCE, "repomap_graph"]).output().unwrap();
+    let shim = Command::new(compiler).arg("emit-rust-shim").arg(&input).arg("repomap_graph").output().unwrap();
     assert!(shim.status.success() && shim.stdout == fs::read(out.join(SHIM)).unwrap(), "Silex ABI mismatch");
 }
 
@@ -30,15 +34,16 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SILEXC");
     println!("cargo:rerun-if-changed=graph.lock");
     let mut lock = String::new();
-    for path in [SOURCE.into(), format!("native/{LIBRARY}"), format!("native/{SHIM}")] {
+    for path in SOURCES.map(String::from).into_iter().chain([format!("native/{LIBRARY}"), format!("native/{SHIM}")]) {
         println!("cargo:rerun-if-changed={path}");
         lock.push_str(&format!("{:x}  {path}\n", Sha256::digest(fs::read(&path).unwrap())));
     }
     assert_eq!(lock, include_str!("graph.lock").replace("\r\n", "\n"), "regenerate the graph with silexc");
+    let source = SOURCES.map(|path| fs::read_to_string(path).unwrap().replace("\r\n", "\n")).concat();
     let native = env::var("TARGET").unwrap() == "x86_64-unknown-linux-gnu";
     if let Some(compiler) = env::var_os("SILEXC") {
         assert!(native, "graph TV requires x86_64 Linux GNU");
-        verify(compiler.into(), &out);
+        verify(compiler.into(), &out, &source);
         for file in [LIBRARY, SHIM] {
             assert!(fs::read(out.join(file)).unwrap() == fs::read(format!("native/{file}")).unwrap(), "{file} drift");
         }
@@ -52,7 +57,7 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", out.display());
         code.push_str("mod abi { include!(\"librepomap_graph.rs\"); }\n");
     }
-    for function in include_str!("src/graph/kernels.sx").replace("\r\n", "\n").split("\nfn repomap_graph_").skip(1) {
+    for function in source.split("\nfn repomap_graph_").skip(1) {
         let (header, body) = function.split_once("\n{\n").unwrap();
         let signature = header.lines().next().unwrap();
         let (name, args) = signature.split_once('(').unwrap();

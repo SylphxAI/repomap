@@ -14,7 +14,17 @@ mod ffi {
         pub(super) fn repomap_graph_max_rank(a: u64, b: u64) -> u64;
         pub(super) fn repomap_graph_reuse_rank(renumbered: u64, files: u64, old_files: u64, symbols: u64, old_symbols: u64) -> u64;
         pub(super) fn repomap_graph_symbol_weight(source: u64, target: u64) -> u64;
-        pub(super) fn repomap_graph_unbound_member(count: u64, length: u64, generic: u64) -> u64;
+        pub(super) fn repomap_graph_target_tier(mode: u64, owner: u64, local: u64, imported: u64, nearby: u64, count: u64) -> u64;
+        pub(super) fn repomap_graph_accept_targets(tier: u64, count: u64, mode: u64, package: u64, length: u64, generic: u64) -> u64;
+        pub(super) fn repomap_graph_fixture_step(state: u64, segment: u64) -> u64;
+        pub(super) fn repomap_graph_defer_fixture(files: u64, named: u64, threshold: u64) -> u64;
+        pub(super) fn repomap_graph_path_penalty(core: u64, compat: u64, kind: u64, unknown: u64) -> u64;
+        pub(super) fn repomap_graph_request_stem(hits: u64, tokens: u64, leading: u64, whole: u64) -> u64;
+        pub(super) fn repomap_graph_request_prior(role: u64, requested: u64, extension: u64, explicit: u64) -> u64;
+        pub(super) fn repomap_graph_request_adjust(prior: u64, generated: u64, requested: u64, restore: u64) -> u64;
+        pub(super) fn repomap_graph_description_weight(profile: u64, chunks: u64) -> u64;
+        pub(super) fn repomap_graph_description_path(core: u64, prose: u64, requested: u64, exact: u64, phrase: u64) -> u64;
+        pub(super) fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64;
     }
 }
 
@@ -102,7 +112,87 @@ pub unsafe fn repomap_graph_symbol_weight(source: u64, target: u64) -> u64 {
 /// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
 #[allow(non_snake_case)]
 #[inline]
-pub unsafe fn repomap_graph_unbound_member(count: u64, length: u64, generic: u64) -> u64 {
-    unsafe { ffi::repomap_graph_unbound_member(count, length, generic) }
+pub unsafe fn repomap_graph_target_tier(mode: u64, owner: u64, local: u64, imported: u64, nearby: u64, count: u64) -> u64 {
+    unsafe { ffi::repomap_graph_target_tier(mode, owner, local, imported, nearby, count) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_accept_targets(tier: u64, count: u64, mode: u64, package: u64, length: u64, generic: u64) -> u64 {
+    unsafe { ffi::repomap_graph_accept_targets(tier, count, mode, package, length, generic) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_fixture_step(state: u64, segment: u64) -> u64 {
+    unsafe { ffi::repomap_graph_fixture_step(state, segment) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_defer_fixture(files: u64, named: u64, threshold: u64) -> u64 {
+    unsafe { ffi::repomap_graph_defer_fixture(files, named, threshold) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_path_penalty(core: u64, compat: u64, kind: u64, unknown: u64) -> u64 {
+    unsafe { ffi::repomap_graph_path_penalty(core, compat, kind, unknown) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_request_stem(hits: u64, tokens: u64, leading: u64, whole: u64) -> u64 {
+    unsafe { ffi::repomap_graph_request_stem(hits, tokens, leading, whole) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_request_prior(role: u64, requested: u64, extension: u64, explicit: u64) -> u64 {
+    unsafe { ffi::repomap_graph_request_prior(role, requested, extension, explicit) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_request_adjust(prior: u64, generated: u64, requested: u64, restore: u64) -> u64 {
+    unsafe { ffi::repomap_graph_request_adjust(prior, generated, requested, restore) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_description_weight(profile: u64, chunks: u64) -> u64 {
+    unsafe { ffi::repomap_graph_description_weight(profile, chunks) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_description_path(core: u64, prose: u64, requested: u64, exact: u64, phrase: u64) -> u64 {
+    unsafe { ffi::repomap_graph_description_path(core, prose, requested, exact, phrase) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64 {
+    unsafe { ffi::repomap_graph_description_symbol(named, owner) }
 }
 

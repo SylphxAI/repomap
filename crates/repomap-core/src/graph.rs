@@ -322,42 +322,41 @@ fn choose_target(
     dir: &str,
     same_package: bool,
 ) {
-    let sym = |s: &u32| &index.symbols[*s as usize];
-    let local = |s: &u32| sym(s).file == file;
-    let via_import = |s: &u32| imported(sym(s).file as usize);
-    if c.member {
-        let qual = c.qual.as_deref().unwrap_or("");
-        if matches!(qual, "this" | "self" | "Self" | "cls" | "super" | "me") {
-            let owner = caller.and_then(|s| index.symbols[s as usize].owner.as_deref());
-            cands.retain(local);
-            prefer(cands, |s| sym(s).owner.as_deref() == owner);
-            return;
+    let (mode, owner) = match (c.member, c.qual.as_deref().unwrap_or("")) {
+        (false, _) => (0, None),
+        (true, "") => (1, None),
+        (true, "this" | "self" | "Self" | "cls" | "super" | "me") => (3, caller.and_then(|s| index.symbols[s as usize].owner.as_deref())),
+        (true, qual) => (2, Some(qual)),
+    };
+    // Stable in-place argmax: a better tier supersedes the entire prefix.
+    let count = cands.len();
+    let (mut best, mut kept) = (0, 0);
+    for i in 0..count {
+        let id = cands[i];
+        let sym = &index.symbols[id as usize];
+        let source = sym.file as usize;
+        let nearby = !c.member && count > 1 && parent_dir(&index.files[source].path) == dir;
+        let tier = kernels::target_tier(
+            mode,
+            (sym.owner.as_deref() == owner).into(),
+            (sym.file == file).into(),
+            imported(source).into(),
+            nearby.into(),
+            count as u64,
+        );
+        if tier > best {
+            best = tier;
+            kept = 0;
         }
-        if !qual.is_empty() && prefer(cands, |s| sym(s).owner.as_deref() == Some(qual)) {
-            prefer(cands, |s| local(s) || via_import(s));
-            return;
-        }
-    }
-    if prefer(cands, local) {
-        return;
-    }
-    if prefer(cands, via_import) {
-        if c.member && cands.len() > 3 {
-            cands.clear();
-        }
-        return;
-    }
-    if c.member {
-        if kernels::unbound_member(cands.len() as u64, c.name.len() as u64, GENERIC_METHODS.contains(&c.name.as_str()).into()) == 0 {
-            cands.clear();
-        }
-    } else if cands.len() > 1 {
-        cands.retain(|s| parent_dir(&index.files[sym(s).file as usize].path) == dir);
-        let limit = if same_package { 3 } else { 1 };
-        if cands.len() > limit {
-            cands.clear();
+        if tier == best {
+            cands[kept] = id;
+            kept += 1;
         }
     }
+    // Only the unbound member tier needs the generic-name lookup.
+    let generic = best == 2 && GENERIC_METHODS.contains(&c.name.as_str());
+    let accept = kernels::accept_targets(best, kept as u64, mode, same_package.into(), c.name.len() as u64, generic.into());
+    cands.truncate(if accept == 1 { kept } else { 0 });
 }
 
 pub fn parent_dir(path: &str) -> &str {

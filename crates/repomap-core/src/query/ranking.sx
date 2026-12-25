@@ -1,0 +1,186 @@
+// Search ranking coefficients are IEEE binary32 bits. Each product and sum
+// uses the original f32 rounding order; the host applies them to live scores.
+// Paths: multiply by .3 for each of non-core and compatibility, then .5 for
+// initializers (kind 1) or .7 for declarations (kind 2), then .85 if unknown.
+#[total]
+#[export_c]
+fn repomap_graph_path_penalty(core: u64, compat: u64, kind: u64, unknown: u64) -> u64
+    ensures { (core != 0 && compat == 0 =>
+                  ((kind != 1 && kind != 2 && unknown == 0 => result == 1065353216) &&
+                   (kind != 1 && kind != 2 && unknown != 0 => result == 1062836634) &&
+                   (kind == 1 && unknown == 0 => result == 1056964608) && (kind == 1 && unknown != 0 => result == 1054448026) &&
+                   (kind == 2 && unknown == 0 => result == 1060320051) && (kind == 2 && unknown != 0 => result == 1058558444))) &&
+              (((core == 0 && compat == 0) || (core != 0 && compat != 0)) =>
+                  ((kind != 1 && kind != 2 && unknown == 0 => result == 1050253722) &&
+                   (kind != 1 && kind != 2 && unknown != 0 => result == 1048743773) &&
+                   (kind == 1 && unknown == 0 => result == 1041865114) && (kind == 1 && unknown != 0 => result == 1040355165) &&
+                   (kind == 2 && unknown == 0 => result == 1045891646) && (kind == 2 && unknown != 0 => result == 1043777717))) &&
+              (core == 0 && compat != 0 =>
+                  ((kind != 1 && kind != 2 && unknown == 0 => result == 1035489772) &&
+                   (kind != 1 && kind != 2 && unknown != 0 => result == 1033677833) &&
+                   (kind == 1 && unknown == 0 => result == 1027101164) && (kind == 1 && unknown != 0 => result == 1025289225) &&
+                   (kind == 2 && unknown == 0 => result == 1031865893) && (kind == 2 && unknown != 0 => result == 1029396287))) }
+{
+    let half = if kind == 1 { 8388608 } else { 0 };
+    if core != 0 && compat == 0 {
+        if kind == 2 {
+            if unknown != 0 { return 1058558444; }
+            return 1060320051;
+        }
+        if unknown != 0 { return 1062836634 - half; }
+        return 1065353216 - half;
+    }
+    if core == 0 && compat != 0 {
+        if kind == 2 {
+            if unknown != 0 { return 1029396287; }
+            return 1031865893;
+        }
+        if unknown != 0 { return 1033677833 - half; }
+        return 1035489772 - half;
+    }
+    if kind == 2 {
+        if unknown != 0 { return 1043777717; }
+        return 1045891646;
+    }
+    if unknown != 0 { return 1048743773 - half; }
+    1050253722 - half
+}
+
+// Edit requests: first query term .16; first stem token .18 supersedes
+// the .21 bonus for two or more hits with at most one extra token.
+#[total]
+#[export_c]
+fn repomap_graph_request_stem(hits: u64, tokens: u64, leading: u64, whole: u64) -> u64
+    ensures { (hits == 0 => result == 0) &&
+              (hits > 0 && whole != 0 => ((leading != 0 => result == 1051595899) && (leading == 0 => result == 1043878380))) &&
+              (hits >= 2 && whole == 0 && (tokens <= hits || tokens - hits <= 1) =>
+                  ((leading != 0 => result == 1052602532) && (leading == 0 => result == 1045891645))) &&
+              (hits > 0 && whole == 0 && (hits == 1 || (tokens > hits && tokens - hits > 1)) =>
+                  ((leading != 0 => result == 1042536202) && (leading == 0 => result == 0))) }
+{
+    if hits == 0 { return 0; }
+    if whole != 0 {
+        if leading != 0 { return 1051595899; }
+        return 1043878380;
+    }
+    if hits == 1 {
+        if leading != 0 { return 1042536202; }
+        return 0;
+    }
+    let extra = if tokens > hits { tokens - hits } else { 0 };
+    if extra <= 1 {
+        if leading != 0 { return 1052602532; }
+        return 1045891645;
+    }
+    if leading != 0 { return 1042536202; }
+    0
+}
+
+// Edit-request prior: documentation (1), tests/bench or samples (2), and
+// core files (other). Core extensions are prose (1), template/config (2), or
+// source (other). Requested roles get 2; unrequested get .45/.5 or .4/.6.
+#[total]
+#[export_c]
+fn repomap_graph_request_prior(role: u64, requested: u64, extension: u64, explicit: u64) -> u64
+    ensures { ((role == 1 || role == 2) && requested != 0 => result == 1073741824) &&
+              (role == 1 && requested == 0 => result == 1055286886) && (role == 2 && requested == 0 => result == 1056964608) &&
+              (role != 1 && role != 2 =>
+                  ((extension == 1 && explicit == 0 => result == 1053609165) && (extension == 2 && explicit == 0 => result == 1058642330) &&
+                   (explicit != 0 || (extension != 1 && extension != 2) => result == 1065353216))) }
+{
+    if role == 1 || role == 2 {
+        if requested != 0 { return 1073741824; }
+        if role == 1 { return 1055286886; }
+        return 1056964608;
+    }
+    if explicit != 0 { return 1065353216; }
+    if extension == 1 { return 1053609165; }
+    if extension == 2 { return 1058642330; }
+    1065353216
+}
+
+// Apply the generated-code demotion (* .3) then undo the compatibility
+// penalty (/ .3) if explicitly requested. For the six priors the rounded
+// product followed by division is bit-identical to the input prior.
+#[total]
+#[export_c]
+fn repomap_graph_request_adjust(prior: u64, generated: u64, requested: u64, restore: u64) -> u64
+    ensures { (generated != 0 && requested == 0 && restore == 0 =>
+                  ((prior == 1065353216 => result == 1050253722) && (prior == 1053609165 => result == 1039516304) &&
+                   (prior == 1058642330 => result == 1043878380) && (prior == 1073741824 => result == 1058642330) &&
+                   (prior == 1055286886 => result == 1040858481) && (prior == 1056964608 => result == 1041865114))) &&
+              ((generated == 0 || requested != 0) && restore != 0 =>
+                  ((prior == 1065353216 => result == 1079334229) && (prior == 1053609165 => result == 1068149418) &&
+                   (prior == 1058642330 => result == 1073741824) && (prior == 1073741824 => result == 1087722837) &&
+                   (prior == 1055286886 => result == 1069547519) && (prior == 1056964608 => result == 1070945621))) &&
+              (((generated == 0 || requested != 0) && restore == 0) || (generated != 0 && requested == 0 && restore != 0) ||
+               (prior != 1065353216 && prior != 1053609165 && prior != 1058642330 && prior != 1073741824 &&
+                prior != 1055286886 && prior != 1056964608) => result == prior) }
+{
+    if generated != 0 && requested == 0 {
+        if restore != 0 { return prior; }
+        if prior == 1065353216 { return 1050253722; }
+        if prior == 1053609165 { return 1039516304; }
+        if prior == 1058642330 { return 1043878380; }
+        if prior == 1073741824 { return 1058642330; }
+        if prior == 1055286886 { return 1040858481; }
+        if prior == 1056964608 { return 1041865114; }
+        return prior;
+    }
+    if restore == 0 { return prior; }
+    if prior == 1065353216 { return 1079334229; }
+    if prior == 1053609165 { return 1068149418; }
+    if prior == 1058642330 { return 1073741824; }
+    if prior == 1073741824 { return 1087722837; }
+    if prior == 1055286886 { return 1069547519; }
+    if prior == 1056964608 { return 1070945621; }
+    prior
+}
+
+// Short-description reranking: 1/2/3 select 1, 1.5 and .7 explicitly.
+// Auto uses the reciprocal-rank cutoff: above 20k chunks, use .7.
+#[total]
+#[export_c]
+fn repomap_graph_description_weight(profile: u64, chunks: u64) -> u64
+    ensures { (profile == 2 => result == 1069547520) && (profile == 1 => result == 1065353216) &&
+              (profile == 3 => result == 1060320051) && ((profile == 0 || profile > 3) =>
+                  ((chunks > 20000 => result == 1060320051) && (chunks <= 20000 => result == 1065353216))) }
+{
+    if profile == 1 { return 1065353216; }
+    if profile == 2 { return 1069547520; }
+    if profile == 3 || chunks > 20000 { 1060320051 } else { 1065353216 }
+}
+
+// Only core paths contribute: unsolicited prose -.45, otherwise exact
+// stems add .16 and adjacent token pairs add .13 for non-prose files.
+#[total]
+#[export_c]
+fn repomap_graph_description_path(core: u64, prose: u64, requested: u64, exact: u64, phrase: u64) -> u64
+    ensures { ((core == 0 || (prose != 0 && requested != 0)) => result == 0) &&
+              (core != 0 && prose != 0 && requested == 0 => result == 3202770534) &&
+              (core != 0 && prose == 0 =>
+                  ((exact != 0 && phrase != 0 => result == 1049918177) && (exact != 0 && phrase == 0 => result == 1042536202) &&
+                   (exact == 0 && phrase != 0 => result == 1040522936) && (exact == 0 && phrase == 0 => result == 0))) }
+{
+    if core == 0 { return 0; }
+    if prose != 0 {
+        if requested != 0 { return 0; }
+        return 3202770534;
+    }
+    if exact != 0 {
+        if phrase != 0 { return 1049918177; }
+        return 1042536202;
+    }
+    if phrase != 0 { 1040522936 } else { 0 }
+}
+
+// A named declaration (.25) takes precedence over a named owner (.12).
+#[total]
+#[export_c]
+fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64
+    ensures { (named != 0 => result == 1048576000) &&
+              (named == 0 && owner != 0 => result == 1039516303) && (named == 0 && owner == 0 => result == 0) }
+{
+    if named != 0 { return 1048576000; }
+    if owner != 0 { 1039516303 } else { 0 }
+}

@@ -1,13 +1,22 @@
-name: Build the CLI for integration tests
-description: Compile the checked-out revision with the locked dependency graph on this runner.
+name: Use the CLI from this run
+description: Check the producer's SHA-256 before executing the integration binary.
+inputs:
+  sha256:
+    description: SHA-256 from the CLI build job
+    required: true
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: repomap-${{ github.sha }}
+        path: target/release
     - shell: bash
+      env:
+        EXPECTED: ${{ inputs.sha256 }}
       run: |
         set -euo pipefail
-        cargo build --release --locked -p sylphx-repomap
-        test -x target/release/repomap
+        [[ $EXPECTED =~ ^[0-9a-f]{64}$ ]]
+        echo "$EXPECTED  target/release/repomap" | sha256sum --check -
+        chmod +x target/release/repomap
         echo "REPOMAP_BIN=$PWD/target/release/repomap" >> "$GITHUB_ENV"

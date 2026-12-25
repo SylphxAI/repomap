@@ -1,5 +1,8 @@
+#![forbid(unsafe_code)]
+
 use super::containment::under;
 use super::*;
+use crate::kernels;
 pub(super) const MAX_FILE_BYTES: u64 = 1_000_000;
 
 /// Directories skipped even when they are not git-ignored.
@@ -53,7 +56,7 @@ const IGNORED_FILES: &[&str] = &[
 
 pub fn is_test_path(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
-    p.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec" | "specs" | "testdata" | "e2e")) || has_test_name(path)
+    p.split('/').any(|s| is_test_segment(s) || s == "testdata") || has_test_name(path)
 }
 
 /// The filename half of `is_test_path`.
@@ -108,28 +111,25 @@ pub struct DeferredDir {
 /// A fixture-like tree with at least this many files is deferred.
 pub const FIXTURE_DEFER_MIN: usize = 1000;
 
-pub(super) fn is_test_segment(s: &str) -> bool {
+fn is_test_segment(s: &str) -> bool {
     matches!(s, "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e")
 }
 
-pub(super) fn is_fixture_segment(s: &str) -> bool {
-    matches!(s, "testdata" | "fixtures" | "__fixtures__" | "__snapshots__")
-}
-
-// A fixture name qualifies only that directory. A test directory also
-// qualifies every descendant of a non-source child, unless directly in src.
+// Feed only directory segments to selection.sx. States 3 and 4 emit a prefix.
 fn fixture_prefixes(path: &str) -> impl Iterator<Item = &str> {
     let mut start = 0;
-    let mut after_src = false;
-    let mut after_test = false;
-    let mut in_cases = false;
+    let mut state = 0;
     path.match_indices('/').filter_map(move |(end, _)| {
-        let segment = &path[start..end];
+        let segment = match &path[start..end] {
+            "src" => 1,
+            s if is_test_segment(s) => 2,
+            "testdata" | "fixtures" | "__fixtures__" | "__snapshots__" => 3,
+            "lib" | "source" => 4,
+            _ => 0,
+        };
         start = end + 1;
-        in_cases |= after_test && !matches!(segment, "src" | "lib" | "source");
-        after_test = !after_src && is_test_segment(segment);
-        after_src = segment == "src";
-        (in_cases || is_fixture_segment(segment)).then_some(&path[..end])
+        state = kernels::fixture_step(state, segment);
+        (state >= 3).then_some(&path[..end])
     })
 }
 
@@ -157,7 +157,7 @@ pub fn fixture_trees<'a>(paths: impl Iterator<Item = &'a str>, min: usize) -> Ve
         }
     }
     // Real tests (named like tests) are at least 10%: keep indexed.
-    counts.retain(|_, (n, named)| *n >= min && *named * 10 < *n);
+    counts.retain(|_, (n, named)| kernels::defer_fixture(*n as u64, *named as u64, min as u64) == 1);
     if counts.is_empty() {
         return Vec::new();
     }
@@ -347,6 +347,32 @@ pub(super) fn looks_generated(src: &str) -> bool {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn fixture_prefixes_match_all_four_segment_paths() {
+        let tests = ["test", "tests", "spec", "specs", "e2e", "__tests__"];
+        let fixtures = ["testdata", "fixtures", "__fixtures__", "__snapshots__"];
+        let alphabet = [tests.as_slice(), &fixtures, &["src", "lib", "source", "π"]].concat();
+        for mut code in 0..alphabet.len().pow(4) {
+            let dirs: [_; 4] = std::array::from_fn(|_| {
+                let part = alphabet[code % alphabet.len()];
+                code /= alphabet.len();
+                part
+            });
+            // Look for a qualifying ancestor in each prefix, independently of the streaming states.
+            let expected: Vec<_> = (0..dirs.len())
+                .filter(|&end| {
+                    fixtures.contains(&dirs[end])
+                        || (0..end).any(|i| {
+                            tests.contains(&dirs[i]) && (i == 0 || dirs[i - 1] != "src") && !matches!(dirs[i + 1], "src" | "lib" | "source")
+                        })
+                })
+                .map(|end| dirs[..=end].join("/"))
+                .collect();
+            let path = format!("{}/fixtures", dirs.join("/"));
+            assert_eq!(fixture_prefixes(&path).collect::<Vec<_>>(), expected, "{path}");
+        }
+    }
 
     #[test]
     fn go_manifest_is_indexed_and_obeys_ignore_rules() {
