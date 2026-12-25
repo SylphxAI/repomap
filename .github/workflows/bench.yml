@@ -1,4 +1,4 @@
-name: Open development transfer of surviving ancestor contributions
+name: Open development transfer of file recruitment
 on: workflow_dispatch
 env:
   OPENBLAS_NUM_THREADS: 1
@@ -41,16 +41,16 @@ jobs:
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - run: target/release/repomap-features --model
-      - name: Compare one frozen footprint model to the unchanged native slate
+      - name: Compare one frozen union model with and without recruitment
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE: '1'
         run: |
           set -euo pipefail
           . "$RUNNER_TEMP/venv/bin/activate"
-          python -B -m unittest -v test_footprint test_lattice test_currents test_footprint_eval test_perturb_eval
-          python -B footprint_eval.py target/release/repomap-features out
-          sha256sum perturb_eval.py mosaic_inputs.py footprint*.py footprint/model.npz lattice*.py currents*.py tissue*.py intent*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
+          python -B -m unittest -v test_union test_lattice test_currents test_union_eval test_perturb_eval
+          python -B union_eval.py target/release/repomap-features out
+          sha256sum perturb*.py union*.py union/model.npz lattice*.py currents*.py tissue*.py intent*.py python_dev/panel.py run.py subject_dev.py training.py out/summary.json >> out/refs.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: transfer
