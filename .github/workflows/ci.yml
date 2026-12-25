@@ -75,6 +75,9 @@ jobs:
       - name: Verify Lean proofs and resolver differential (A/B)
         run: |
           set -euo pipefail
+          # Build the differential while fetching and extracting its oracle toolchain.
+          cargo test --locked -p sylphx-repomap-core --features lean-oracle --test lean_differential --no-run &
+          differential=$!
           archive="$RUNNER_TEMP/lean.tar.zst"
           if [[ ! -f $archive ]]; then
             curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$archive"
@@ -82,6 +85,7 @@ jobs:
           echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  $archive" | sha256sum --check -
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
+          wait "$differential"
           bash formal/resolver/verify.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: github.event_name == 'push' && steps.lean.outputs.cache-hit != 'true'
