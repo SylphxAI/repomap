@@ -25,6 +25,7 @@ mod ffi {
         pub(super) fn repomap_graph_description_weight(profile: u64, chunks: u64) -> u64;
         pub(super) fn repomap_graph_description_path(core: u64, prose: u64, requested: u64, exact: u64, phrase: u64) -> u64;
         pub(super) fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64;
+        pub(super) fn repomap_graph_live_evidence(pair: u64) -> u64;
     }
 }
 
@@ -194,5 +195,13 @@ pub unsafe fn repomap_graph_description_path(core: u64, prose: u64, requested: u
 #[inline]
 pub unsafe fn repomap_graph_description_symbol(named: u64, owner: u64) -> u64 {
     unsafe { ffi::repomap_graph_description_symbol(named, owner) }
+}
+
+/// # Safety
+/// Check the linked ABI, preconditions, pointer validity and aliasing before calling.
+#[allow(non_snake_case)]
+#[inline]
+pub unsafe fn repomap_graph_live_evidence(pair: u64) -> u64 {
+    unsafe { ffi::repomap_graph_live_evidence(pair) }
 }
 

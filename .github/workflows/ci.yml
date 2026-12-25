@@ -63,14 +63,29 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: lean
+        with: &lean
+          key: lean-4.37.1-linux-dd354d8f
+          path: ${{ runner.temp }}/lean.tar.zst
       - name: Verify Lean proofs and resolver differential (A/B)
         run: |
           set -euo pipefail
-          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          archive="$RUNNER_TEMP/lean.tar.zst"
+          if [[ ! -f $archive ]]; then
+            curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$archive"
+          fi
+          echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  $archive" | sha256sum --check -
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/lean-4.37.1-linux/bin:$PATH"
           bash formal/resolver/verify.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'push' && steps.lean.outputs.cache-hit != 'true'
+        with: *lean
 
   kani:
     needs: static-and-policy
@@ -82,9 +97,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: verifier
-        with:
+        with: &kani
           key: kani-0.68.0-${{ runner.os }}-${{ runner.arch }}
           path: |
             ~/.cargo/bin/kani
@@ -96,11 +111,14 @@ jobs:
         run: |
           cargo install --locked kani-verifier --version '=0.68.0'
           cargo kani setup
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'push' && steps.verifier.outputs.cache-hit != 'true'
+        with: *kani
       - name: Verify Rust boundaries with Kani 0.68.0 (Stage C)
         run: |
           set -euo pipefail
           kani --version | grep -F 'Kani Rust Verifier 0.68.0 '
-          kani crates/repomap-core/src/kani_proofs.rs --output-format terse | tee "$RUNNER_TEMP/kani.log"
+          kani crates/repomap-core/src/kani_proofs.rs --jobs=3 --output-format terse | tee "$RUNNER_TEMP/kani.log"
           grep -Fx 'Complete - 3 successfully verified harnesses, 0 failures, 3 total.' "$RUNNER_TEMP/kani.log"
 
   scale-and-chaos:
@@ -114,7 +132,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - *rust-cache
       - name: Enforce time and size budgets on 600k symbols
         run: |
           set -eo pipefail
@@ -132,7 +150,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - *rust-cache
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
@@ -147,7 +165,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - *rust-cache
       - name: Check Silex inputs and native outputs
         working-directory: crates/repomap-core
         run: |
@@ -170,7 +188,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - *rust-cache
       - id: build
         run: |
           cargo build --release --locked -p sylphx-repomap
@@ -192,15 +210,18 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.0'
-      - uses: ./.github/actions/ci-cli
+      - &cli
+        uses: ./.github/actions/ci-cli
         with:
           sha256: ${{ needs.cli.outputs.sha256 }}
       - run: bun install --frozen-lockfile
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: models
+        with: &models
           path: ~/.cache/sylphx/models
           key: models-potion-code-16M-v2
       - name: Semantic search (embedding model)
@@ -214,6 +235,9 @@ jobs:
           $B search "rank files by how central they are in the dependency graph" --json --limit 5 > /tmp/sem.json
           jq -e '[.hits[].file] | index("crates/repomap-core/src/graph.rs") != null' /tmp/sem.json
           REPOMAP_EMBED=0 $B index . --no-cache | grep -q 'keywords only'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'push' && steps.models.outputs.cache-hit != 'true'
+        with: *models
       - name: Offline benchmark validity regressions
         run: python3 -m unittest discover -s scripts -p test_bench_validity.py
       - name: Manifests agree on one version
@@ -243,24 +267,23 @@ jobs:
           $B trace handleRefresh decode -C $F
           $B impact decode -C $F
           $B export --out /tmp/map.html && test -s /tmp/map.html
-          mcp() { (cat; sleep 3) | "$@"; }
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search","arguments":{"query":"pagerank"}}}' \
-            | mcp $B mcp > /tmp/mcp.out
-          grep -q '"name":"impact"' /tmp/mcp.out
-          grep -q 'pagerank' /tmp/mcp.out
-          # Old MCP names must never return a successful answer.
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"codebase_search","arguments":{"query":"verifyToken"}}}' \
-            | mcp $B --root=$F > /tmp/legacy.out
-          python3 -c 'import json,sys; r=next(r for l in sys.stdin if (r:=json.loads(l)).get("id")==2); assert "error" in r or r["result"]["isError"]' < /tmp/legacy.out
+          timeout 45s python3 -B scripts/smoke-mcp.py search "$B" mcp
+          timeout 45s python3 -B scripts/smoke-mcp.py legacy "$B" --root="$F"
           echo "{\"tool_name\":\"Grep\",\"tool_input\":{\"pattern\":\"verifyToken\"},\"cwd\":\"$PWD/$F\"}" | $B hook > /tmp/hook.out
           grep -q 'SessionStore.refresh' /tmp/hook.out
           node packages/repomap/bin/repomap.js version
+
+  responsive:
+    needs: cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - *bun
+      - *cli
+      - run: bun install --frozen-lockfile
       - name: Live demo maps for responsive checks
         run: bash scripts/demo.sh "$REPOMAP_BIN" docs/public/demo
       - name: Docs build
@@ -278,9 +301,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/ci-cli
-        with:
-          sha256: ${{ needs.cli.outputs.sha256 }}
+      - *cli
       - id: s
         uses: ./
       - run: test "${{ steps.s.outputs.score }}" -ge 0
@@ -304,9 +325,7 @@ jobs:
         options: --health-cmd "mysqladmin ping -ppw" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/ci-cli
-        with:
-          sha256: ${{ needs.cli.outputs.sha256 }}
+      - *cli
       - name: Seed schemas
         run: |
           set -euo pipefail
@@ -369,18 +388,12 @@ jobs:
           load: true
           tags: repomap:ci
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
       - name: MCP over stdio from the container
         run: |
           set -euo pipefail
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"impact","arguments":{"target":"decode"}}}' \
-            | (cat; sleep 4) | docker run -i --rm --network none -v "$PWD/crates/repomap-core/tests/fixture:/workspace:ro" repomap:ci > /tmp/out.jsonl
-          grep -q '"name":"impact"' /tmp/out.jsonl
-          grep -q 'verifyToken' /tmp/out.jsonl
+          timeout 45s python3 -B scripts/smoke-mcp.py impact docker run -i --rm --network none \
+            -v "$PWD/crates/repomap-core/tests/fixture:/workspace:ro" repomap:ci
 
   plain-language:
     needs: static-and-policy
@@ -442,15 +455,13 @@ jobs:
       - name: Non-v7 ids on added lines (owner standards/identifiers.md)
         uses: SylphxAI/.github/.github/actions/identifiers@main
 
-  # Queue-only: the platforms a pull request does not need to wait for. A
-  # plain name: GitHub adds the matrix value, and a skipped run does not show
-  # an unexpanded `${{ matrix.os }}`.
+  # Queue refs cannot seed later queues. Populate both OS caches on main.
   other-os:
     needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' || github.event_name == 'push'
     name: test other OS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -461,14 +472,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          save-if: false # Queue refs are single-use.
+      - *rust-cache
       - run: cargo test --locked --workspace
 
   ci-ok:
     if: always()
-    needs: [static-and-policy, formal-proofs, kani, lint, cli, real-contracts, scale-and-chaos, e2e-and-live-truth, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
+    needs: [static-and-policy, formal-proofs, kani, lint, cli, real-contracts, scale-and-chaos, e2e-and-live-truth, responsive, action, live-db, docker, plain-language, chat-senders, identifiers, rust-size, other-os]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -480,5 +489,5 @@ jobs:
           needs: ${{ toJSON(needs) }}
           required: >-
             static-and-policy,formal-proofs,kani,lint,cli,real-contracts,scale-and-chaos,e2e-and-live-truth,
-            action,live-db,docker,chat-senders,rust-size,
-            ${{ github.event_name == 'merge_group' && 'other-os' || 'plain-language,identifiers' }}
+            responsive,action,live-db,docker,chat-senders,rust-size,
+            ${{ github.event_name == 'merge_group' && 'other-os' || github.event_name == 'push' && 'other-os,plain-language,identifiers' || 'plain-language,identifiers' }}

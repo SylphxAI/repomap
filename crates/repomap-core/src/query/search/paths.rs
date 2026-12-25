@@ -101,14 +101,7 @@ mod tests {
             let compat = flags >> 1 & 1;
             let unknown = flags >> 2;
             for (kind, factor) in [1.0, 0.5, 0.7].into_iter().enumerate() {
-                let mut expected = if core != 0 { 1.0_f32 } else { 0.3 };
-                if compat != 0 {
-                    expected *= 0.3;
-                }
-                expected *= factor;
-                if unknown != 0 {
-                    expected *= 0.85;
-                }
+                let expected = [0.3_f32, 1.][core as usize] * [1., 0.3][compat as usize] * factor * [1., 0.85][unknown as usize];
                 assert_eq!(crate::kernels::path_penalty(core, compat, kind as u64, unknown), u64::from(expected.to_bits()));
             }
         }

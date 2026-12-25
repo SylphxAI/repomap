@@ -26,8 +26,8 @@ const DEFINITION: u32 = 1 << 30;
 const EXACT: u32 = 1 << 31;
 
 pub(super) struct Posting {
-    pub key: u64,
-    file: u32,
+    pub(super) key: u64,
+    pub(super) file: u32,
     evidence: u32,
 }
 
@@ -58,6 +58,10 @@ pub(super) fn index(file: u32, path: &str, src: &str, facts: &FileFacts, out: &m
     out.extend(terms.into_iter().map(|(key, evidence)| Posting { key, file, evidence }));
 }
 
+fn evidence(pair: u32) -> f32 {
+    f32::from_bits(crate::kernels::live_evidence(pair.into()) as u32)
+}
+
 fn list(postings: &[Posting], term: u64) -> &[Posting] {
     let row = &postings[postings.partition_point(|p| p.key < term)..];
     &row[..row.partition_point(|p| p.key == term)]
@@ -83,6 +87,60 @@ fn top(scores: &[Score], n: usize) -> Vec<usize> {
     order
 }
 
+// RE#-style reverse derivatives specialized to the live path language:
+// (^|/)(tail_1|...|tail_n)$ on the full name or stem. Each state is the
+// union of remaining prefixes after consuming a common suffix. No restart
+// or allocation per file; fan-out is bounded by analyze's 24 mentions.
+#[derive(Default)]
+struct State {
+    next: Vec<(u8, usize)>,
+    accepts: bool,
+}
+
+struct PathTails(Vec<State>);
+
+impl PathTails {
+    fn new(paths: &[String]) -> Self {
+        let mut states = Vec::new();
+        if !paths.is_empty() {
+            states.push(State::default());
+        }
+        for path in paths {
+            let mut at = 0;
+            for b in path.bytes().rev() {
+                at = match states[at].next.iter().find(|e| e.0 == b) {
+                    Some(&(_, id)) => id,
+                    None => {
+                        let id = states.len();
+                        states[at].next.push((b, id));
+                        states.push(State::default());
+                        id
+                    }
+                };
+            }
+            states[at].accepts = true;
+        }
+        Self(states)
+    }
+
+    fn accepts(&self, path: &str) -> bool {
+        let mut state = &self.0[0];
+        for b in path.bytes().rev() {
+            if state.accepts && b == b'/' {
+                return true;
+            }
+            let key = b.to_ascii_lowercase();
+            let Some(&(_, id)) = state.next.iter().find(|e| e.0 == key) else { return false };
+            state = &self.0[id];
+        }
+        state.accepts
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        !self.0.is_empty() && (self.accepts(path) || path.rsplit_once('.').is_some_and(|(stem, _)| self.accepts(stem)))
+    }
+}
+
 impl LiveIndex {
     pub(super) fn rank(&self, query: &str, limit: usize, edited: Option<u32>, edits: &[Posting]) -> LiveResult {
         let q = qterms::analyze(query);
@@ -94,33 +152,27 @@ impl LiveIndex {
         }
         let tests = words.keys().any(|w| matches!(w.as_str(), "test" | "tests" | "spec" | "testing"));
         let docs = words.keys().any(|w| matches!(w.as_str(), "doc" | "docs" | "documentation" | "readme"));
+        let mentions = PathTails::new(&q.paths);
         let mut scores = vec![Score::default(); self.files.len()];
         for (word, weight) in words {
             let hash = key(&word);
             let base = list(&self.terms, hash);
             let delta = list(edits, hash);
-            let postings = || base.iter().filter(|p| Some(p.file) != edited).chain(delta);
-            let df = if edited.is_some() { postings().count() } else { base.len() };
+            // One row per (term, file). Splice around the old row once, even
+            // if the replacement no longer contains this term.
+            let (left, right) = match edited.and_then(|id| base.binary_search_by_key(&id, |p| p.file).ok()) {
+                Some(i) => (&base[..i], &base[i + 1..]),
+                None => (base, &[][..]),
+            };
+            let df = left.len() + right.len() + delta.len();
             let idf = ((self.files.len() as f32 + 1.) / (df as f32 + 0.5)).ln();
-            for p in postings() {
+            for p in left.iter().chain(right).chain(delta) {
                 let flags = p.evidence;
                 let tf = ((flags >> 20) & 255) as f32;
                 let length = self.files[p.file as usize].lines as f32;
                 let freq = 2. * tf / (tf + 0.8 + (length / 400.).sqrt());
-                let def = if flags & EXACT != 0 {
-                    2.
-                } else if flags & DEFINITION != 0 {
-                    0.8
-                } else {
-                    0.
-                };
-                let path = if flags & STEM != 0 {
-                    2.
-                } else if flags & PATH != 0 {
-                    0.8
-                } else {
-                    0.
-                };
+                let def = evidence(flags >> 30);
+                let path = evidence((flags >> 28) & 3);
                 let score = &mut scores[p.file as usize];
                 score.lexical += weight * idf * (freq + def + path);
                 let anchor = weight * idf * (freq.min(1.) + 2. * def);
@@ -141,16 +193,8 @@ impl LiveIndex {
                 Role::Doc if docs => 1.,
                 _ => 0.68,
             };
-            if !q.paths.is_empty() {
-                let path = file.path.to_ascii_lowercase();
-                let stem = path.rsplit_once('.').map_or(path.as_str(), |(p, _)| p);
-                if q.paths.iter().take(32).any(|p| {
-                    [path.as_str(), stem]
-                        .iter()
-                        .any(|candidate| candidate.strip_suffix(p).is_some_and(|pre| pre.is_empty() || pre.ends_with('/')))
-                }) {
-                    score += 1.5;
-                }
+            if mentions.matches(&file.path) {
+                score += 1.5;
             }
             s.total = score;
         }
@@ -187,5 +231,30 @@ impl LiveIndex {
             })
             .collect();
         LiveResult { hits, semantic: vector.is_some() }
+    }
+}
+
+#[test]
+fn live_ranking_matches_component_oracle() {
+    for (pair, expected) in [0., 0.8, 2., 2.].into_iter().enumerate() {
+        assert_eq!(evidence(pair as u32), expected);
+    }
+    let mut tails: Vec<_> = (0..20).map(|i| format!("a{i}/b.rs")).collect();
+    tails.extend(["λ/a", "a/b.rs", "b", "λ/a/b.rs"].map(String::from));
+    for n in 0..=tails.len() {
+        let matcher = PathTails::new(&tails[..n]);
+        for prefix in ["", "λ/", "Aa", "dir.v1/"] {
+            for tail in &tails {
+                for ext in ["", ".rs", ".α", "x"] {
+                    let file = format!("{prefix}{}{ext}", tail.to_ascii_uppercase());
+                    let stem = file.rsplit_once('.').map_or(&file[..], |(s, _)| s);
+                    let expected = [&file[..], stem].iter().any(|s| {
+                        let parts: Vec<_> = s.split('/').collect();
+                        (0..parts.len()).any(|i| tails[..n].contains(&parts[i..].join("/").to_ascii_lowercase()))
+                    });
+                    assert_eq!(matcher.matches(&file), expected, "{file} {n}");
+                }
+            }
+        }
     }
 }
