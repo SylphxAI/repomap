@@ -57,13 +57,8 @@ impl Postings {
         }
         // Repeated query terms count repeatedly in the original scorer.
         // After two visits to a bucket, every member is already selected.
-        let mut visits = [0u8; BUCKETS];
-        for term in terms {
-            let key = bucket(term);
-            if visits[key] == 2 {
-                continue;
-            }
-            visits[key] += 1;
+        // Avoid zeroing the 4 KiB visit table on typical short queries.
+        let mut mark = |key: usize| {
             for &id in &self.ids[key] {
                 let i = id as usize;
                 match hits[i] {
@@ -74,6 +69,34 @@ impl Postings {
                     }
                     _ => {}
                 }
+            }
+        };
+        if terms.len() <= 32 {
+            let mut seen = [(0u16, 0u8); 32];
+            let mut seen_len = 0usize;
+            for term in terms {
+                let key = bucket(term);
+                let count = match seen[..seen_len].iter_mut().find(|(k, _)| *k == key as u16) {
+                    Some((_, c)) => c,
+                    None => {
+                        seen[seen_len] = (key as u16, 0);
+                        seen_len += 1;
+                        &mut seen[seen_len - 1].1
+                    }
+                };
+                if *count < 2 {
+                    *count += 1;
+                    mark(key);
+                }
+            }
+            return out;
+        }
+        let mut visits = [0u8; BUCKETS];
+        for term in terms {
+            let key = bucket(term);
+            if visits[key] < 2 {
+                visits[key] += 1;
+                mark(key);
             }
         }
         out

@@ -35,6 +35,12 @@ impl Bm25 {
     }
 
     fn aligned<'a>(&self, lists: &[WeightedList<'a, '_>], n_terms: usize, limit: usize, file_limit: usize, k1_file: f32) -> Winners<'a> {
+        let k1_p1 = K1 + 1.0;
+        let k1_b0 = K1 * (1.0 - B);
+        let k1_b_avg = K1 * B / self.avg_len;
+        let kf_p1 = k1_file + 1.0;
+        let kf_b0 = k1_file * (1.0 - B);
+        let kf_b_avg = k1_file * B / self.avg_len;
         let mut terms: Vec<_> = lists
             .iter()
             .enumerate()
@@ -65,11 +71,11 @@ impl Bm25 {
                     let i = cid as usize - start;
                     touched[i / 64] |= 1 << (i % 64);
                     let tf = freq as f32;
-                    let norm = 1.0 - B + B * c.len as f32 / self.avg_len;
+                    let len = c.len as f32;
                     let row = &mut buf[i];
-                    row.chunk += term.factor * (tf * (K1 + 1.0) / (tf + K1 * norm));
+                    row.chunk += term.factor * (tf * k1_p1 / (tf + k1_b0 + k1_b_avg * len));
                     if file_limit != 0 {
-                        row.file += term.factor * (tf * (k1_file + 1.0) / (tf + k1_file * norm));
+                        row.file += term.factor * (tf * kf_p1 / (tf + kf_b0 + kf_b_avg * len));
                     }
                     row.matches |= term.mask;
                 }

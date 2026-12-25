@@ -9,9 +9,12 @@ pub mod bm25;
 pub mod contracts;
 pub mod db;
 pub mod export;
+mod fast_hash;
 pub mod graph;
 pub mod index;
 // Only the compiler-generated ABI boundary needs FFI. Graph code forbids unsafe.
+// `damp_bits`/`damp_product` remain linked for `graph.lock` and verified by test against `0.85f32 * r`.
+#[cfg_attr(not(test), allow(dead_code))]
 mod kernels {
     include!(concat!(env!("OUT_DIR"), "/kernels.rs"));
 }
