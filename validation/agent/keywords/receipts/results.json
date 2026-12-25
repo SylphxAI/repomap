@@ -1,0 +1,436 @@
+{
+  "multi": {
+    "arms": {
+      "new": {
+        "calls": 13,
+        "correct_edit": 18,
+        "cover": 6,
+        "generated": 83,
+        "ideal_edit_all": 4,
+        "offered": 69,
+        "prompt": 2894,
+        "required": 63,
+        "result:invalid": 5,
+        "result:locations": 4,
+        "selections": 24,
+        "solved": 0,
+        "source:diagnostics": 9,
+        "tasks": 9,
+        "tokens": 2977,
+        "visible": 60
+      },
+      "old": {
+        "calls": 16,
+        "correct_edit": 24,
+        "cover": 9,
+        "generated": 115,
+        "ideal_edit_all": 2,
+        "offered": 111,
+        "prompt": 3965,
+        "required": 63,
+        "result:invalid": 4,
+        "result:locations": 5,
+        "selections": 43,
+        "solved": 0,
+        "source:files": 9,
+        "tasks": 9,
+        "tokens": 4080,
+        "visible": 63
+      },
+      "rg": {
+        "calls": 42,
+        "correct_edit": 23,
+        "cover": 9,
+        "generated": 361,
+        "ideal_edit_all": 0,
+        "offered": 312,
+        "prompt": 11013,
+        "required": 63,
+        "result:invalid": 8,
+        "result:locations": 1,
+        "selections": 111,
+        "solved": 0,
+        "source:literal": 9,
+        "tasks": 9,
+        "tokens": 11374,
+        "visible": 63
+      }
+    },
+    "vs": {
+      "old": {
+        "modules": 7,
+        "saving_pct": 27.034,
+        "solve_pp": 0.0,
+        "tie": 9
+      },
+      "rg": {
+        "modules": 7,
+        "saving_pct": 73.826,
+        "solve_pp": 0.0,
+        "tie": 9
+      }
+    }
+  },
+  "pooled": {
+    "arms": {
+      "new": {
+        "calls": 458,
+        "correct_edit": 549,
+        "cover": 411,
+        "generated": 2538,
+        "ideal_edit_all": 373,
+        "offered": 1571,
+        "prompt": 80959,
+        "required": 1345,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 140,
+        "result:locations": 196,
+        "result:pass": 72,
+        "selections": 693,
+        "solved": 72,
+        "source:diagnostics": 351,
+        "source:error_literal": 1,
+        "source:files": 66,
+        "tasks": 418,
+        "tokens": 83497,
+        "visible": 1335
+      },
+      "old": {
+        "calls": 485,
+        "correct_edit": 530,
+        "cover": 418,
+        "generated": 2810,
+        "ideal_edit_all": 345,
+        "offered": 1874,
+        "prompt": 90561,
+        "required": 1345,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 143,
+        "result:locations": 201,
+        "result:pass": 64,
+        "selections": 797,
+        "solved": 64,
+        "source:error_literal": 1,
+        "source:files": 417,
+        "tasks": 418,
+        "tokens": 93371,
+        "visible": 1345
+      },
+      "rg": {
+        "calls": 559,
+        "correct_edit": 518,
+        "cover": 418,
+        "generated": 3526,
+        "ideal_edit_all": 330,
+        "offered": 2487,
+        "prompt": 111652,
+        "required": 1345,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 161,
+        "result:locations": 192,
+        "result:pass": 55,
+        "selections": 1009,
+        "solved": 55,
+        "source:literal": 418,
+        "tasks": 418,
+        "tokens": 115178,
+        "visible": 1345
+      }
+    },
+    "vs": {
+      "old": {
+        "loss": 2,
+        "modules": 127,
+        "saving_pct": 10.575,
+        "solve_pp": 1.914,
+        "tie": 406,
+        "win": 10
+      },
+      "rg": {
+        "loss": 1,
+        "modules": 127,
+        "saving_pct": 27.506,
+        "solve_pp": 4.067,
+        "tie": 399,
+        "win": 18
+      }
+    }
+  },
+  "primary": {
+    "arms": {
+      "new": {
+        "calls": 112,
+        "correct_edit": 87,
+        "cover": 84,
+        "generated": 691,
+        "ideal_edit_all": 46,
+        "offered": 452,
+        "prompt": 21133,
+        "required": 220,
+        "result:invalid": 31,
+        "result:locations": 36,
+        "result:pass": 21,
+        "selections": 186,
+        "solved": 21,
+        "source:diagnostics": 77,
+        "source:error_literal": 1,
+        "source:files": 10,
+        "tasks": 88,
+        "tokens": 21824,
+        "visible": 216
+      },
+      "old": {
+        "calls": 139,
+        "correct_edit": 79,
+        "cover": 88,
+        "generated": 955,
+        "ideal_edit_all": 15,
+        "offered": 749,
+        "prompt": 30620,
+        "required": 220,
+        "result:invalid": 33,
+        "result:locations": 43,
+        "result:pass": 12,
+        "selections": 299,
+        "solved": 12,
+        "source:error_literal": 1,
+        "source:files": 87,
+        "tasks": 88,
+        "tokens": 31575,
+        "visible": 220
+      },
+      "rg": {
+        "calls": 213,
+        "correct_edit": 71,
+        "cover": 88,
+        "generated": 1630,
+        "ideal_edit_all": 0,
+        "offered": 1362,
+        "prompt": 51711,
+        "required": 220,
+        "result:invalid": 48,
+        "result:locations": 35,
+        "result:pass": 5,
+        "selections": 516,
+        "solved": 5,
+        "source:literal": 88,
+        "tasks": 88,
+        "tokens": 53341,
+        "visible": 220
+      }
+    },
+    "vs": {
+      "old": {
+        "ci95": [
+          [
+            0.0,
+            22.642
+          ],
+          [
+            16.838,
+            43.228
+          ]
+        ],
+        "loss": 1,
+        "modules": 57,
+        "saving_pct": 30.882,
+        "solve_pp": 10.227,
+        "tie": 77,
+        "win": 10
+      },
+      "rg": {
+        "ci95": [
+          [
+            6.41,
+            30.769
+          ],
+          [
+            49.18,
+            66.833
+          ]
+        ],
+        "loss": 1,
+        "modules": 57,
+        "saving_pct": 59.086,
+        "solve_pp": 18.182,
+        "tie": 70,
+        "win": 17
+      }
+    }
+  },
+  "simple": {
+    "arms": {
+      "new": {
+        "calls": 346,
+        "correct_edit": 462,
+        "cover": 327,
+        "generated": 1847,
+        "ideal_edit_all": 327,
+        "offered": 1119,
+        "prompt": 59826,
+        "required": 1125,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 109,
+        "result:locations": 160,
+        "result:pass": 51,
+        "selections": 507,
+        "solved": 51,
+        "source:diagnostics": 274,
+        "source:files": 56,
+        "tasks": 330,
+        "tokens": 61673,
+        "visible": 1119
+      },
+      "old": {
+        "calls": 346,
+        "correct_edit": 451,
+        "cover": 330,
+        "generated": 1855,
+        "ideal_edit_all": 330,
+        "offered": 1125,
+        "prompt": 59941,
+        "required": 1125,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 110,
+        "result:locations": 158,
+        "result:pass": 52,
+        "selections": 498,
+        "solved": 52,
+        "source:files": 330,
+        "tasks": 330,
+        "tokens": 61796,
+        "visible": 1125
+      },
+      "rg": {
+        "calls": 346,
+        "correct_edit": 447,
+        "cover": 330,
+        "generated": 1896,
+        "ideal_edit_all": 330,
+        "offered": 1125,
+        "prompt": 59941,
+        "required": 1125,
+        "result:arguments": 3,
+        "result:binding": 5,
+        "result:duplicate": 2,
+        "result:invalid": 113,
+        "result:locations": 157,
+        "result:pass": 50,
+        "selections": 493,
+        "solved": 50,
+        "source:literal": 330,
+        "tasks": 330,
+        "tokens": 61837,
+        "visible": 1125
+      }
+    },
+    "vs": {
+      "old": {
+        "loss": 1,
+        "modules": 100,
+        "saving_pct": 0.199,
+        "solve_pp": -0.303,
+        "tie": 329
+      },
+      "rg": {
+        "modules": 100,
+        "saving_pct": 0.265,
+        "solve_pp": 0.303,
+        "tie": 329,
+        "win": 1
+      }
+    }
+  },
+  "single": {
+    "arms": {
+      "new": {
+        "calls": 99,
+        "correct_edit": 69,
+        "cover": 78,
+        "generated": 608,
+        "ideal_edit_all": 42,
+        "offered": 383,
+        "prompt": 18239,
+        "required": 157,
+        "result:invalid": 26,
+        "result:locations": 32,
+        "result:pass": 21,
+        "selections": 162,
+        "solved": 21,
+        "source:diagnostics": 68,
+        "source:error_literal": 1,
+        "source:files": 10,
+        "tasks": 79,
+        "tokens": 18847,
+        "visible": 156
+      },
+      "old": {
+        "calls": 123,
+        "correct_edit": 55,
+        "cover": 79,
+        "generated": 840,
+        "ideal_edit_all": 13,
+        "offered": 638,
+        "prompt": 26655,
+        "required": 157,
+        "result:invalid": 29,
+        "result:locations": 38,
+        "result:pass": 12,
+        "selections": 256,
+        "solved": 12,
+        "source:error_literal": 1,
+        "source:files": 78,
+        "tasks": 79,
+        "tokens": 27495,
+        "visible": 157
+      },
+      "rg": {
+        "calls": 171,
+        "correct_edit": 48,
+        "cover": 79,
+        "generated": 1269,
+        "ideal_edit_all": 0,
+        "offered": 1050,
+        "prompt": 40698,
+        "required": 157,
+        "result:invalid": 40,
+        "result:locations": 34,
+        "result:pass": 5,
+        "selections": 405,
+        "solved": 5,
+        "source:literal": 79,
+        "tasks": 79,
+        "tokens": 41967,
+        "visible": 157
+      }
+    },
+    "vs": {
+      "old": {
+        "loss": 1,
+        "modules": 53,
+        "saving_pct": 31.453,
+        "solve_pp": 11.392,
+        "tie": 68,
+        "win": 10
+      },
+      "rg": {
+        "loss": 1,
+        "modules": 53,
+        "saving_pct": 55.091,
+        "solve_pp": 20.253,
+        "tie": 61,
+        "win": 17
+      }
+    }
+  }
+}
