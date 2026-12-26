@@ -33,7 +33,7 @@ From your checkout, the relevant checks are:
 cargo test -p sylphx-repomap-core
 cargo test --workspace
 bun install --frozen-lockfile
-bun scripts/check-version.ts
+./scripts/check-version
 bun run docs:build
 ```
 

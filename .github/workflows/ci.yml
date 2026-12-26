@@ -240,7 +240,7 @@ jobs:
       - name: Offline benchmark validity regressions
         run: python3 -m unittest discover -s scripts -p test_bench_validity.py
       - name: Manifests agree on one version
-        run: bun scripts/check-version.ts
+        run: ./scripts/check-version
       - name: Committed UI bundle is up to date
         run: |
           bun run build:ui
@@ -250,7 +250,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/copy.ts --check --github
       - name: Capabilities name code that exists
-        run: bun scripts/check-capabilities.ts
+        run: ./scripts/check-capabilities
       - name: Brand files match their masters and the surface copies
         uses: SylphxAI/.github/.github/actions/brand@main # shared brand generator
       - name: Smoke (CLI, export, MCP over stdio, hook, npm launcher)
