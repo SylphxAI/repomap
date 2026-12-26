@@ -153,22 +153,34 @@ impl<'a> Resolver<'a> {
 
     fn try_js(&self, base: &str) -> Option<u32> {
         const EXTS: [&str; 9] = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".d.ts"];
+        let mut buf = String::with_capacity(base.len() + 12);
         for e in EXTS {
-            if let Some(f) = self.file(&format!("{base}{e}")) {
+            buf.clear();
+            buf.push_str(base);
+            buf.push_str(e);
+            if let Some(f) = self.file(&buf) {
                 return Some(f);
             }
         }
         // ESM TypeScript imports "./x.js" that point at "./x.ts".
         for (from, to) in [(".js", ".ts"), (".js", ".tsx"), (".jsx", ".tsx"), (".mjs", ".mts")] {
             if let Some(stem) = base.strip_suffix(from) {
-                if let Some(f) = self.file(&format!("{stem}{to}")) {
+                buf.clear();
+                buf.push_str(stem);
+                buf.push_str(to);
+                if let Some(f) = self.file(&buf) {
                     return Some(f);
                 }
             }
         }
         for idx in ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mjs"] {
-            let p = if base.is_empty() { idx.to_string() } else { format!("{base}/{idx}") };
-            if let Some(f) = self.file(&p) {
+            buf.clear();
+            if !base.is_empty() {
+                buf.push_str(base);
+                buf.push('/');
+            }
+            buf.push_str(idx);
+            if let Some(f) = self.file(&buf) {
                 return Some(f);
             }
         }
@@ -203,7 +215,7 @@ impl<'a> Resolver<'a> {
             return self.try_js(rest);
         }
         for (name, pdir) in &self.js_packages {
-            if spec == name || spec.starts_with(&format!("{name}/")) {
+            if spec == name || spec.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with('/')) {
                 let sub = spec[name.len()..].trim_start_matches('/');
                 let bases: Vec<String> = if sub.is_empty() {
                     vec![join(pdir, "src/index"), join(pdir, "index"), join(pdir, "src/main"), join(pdir, "src")]
@@ -221,10 +233,17 @@ impl<'a> Resolver<'a> {
     }
 
     fn resolve_python(&self, from: u32, dir: &str, spec: &str) -> Option<u32> {
-        let try_mod = |base: &str| -> Option<u32> {
-            self.file(&format!("{base}.py"))
-                .or_else(|| self.file(&format!("{base}/__init__.py")))
-                .or_else(|| self.file(&format!("{base}.pyi")))
+        let mut buf = String::with_capacity(dir.len() + spec.len() + 16);
+        let mut try_mod = |base: &str| -> Option<u32> {
+            for ext in [".py", "/__init__.py", ".pyi"] {
+                buf.clear();
+                buf.push_str(base);
+                buf.push_str(ext);
+                if let Some(f) = self.file(&buf) {
+                    return Some(f);
+                }
+            }
+            None
         };
         if spec.starts_with('.') {
             let dots = spec.chars().take_while(|c| *c == '.').count();
@@ -347,7 +366,18 @@ impl<'a> Resolver<'a> {
     }
 
     fn resolve_rust(&self, path: &str, spec: &str) -> Option<u32> {
-        let try_mod = |base: &str| self.file(&format!("{base}.rs")).or_else(|| self.file(&format!("{base}/mod.rs")));
+        let mut buf = String::with_capacity(path.len() + spec.len() + 16);
+        let mut try_mod = |base: &str| -> Option<u32> {
+            for ext in [".rs", "/mod.rs"] {
+                buf.clear();
+                buf.push_str(base);
+                buf.push_str(ext);
+                if let Some(f) = self.file(&buf) {
+                    return Some(f);
+                }
+            }
+            None
+        };
         if let Some(m) = spec.strip_prefix("mod:") {
             return try_mod(&join(&Self::rust_module_dir(path), m));
         }

@@ -7,14 +7,18 @@ fn simple(s: &str) -> bool {
     !s.is_empty() && s.len() <= 120 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-pub(super) fn annotation(lang: Lang, root: Node, byte: usize, name: &str, src: &str) -> Option<Box<str>> {
+pub(super) fn annotation(lang: Lang, call_node: Node, byte: usize, name: &str, src: &str) -> Option<Box<str>> {
     if !matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::Java | Lang::Rust | Lang::Go | Lang::Python)
         || !simple(name)
         || matches!(name, "self" | "this" | "cls" | "super" | "Self")
     {
         return None;
     }
-    let mut current = root.named_descendant_for_byte_range(byte, byte + 1)?;
+    let mut current = if call_node.named_child_count() == 0 && call_node.start_byte() <= byte && byte < call_node.end_byte() {
+        call_node
+    } else {
+        call_node.named_descendant_for_byte_range(byte, byte + 1)?
+    };
     // Require direct access, not a selector on a temporary or nested value.
     let receiver = current.parent()?.named_child(0)?;
     if receiver.utf8_text(src.as_bytes()).ok()? != name {
@@ -34,7 +38,7 @@ pub(super) fn annotation(lang: Lang, root: Node, byte: usize, name: &str, src: &
             return None;
         }
         let before = src.get(body.start_byte()..receiver.start_byte())?;
-        if before.len() > 4096 || before.split(|c: char| !c.is_alphanumeric() && c != '_').any(|s| s == name) {
+        if before.len() > 4096 || (before.contains(name) && before.split(|c: char| !c.is_alphanumeric() && c != '_').any(|s| s == name)) {
             return None;
         }
         let mut cursor = args.walk();
@@ -81,7 +85,19 @@ mod tests {
             parser.set_language(&Lang::Python.grammar()).unwrap();
             let tree = parser.parse(source, None).unwrap();
             assert!(!tree.root_node().has_error());
-            assert_eq!(super::annotation(Lang::Python, tree.root_node(), source.find("draw").unwrap(), "item", source), None, "{source}");
+            assert_eq!(
+                super::annotation(
+                    Lang::Python,
+                    tree.root_node()
+                        .named_descendant_for_byte_range(source.find("draw").unwrap(), source.find("draw").unwrap() + 1)
+                        .unwrap(),
+                    source.find("draw").unwrap(),
+                    "item",
+                    source
+                ),
+                None,
+                "{source}"
+            );
         }
     }
 
