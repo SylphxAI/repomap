@@ -40,11 +40,11 @@ fn exists(root: &Path, rel: &str) -> bool {
 }
 
 pub fn color_for(score: u32) -> &'static str {
-    match score {
-        85.. => "brightgreen",
-        70..=84 => "green",
-        55..=69 => "yellow",
-        40..=54 => "orange",
+    match crate::policy_kernels::color_tier(score) {
+        4 => "brightgreen",
+        3 => "green",
+        2 => "yellow",
+        1 => "orange",
         _ => "red",
     }
 }
@@ -64,7 +64,7 @@ pub fn badge_svg(score: u32) -> String {
     let label = "agent-ready";
     let value = format!("{score}/100");
     // Verdana 11px averages about 6.5px per character in these strings.
-    let w = |t: &str| (t.len() as f32 * 6.5 + 10.0).round() as u32;
+    let w = |t: &str| crate::policy_kernels::badge_width(t.len());
     let (lw, vw) = (w(label), w(&value));
     let total = lw + vw;
     let color = color_hex(color_for(score));
@@ -229,6 +229,31 @@ mod tests {
         assert_eq!(s.checks.iter().map(|c| c.max).sum::<u32>(), 100);
         assert!(s.score < 100);
         assert!(s.text().contains("## Fixes"));
+    }
+
+    #[test]
+    fn silex_policy_kernels_match_spec_across_boundaries() {
+        for s in 0..=120 {
+            let expected = match s {
+                85.. => "brightgreen",
+                70..=84 => "green",
+                55..=69 => "yellow",
+                40..=54 => "orange",
+                _ => "red",
+            };
+            assert_eq!(color_for(s), expected, "score={s}");
+            assert_eq!(crate::policy_kernels::clamp_points(s, 100), s.min(100));
+        }
+        for len in 0..=128usize {
+            assert_eq!(crate::policy_kernels::badge_width(len), (len as f32 * 6.5 + 10.0).round() as u32);
+        }
+        assert!(!crate::policy_kernels::valid_replacement(0, false));
+        assert!(!crate::policy_kernels::valid_replacement(10, true));
+        assert!(!crate::policy_kernels::valid_replacement(1_000_001, false));
+        assert!(crate::policy_kernels::valid_replacement(1_000_000, false));
+        assert!(!crate::policy_kernels::valid_byte_range(5, 4, 10));
+        assert!(!crate::policy_kernels::valid_byte_range(0, 11, 10));
+        assert!(crate::policy_kernels::valid_byte_range(0, 10, 10));
     }
 }
 

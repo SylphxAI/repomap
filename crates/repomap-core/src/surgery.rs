@@ -83,8 +83,13 @@ impl Anchor {
                     .count()
                     == 1
         };
-        ensure!(source.get(self.bytes.clone()).is_some() && matches(source, self.bytes.end, true), "symbol identity or syntax mismatch");
-        ensure!(!replacement.is_empty() && replacement.len() <= 1_000_000 && !replacement.contains('\0'), "invalid replacement");
+        ensure!(
+            crate::policy_kernels::valid_byte_range(self.bytes.start, self.bytes.end, source.len())
+                && source.get(self.bytes.clone()).is_some()
+                && matches(source, self.bytes.end, true),
+            "symbol identity or syntax mismatch"
+        );
+        ensure!(crate::policy_kernels::valid_replacement(replacement.len(), replacement.contains('\0')), "invalid replacement");
         let mut updated = source.to_string();
         updated.replace_range(self.bytes.clone(), replacement);
         ensure!(

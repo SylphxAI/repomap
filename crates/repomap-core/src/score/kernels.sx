@@ -1,0 +1,67 @@
+// Pure, total, loop-free Silex policy kernels for repomap agent-readiness scoring
+// and surgical byte-range validation.
+
+#[total]
+#[export_c]
+fn repomap_policy_color_tier(score: u64) -> u64
+    ensures { result <= 4 }
+{
+    if score >= 85 {
+        4
+    } else if score >= 70 {
+        3
+    } else if score >= 55 {
+        2
+    } else if score >= 40 {
+        1
+    } else {
+        0
+    }
+}
+
+#[total]
+#[export_c]
+fn repomap_policy_clamp_points(score: u64, max_points: u64) -> u64
+    ensures { result <= max_points }
+{
+    if score > max_points {
+        max_points
+    } else {
+        score
+    }
+}
+
+#[total]
+#[export_c]
+fn repomap_policy_badge_width(char_len: u64) -> u64
+    requires { char_len <= 1024 }
+    ensures { result >= 10 && result <= 6666 }
+{
+    // Verdana 11px: round(len * 6.5 + 10.0) == (len * 13 + 1) / 2 + 10
+    ((char_len * 13) + 1) / 2 + 10
+}
+
+#[total]
+#[export_c]
+fn repomap_policy_valid_replacement(repl_len: u64, has_nul: u64) -> u64
+    requires { has_nul <= 1 }
+    ensures { result <= 1 && (repl_len == 0 => result == 0) && (repl_len > 1000000 => result == 0) && (has_nul == 1 => result == 0) }
+{
+    if repl_len == 0 || repl_len > 1000000 || has_nul == 1 {
+        0
+    } else {
+        1
+    }
+}
+
+#[total]
+#[export_c]
+fn repomap_policy_valid_byte_range(start: u64, end: u64, source_len: u64) -> u64
+    ensures { result <= 1 && (start > end => result == 0) && (end > source_len => result == 0) }
+{
+    if start <= end && end <= source_len {
+        1
+    } else {
+        0
+    }
+}
