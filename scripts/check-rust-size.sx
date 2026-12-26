@@ -1,0 +1,304 @@
+// Pure-Silex standalone zero-libc, zero-Python, zero-git static x86-64 ELF64 binary.
+// Replaces scripts/check-rust-size.py: enforces the <=500 physical line limit
+// across every *.rs file under the current working directory (sorted output,
+// counting blank and unterminated lines, skipping .git/target/node_modules).
+
+const SYS_READ: u64 = 0;
+const SYS_WRITE: u64 = 1;
+const SYS_CLOSE: u64 = 3;
+const SYS_MMAP: u64 = 9;
+const SYS_GETDENTS64: u64 = 217;
+const SYS_OPENAT: u64 = 257;
+
+const AT_FDCWD: u64 = 18446744073709551516;
+const NEG_ONE: u64 = 18446744073709551615;
+const NEG_SIGN: u64 = 9223372036854775808;
+const NEG_EINTR: u64 = 18446744073709551612;
+const O_RDONLY_CLOEXEC: u64 = 524288;
+const O_DIR_CLOEXEC: u64 = 589824;
+const O_NOFOLLOW_BIT: u64 = 131072;
+const PROT_RW: u64 = 3;
+const MAP_PRIV_ANON: u64 = 34;
+
+const DT_UNKNOWN: u64 = 0;
+const DT_DIR: u64 = 4;
+const DT_REG: u64 = 8;
+const LIMIT_LINES: u64 = 500;
+
+const ARENA_SIZE: u64 = 4194304;
+const DENTS_OFF: u64 = 0;
+const DENTS_CAP: u64 = 65536;
+const READ_OFF: u64 = 65536;
+const READ_CAP: u64 = 65536;
+const OUT_OFF: u64 = 131072;
+const OUT_CAP: u64 = 8192;
+const CUR_OFF: u64 = 139264;
+const CUR_CAP: u64 = 4096;
+const STAT_OFF: u64 = 143360;
+const DIR_POOL_OFF: u64 = 196608;
+const DIR_POOL_CAP: u64 = 1048576;
+const DIR_OFFS_OFF: u64 = 1245184;
+const DIR_MAX: u64 = 8192;
+const FAIL_POOL_OFF: u64 = 1310720;
+const FAIL_POOL_CAP: u64 = 524288;
+const FAIL_META_OFF: u64 = 1835008;
+const FAIL_CNT_OFF: u64 = 1900544;
+const FAIL_MAX: u64 = 2048;
+
+const ST_DPOOL: u64 = 0;
+const ST_DCOUNT: u64 = 8;
+const ST_FPOOL: u64 = 16;
+const ST_FCOUNT: u64 = 24;
+const ST_ERR: u64 = 32;
+
+fn sx_syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_load_u32(addr: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_load_u64(addr: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_store_u32(addr: u64, val: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_store_u64(addr: u64, val: u64) -> u64 { 18446744073709551578 }
+
+fn ld8(addr: u64) -> u64 { (sx_mem_load_u32(addr & 18446744073709551612) >> ((addr & 3) * 8)) & 255 }
+fn st8(addr: u64, val: u64) -> u64 {
+    let al = addr & 18446744073709551612; let sh = (addr & 3) * 8; let mk = 255 << sh;
+    sx_mem_store_u32(al, (sx_mem_load_u32(al) & (4294967295 ^ mk)) | ((val & 255) << sh))
+}
+fn ld16(addr: u64) -> u64 { ld8(addr) | (ld8(addr + 1) << 8) }
+fn put8(buf: u64, cap: u64, pos: u64, ch: u64) -> u64 {
+    if pos < cap { let _ = st8(buf + pos, ch); return pos + 1; }
+    pos
+}
+fn put4(buf: u64, cap: u64, mut pos: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
+    pos = put8(buf, cap, pos, a); pos = put8(buf, cap, pos, b);
+    pos = put8(buf, cap, pos, c); put8(buf, cap, pos, d)
+}
+fn put_slice(buf: u64, cap: u64, mut pos: u64, src: u64, n: u64) -> u64 {
+    let mut i: u64 = 0;
+    while i < n && pos < cap { pos = put8(buf, cap, pos, ld8(src + i)); i = i + 1; }
+    pos
+}
+fn put_u64(buf: u64, cap: u64, mut pos: u64, mut v: u64) -> u64 {
+    if v == 0 { return put8(buf, cap, pos, 48); }
+    let mut div: u64 = 1;
+    while v / div >= 10 { div = div * 10; }
+    while div > 0 { let d = v / div; pos = put8(buf, cap, pos, 48 + d); v = v - d * div; div = div / 10; }
+    pos
+}
+fn cstr_len(addr: u64, cap: u64) -> u64 {
+    let mut i: u64 = 0;
+    while i < cap && ld8(addr + i) != 0 { i = i + 1; }
+    i
+}
+fn cmp_bytes(a: u64, al: u64, b: u64, bl: u64) -> u64 {
+    let m = if al < bl { al } else { bl };
+    let mut i: u64 = 0;
+    while i < m {
+        let ca = ld8(a + i); let cb = ld8(b + i);
+        if ca < cb { return 1; }
+        if ca > cb { return 2; }
+        i = i + 1;
+    }
+    if al < bl { 1 } else if al > bl { 2 } else { 0 }
+}
+fn write_all(fd: u64, ptr: u64, len: u64) -> u64 {
+    let mut off: u64 = 0;
+    while off < len {
+        let n = sx_syscall6(SYS_WRITE, fd, ptr + off, len - off, 0, 0, 0);
+        if n == NEG_EINTR { off = off; }
+        else if n >= NEG_SIGN || n == 0 { return 1; }
+        else { off = off + n; }
+    }
+    0
+}
+fn eq4(a: u64, b0: u64, b1: u64, b2: u64, b3: u64) -> u64 {
+    if ld8(a) == b0 && ld8(a + 1) == b1 && ld8(a + 2) == b2 && ld8(a + 3) == b3 { 1 } else { 0 }
+}
+fn is_skip_dir(name: u64, n: u64) -> u64 {
+    if n == 1 && ld8(name) == 46 { return 1; }
+    if n == 2 && ld8(name) == 46 && ld8(name + 1) == 46 { return 1; }
+    if n == 4 && eq4(name, 46, 103, 105, 116) == 1 { return 1; }
+    if n == 6 && eq4(name, 116, 97, 114, 103) == 1 && ld8(name + 4) == 101 && ld8(name + 5) == 116 { return 1; }
+    if n == 12 && eq4(name, 110, 111, 100, 101) == 1 && eq4(name + 4, 95, 109, 111, 100) == 1 && eq4(name + 8, 117, 108, 101, 115) == 1 { return 1; }
+    0
+}
+fn ends_with_rs(name: u64, n: u64) -> u64 {
+    if n >= 4 && ld8(name + n - 3) == 46 && ld8(name + n - 2) == 114 && ld8(name + n - 1) == 115 { 1 } else { 0 }
+}
+fn push_dir(arena: u64, dir_path: u64, dlen: u64, name: u64, nlen: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let cnt = sx_mem_load_u64(st + ST_DCOUNT);
+    let used = sx_mem_load_u64(st + ST_DPOOL);
+    let is_dot = if dlen == 1 && ld8(dir_path) == 46 { 1 } else { 0 };
+    let need = if is_dot == 1 { nlen + 1 } else { dlen + 1 + nlen + 1 };
+    if cnt >= DIR_MAX || used + need > DIR_POOL_CAP || need > CUR_CAP {
+        let _ = sx_mem_store_u64(st + ST_ERR, 1); return 1;
+    }
+    let dst = arena + DIR_POOL_OFF + used;
+    let mut p: u64 = 0;
+    if is_dot == 0 {
+        p = put_slice(dst, DIR_POOL_CAP - used, p, dir_path, dlen);
+        p = put8(dst, DIR_POOL_CAP - used, p, 47);
+    }
+    p = put_slice(dst, DIR_POOL_CAP - used, p, name, nlen);
+    let _ = st8(dst + p, 0);
+    let _ = sx_mem_store_u64(arena + DIR_OFFS_OFF + cnt * 8, (used << 16) | p);
+    let _ = sx_mem_store_u64(st + ST_DCOUNT, cnt + 1);
+    let _ = sx_mem_store_u64(st + ST_DPOOL, used + p + 1);
+    0
+}
+fn record_fail(arena: u64, path: u64, plen: u64, lines: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let cnt = sx_mem_load_u64(st + ST_FCOUNT);
+    let used = sx_mem_load_u64(st + ST_FPOOL);
+    if cnt >= FAIL_MAX || used + plen > FAIL_POOL_CAP { let _ = sx_mem_store_u64(st + ST_ERR, 1); return 1; }
+    let _ = put_slice(arena + FAIL_POOL_OFF, FAIL_POOL_CAP, used, path, plen);
+    let _ = sx_mem_store_u64(arena + FAIL_META_OFF + cnt * 8, (used << 16) | plen);
+    let _ = sx_mem_store_u64(arena + FAIL_CNT_OFF + cnt * 8, lines);
+    let _ = sx_mem_store_u64(st + ST_FCOUNT, cnt + 1);
+    let _ = sx_mem_store_u64(st + ST_FPOOL, used + plen);
+    0
+}
+// Matches Python open('rb') line iteration: split on '\n', count final unterminated chunk.
+fn count_rs_lines(arena: u64, path: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let fd = sx_syscall6(SYS_OPENAT, AT_FDCWD, path, O_RDONLY_CLOEXEC | O_NOFOLLOW_BIT, 0, 0, 0);
+    if fd >= NEG_SIGN { let _ = sx_mem_store_u64(st + ST_ERR, 1); return 0; }
+    let buf = arena + READ_OFF;
+    let mut lines: u64 = 0; let mut total: u64 = 0; let mut last: u64 = 0; let mut done: u64 = 0;
+    while done == 0 {
+        let n = sx_syscall6(SYS_READ, fd, buf, READ_CAP, 0, 0, 0);
+        if n == NEG_EINTR { done = 0; }
+        else if n >= NEG_SIGN { let _ = sx_mem_store_u64(st + ST_ERR, 1); let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0); return 0; }
+        else if n == 0 { done = 1; }
+        else {
+            total = total + n;
+            let mut i: u64 = 0;
+            while i < n { if ld8(buf + i) == 10 { lines = lines + 1; } i = i + 1; }
+            last = ld8(buf + n - 1);
+        }
+    }
+    let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    if total > 0 && last != 10 { lines = lines + 1; }
+    lines
+}
+fn check_rs_file(arena: u64, dir_path: u64, dlen: u64, name: u64, nlen: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let dst = arena + CUR_OFF;
+    let is_dot = if dlen == 1 && ld8(dir_path) == 46 { 1 } else { 0 };
+    let need = if is_dot == 1 { nlen + 1 } else { dlen + 1 + nlen + 1 };
+    if need > CUR_CAP { let _ = sx_mem_store_u64(st + ST_ERR, 1); return 1; }
+    let mut p: u64 = 0;
+    if is_dot == 0 {
+        p = put_slice(dst, CUR_CAP, p, dir_path, dlen);
+        p = put8(dst, CUR_CAP, p, 47);
+    }
+    p = put_slice(dst, CUR_CAP, p, name, nlen);
+    let _ = st8(dst + p, 0);
+    let lines = count_rs_lines(arena, dst);
+    if sx_mem_load_u64(st + ST_ERR) != 0 { return 1; }
+    if lines > LIMIT_LINES { return record_fail(arena, dst, p, lines); }
+    0
+}
+fn probe_is_dir(dirfd: u64, name: u64) -> u64 {
+    let fd = sx_syscall6(SYS_OPENAT, dirfd, name, O_DIR_CLOEXEC | O_NOFOLLOW_BIT, 0, 0, 0);
+    if fd >= NEG_SIGN { return 0; }
+    let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    1
+}
+fn scan_dir(arena: u64, dir_path: u64, dlen: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let dfd = sx_syscall6(SYS_OPENAT, AT_FDCWD, dir_path, O_DIR_CLOEXEC | O_NOFOLLOW_BIT, 0, 0, 0);
+    if dfd >= NEG_SIGN { let _ = sx_mem_store_u64(st + ST_ERR, 1); return 1; }
+    let dbuf = arena + DENTS_OFF;
+    let mut done: u64 = 0;
+    while done == 0 {
+        let nr = sx_syscall6(SYS_GETDENTS64, dfd, dbuf, DENTS_CAP, 0, 0, 0);
+        if nr == NEG_EINTR { done = 0; }
+        else if nr >= NEG_SIGN { let _ = sx_mem_store_u64(st + ST_ERR, 1); let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0); return 1; }
+        else if nr == 0 { done = 1; }
+        else {
+            let mut off: u64 = 0;
+            while off < nr && sx_mem_load_u64(st + ST_ERR) == 0 {
+                let rec = dbuf + off;
+                let reclen = ld16(rec + 16);
+                if reclen < 20 || off + reclen > nr { let _ = sx_mem_store_u64(st + ST_ERR, 1); let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0); return 1; }
+                let dtype = ld8(rec + 18);
+                let name = rec + 19;
+                let nlen = cstr_len(name, reclen - 19);
+                if is_skip_dir(name, nlen) == 0 {
+                    let is_dir = if dtype == DT_DIR { 1 } else if dtype == DT_UNKNOWN { probe_is_dir(dfd, name) } else { 0 };
+                    if is_dir == 1 { let _ = push_dir(arena, dir_path, dlen, name, nlen); }
+                    else if (dtype == DT_REG || dtype == DT_UNKNOWN) && ends_with_rs(name, nlen) == 1 {
+                        let _ = check_rs_file(arena, dir_path, dlen, name, nlen);
+                    }
+                }
+                off = off + reclen;
+            }
+            if sx_mem_load_u64(st + ST_ERR) != 0 { done = 1; }
+        }
+    }
+    let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0);
+    sx_mem_load_u64(st + ST_ERR)
+}
+fn emit_fails(arena: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let cnt = sx_mem_load_u64(st + ST_FCOUNT);
+    let pool = arena + FAIL_POOL_OFF;
+    let meta = arena + FAIL_META_OFF;
+    let cnts = arena + FAIL_CNT_OFF;
+    let mut a: u64 = 1;
+    while a < cnt {
+        let km = sx_mem_load_u64(meta + a * 8);
+        let kc = sx_mem_load_u64(cnts + a * 8);
+        let mut j = a; let mut done: u64 = 0;
+        while j > 0 && done == 0 {
+            let pm = sx_mem_load_u64(meta + (j - 1) * 8);
+            if cmp_bytes(pool + (pm >> 16), pm & 65535, pool + (km >> 16), km & 65535) == 2 {
+                let _ = sx_mem_store_u64(meta + j * 8, pm);
+                let _ = sx_mem_store_u64(cnts + j * 8, sx_mem_load_u64(cnts + (j - 1) * 8));
+                j = j - 1;
+            } else { done = 1; }
+        }
+        let _ = sx_mem_store_u64(meta + j * 8, km);
+        let _ = sx_mem_store_u64(cnts + j * 8, kc);
+        a = a + 1;
+    }
+    let out = arena + OUT_OFF;
+    let mut i: u64 = 0;
+    while i < cnt {
+        let m = sx_mem_load_u64(meta + i * 8);
+        let l = sx_mem_load_u64(cnts + i * 8);
+        let mut p = put_slice(out, OUT_CAP, 0, pool + (m >> 16), m & 65535);
+        p = put8(out, OUT_CAP, p, 58); p = put8(out, OUT_CAP, p, 32);
+        p = put_u64(out, OUT_CAP, p, l);
+        // " lines (limit 500); split this module\n"
+        p = put4(out, OUT_CAP, p, 32, 108, 105, 110); p = put4(out, OUT_CAP, p, 101, 115, 32, 40);
+        p = put4(out, OUT_CAP, p, 108, 105, 109, 105); p = put4(out, OUT_CAP, p, 116, 32, 53, 48);
+        p = put4(out, OUT_CAP, p, 48, 41, 59, 32); p = put4(out, OUT_CAP, p, 115, 112, 108, 105);
+        p = put4(out, OUT_CAP, p, 116, 32, 116, 104); p = put4(out, OUT_CAP, p, 105, 115, 32, 109);
+        p = put4(out, OUT_CAP, p, 111, 100, 117, 108); p = put8(out, OUT_CAP, p, 101); p = put8(out, OUT_CAP, p, 10);
+        let _ = write_all(1, out, p);
+        i = i + 1;
+    }
+    if cnt > 0 { 1 } else { 0 }
+}
+
+fn main() -> i64 {
+    let arena = sx_syscall6(SYS_MMAP, 0, ARENA_SIZE, PROT_RW, MAP_PRIV_ANON, NEG_ONE, 0);
+    if arena >= NEG_SIGN { return 2; }
+    let st = arena + STAT_OFF;
+    let mut k: u64 = 0;
+    while k < 40 { let _ = sx_mem_store_u64(st + k, 0); k = k + 8; }
+    let _ = st8(arena + DIR_POOL_OFF, 46); let _ = st8(arena + DIR_POOL_OFF + 1, 0);
+    let _ = sx_mem_store_u64(arena + DIR_OFFS_OFF, 1);
+    let _ = sx_mem_store_u64(st + ST_DPOOL, 2);
+    let _ = sx_mem_store_u64(st + ST_DCOUNT, 1);
+    let mut head: u64 = 0;
+    while head < sx_mem_load_u64(st + ST_DCOUNT) && sx_mem_load_u64(st + ST_ERR) == 0 {
+        let meta = sx_mem_load_u64(arena + DIR_OFFS_OFF + head * 8);
+        let _ = scan_dir(arena, arena + DIR_POOL_OFF + (meta >> 16), meta & 65535);
+        head = head + 1;
+    }
+    if sx_mem_load_u64(st + ST_ERR) != 0 { return 2; }
+    if emit_fails(arena) != 0 { return 1; }
+    0
+}
