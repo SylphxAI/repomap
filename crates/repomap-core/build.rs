@@ -30,30 +30,28 @@ fn verify(compiler: PathBuf, out: &std::path::Path, source: &str) {
 }
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(repomap_silex_native)");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-env-changed=SILEXC");
     println!("cargo:rerun-if-changed=graph.lock");
     let mut lock = String::new();
-    for path in SOURCES.map(String::from).into_iter().chain([format!("native/{LIBRARY}"), format!("native/{SHIM}")]) {
+    for path in SOURCES.map(String::from).into_iter().chain([format!("native/{SHIM}")]) {
         println!("cargo:rerun-if-changed={path}");
         lock.push_str(&format!("{:x}  {path}\n", Sha256::digest(fs::read(&path).unwrap())));
     }
     assert_eq!(lock, include_str!("graph.lock").replace("\r\n", "\n"), "regenerate the graph with silexc");
     let source = SOURCES.map(|path| fs::read_to_string(path).unwrap().replace("\r\n", "\n")).concat();
-    let native = env::var("TARGET").unwrap() == "x86_64-unknown-linux-gnu";
-    if let Some(compiler) = env::var_os("SILEXC") {
-        assert!(native, "graph TV requires x86_64 Linux GNU");
+    let target_ok = env::var("TARGET").unwrap() == "x86_64-unknown-linux-gnu";
+    let use_native = if let Some(compiler) = env::var_os("SILEXC") {
+        assert!(target_ok, "graph TV requires x86_64 Linux GNU");
+        fs::copy(format!("native/{SHIM}"), out.join(SHIM)).unwrap();
         verify(compiler.into(), &out, &source);
-        for file in [LIBRARY, SHIM] {
-            assert!(fs::read(out.join(file)).unwrap() == fs::read(format!("native/{file}")).unwrap(), "{file} drift");
-        }
-    } else if native {
-        for file in [LIBRARY, SHIM] {
-            fs::copy(format!("native/{file}"), out.join(file)).unwrap();
-        }
-    }
+        true
+    } else {
+        false
+    };
     let mut code = String::new();
-    if native {
+    if use_native {
         println!("cargo:rustc-link-search=native={}", out.display());
         code.push_str("mod abi { include!(\"librepomap_graph.rs\"); }\n");
     }
@@ -69,7 +67,7 @@ fn main() {
         } else {
             assert!(!header.contains("requires"), "unexpected ABI precondition");
         }
-        if native {
+        if use_native {
             // SAFETY: pinned SysV shim and archive, u64 scalars only, no pointers,
             // total functions with the sole requires clause checked above.
             let args = names.join(", ");
@@ -80,39 +78,34 @@ fn main() {
         }
     }
     fs::write(out.join("kernels.rs"), code).unwrap();
-    build_policy(&out, native);
+    build_policy(&out, target_ok);
 }
 
 const POLICY_SRC: &str = "src/score/kernels.sx";
 const POLICY_LIB: &str = "librepomap_policy.a";
 const POLICY_SHIM: &str = "librepomap_policy.rs";
 
-fn build_policy(out: &std::path::Path, native: bool) {
+fn build_policy(out: &std::path::Path, target_ok: bool) {
     println!("cargo:rerun-if-changed=policy.lock");
     let mut lock = String::new();
-    for path in [POLICY_SRC.to_owned(), format!("native/{POLICY_LIB}"), format!("native/{POLICY_SHIM}")] {
+    for path in [POLICY_SRC.to_owned(), format!("native/{POLICY_SHIM}")] {
         println!("cargo:rerun-if-changed={path}");
         lock.push_str(&format!("{:x}  {path}\n", Sha256::digest(fs::read(&path).unwrap())));
     }
     assert_eq!(lock, include_str!("policy.lock").replace("\r\n", "\n"), "regenerate policy kernels with silexc");
-    if native {
-        for file in [POLICY_LIB, POLICY_SHIM] {
-            fs::copy(format!("native/{file}"), out.join(file)).unwrap();
-        }
+    if target_ok {
         if let Some(compiler) = env::var_os("SILEXC") {
             let run = Command::new(&compiler)
                 .args(["build", POLICY_SRC, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "--cas-dir"])
                 .arg(out.join("policy-cas"))
                 .arg("-o")
-                .arg(out.join("check_policy.a"))
+                .arg(out.join(POLICY_LIB))
                 .output()
                 .expect("run silexc on policy");
             let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
             assert!(run.status.success() && log.contains("proved=19, tv=5/5(structural=0)"), "{log}");
-            assert!(
-                fs::read(out.join("check_policy.a")).unwrap() == fs::read(format!("native/{POLICY_LIB}")).unwrap(),
-                "{POLICY_LIB} drift"
-            );
+            println!("cargo:rustc-link-search=native={}", out.display());
+            println!("cargo:rustc-cfg=repomap_silex_native");
         }
     }
 }

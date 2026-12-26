@@ -18,7 +18,7 @@ pub mod index;
 mod kernels {
     include!(concat!(env!("OUT_DIR"), "/kernels.rs"));
 }
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(repomap_silex_native)]
 #[allow(dead_code, unused_unsafe)]
 mod policy_abi {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/librepomap_policy.rs"));
@@ -26,12 +26,12 @@ mod policy_abi {
 pub(crate) mod policy_kernels {
     #[inline]
     pub(crate) fn color_tier(score: u32) -> u64 {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(repomap_silex_native)]
         // SAFETY: pinned SysV Silex staticlib, pure u64 scalar, total with zero preconditions.
         unsafe {
             crate::policy_abi::repomap_policy_color_tier(u64::from(score))
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        #[cfg(not(repomap_silex_native))]
         {
             if score >= 85 {
                 4
@@ -48,12 +48,12 @@ pub(crate) mod policy_kernels {
     }
     #[inline]
     pub(crate) fn clamp_points(score: u32, max_points: u32) -> u32 {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(repomap_silex_native)]
         // SAFETY: pinned SysV Silex staticlib, pure u64 scalars, total with zero preconditions.
         unsafe {
             crate::policy_abi::repomap_policy_clamp_points(u64::from(score), u64::from(max_points)) as u32
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        #[cfg(not(repomap_silex_native))]
         {
             score.min(max_points)
         }
@@ -61,36 +61,36 @@ pub(crate) mod policy_kernels {
     #[inline]
     pub(crate) fn badge_width(char_len: usize) -> u32 {
         assert!(char_len <= 1024);
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(repomap_silex_native)]
         // SAFETY: pinned SysV Silex staticlib, pure u64 scalar, char_len <= 1024 checked above.
         unsafe {
             crate::policy_abi::repomap_policy_badge_width(char_len as u64) as u32
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        #[cfg(not(repomap_silex_native))]
         {
             (((char_len as u64 * 13) + 1) / 2 + 10) as u32
         }
     }
     #[inline]
     pub(crate) fn valid_replacement(repl_len: usize, has_nul: bool) -> bool {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(repomap_silex_native)]
         // SAFETY: pinned SysV Silex staticlib, pure u64 scalars, has_nul in {0, 1}.
         unsafe {
             crate::policy_abi::repomap_policy_valid_replacement(repl_len as u64, u64::from(has_nul)) == 1
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        #[cfg(not(repomap_silex_native))]
         {
             repl_len > 0 && repl_len <= 1_000_000 && !has_nul
         }
     }
     #[inline]
     pub(crate) fn valid_byte_range(start: usize, end: usize, source_len: usize) -> bool {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(repomap_silex_native)]
         // SAFETY: pinned SysV Silex staticlib, pure u64 scalars, total with zero preconditions.
         unsafe {
             crate::policy_abi::repomap_policy_valid_byte_range(start as u64, end as u64, source_len as u64) == 1
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        #[cfg(not(repomap_silex_native))]
         {
             start <= end && end <= source_len
         }
