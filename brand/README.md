@@ -169,6 +169,7 @@ tile). Below 16 px, use the favicon files rather than the symbol.
 | Docs header logo (`docs/.vitepress/config.ts`, `themeConfig.logo`) | `docs/public/logo.svg` ← `svg/repomap-symbol-on-dark.svg` |
 | The `.mcpb` bundle icon (`.github/workflows/release.yml`, `mcpb-icon`) | `docs/public/icon.png` ← `app-icon/icon-512.png` |
 | Docs favicon | `docs/public/favicon.ico` ← `favicon/favicon.ico`; `docs/public/favicon.svg` ← `favicon/favicon.svg` |
+| Docs Apple touch icon | `docs/public/apple-touch-icon.png` ← `app-icon/apple-touch-icon-180.png` |
 | Docs theme colours | `docs/.vitepress/theme/custom.css` imports `brand/tokens.css` and reads `--brand-color-*` |
 | Docs browser-chrome colour | `docs/.vitepress/config.ts` reads `brand/tokens.json` |
 
