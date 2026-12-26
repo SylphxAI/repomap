@@ -1,0 +1,8 @@
+# Enforce LF line endings for SHA-256-locked Silex sources, ABI shims, and lockfiles.
+*.sx text eol=lf
+*.rs.abi text eol=lf
+*.lock text eol=lf
+*.a binary
+*.o binary
+*.so binary
+*.sxcert binary
