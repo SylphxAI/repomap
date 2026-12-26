@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Reproducible verifier for Repomap pure-Silex PageRank/pack/hash kernel (120,000 live .so checks)."""
+
+import ctypes, os, random, subprocess, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "rank_pack.sx")
+SILEXC = os.environ.get("SILEXC", "/work/bin/silexc-v2")
+FNV_PRIME = 1099511628211
+U64_MASK = (1 << 64) - 1
+
+
+def main():
+    rng = random.Random(0x2E90_449_2026)
+    with tempfile.TemporaryDirectory() as td:
+        lib_a = os.path.join(td, "librm.a")
+        lib_so = os.path.join(td, "librm.so")
+        wasm = os.path.join(td, "rm.wasm")
+        bin_p = os.path.join(td, "rm.bin")
+        cert = os.path.join(td, "rm.sxcert")
+
+        print(subprocess.run([SILEXC, "build", SRC, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "-o", lib_a], text=True, capture_output=True, check=True).stdout.strip())
+        print(subprocess.run([SILEXC, "build", SRC, "--target", "wasm32-unknown-unknown", "--prove", "--tv", "-o", wasm], text=True, capture_output=True, check=True).stdout.strip())
+        print(subprocess.run([SILEXC, "wcet", SRC, "--fn", "rm_symbol_score", "--target", "x86_64-linux", "--json"], text=True, capture_output=True, check=True).stdout.strip())
+        subprocess.run([SILEXC, "cert", "emit", SRC, "--target", "x86_64-linux", "--artifact-out", bin_p, "-o", cert], check=True)
+        print(subprocess.run([SILEXC, "cert", "verify", bin_p, "--cert", cert, "--json"], text=True, capture_output=True, check=True).stdout.strip())
+        subprocess.run(["gcc", "-shared", "-nostdlib", "-Wl,--whole-archive", lib_a, "-Wl,--no-whole-archive", "-o", lib_so], check=True)
+
+        lib = ctypes.CDLL(lib_so)
+        u64 = ctypes.c_uint64
+        b = lambda name, k: setattr(getattr(lib, name), "argtypes", [u64]*k) or setattr(getattr(lib, name), "restype", u64) or getattr(lib, name)
+        f_tp, f_co, f_up, f_cv = b("rm_pr_teleport",2), b("rm_pr_contrib",3), b("rm_pr_update",3), b("rm_pr_converged",3)
+        f_ss, f_tf, f_pa, f_br = b("rm_symbol_score",4), b("rm_tokens_fit",3), b("rm_pack_accept",5), b("rm_budget_remaining",2)
+        f_et, f_pn, f_tr, f_fnv = b("rm_estimate_tokens",1), b("rm_path_sep_norm",1), b("rm_is_traversal_pair",2), b("rm_fnv1a_step",2)
+
+        total = 0
+        for _ in range(10_000):
+            dm, nc = rng.randrange(0, 1_000_001), rng.randrange(1, 10_000_001)
+            assert f_tp(dm, nc) == (1_000_000 - dm) // nc
+            rk, osum = rng.randrange(0, 1_000_000_001), rng.randrange(1, 100_000_001)
+            ew = rng.randrange(0, osum + 1)
+            assert f_co(rk, ew, osum) == (rk * ew) // osum
+            bm, inc = rng.randrange(0, 1_000_001), rng.randrange(0, 10_000_001)
+            assert f_up(bm, dm, inc) == bm + (dm * inc) // 1_000_000
+            om, nm, ep = rng.randrange(0, 10_000_001), rng.randrange(0, 10_000_001), rng.randrange(0, 1000)
+            assert f_cv(om, nm, ep) == int(abs(nm - om) <= ep)
+            pm, mm, it, pen = rng.randrange(0, 10_000_001), rng.randrange(0, 10_000_001), rng.randrange(0, 2), rng.randrange(0, 10_001)
+            g = pm + mm
+            assert f_ss(pm, mm, it, pen) == (g - (g * pen) // 10_000 if it else g)
+            u, tok, bud = rng.randrange(0, 100_000), rng.randrange(0, 10_000), rng.randrange(0, 100_000)
+            assert f_tf(u, tok, bud) == int(tok > 0 and u <= bud and tok <= bud - u)
+            sc, ms = rng.randrange(0, 1000), rng.randrange(0, 1000)
+            assert f_pa(u, tok, bud, sc, ms) == int(sc >= ms and tok > 0 and u <= bud and tok <= bud - u)
+            assert f_br(bud, u) == max(0, bud - u)
+            bl = rng.randrange(0, 1_000_000_001)
+            assert f_et(bl) == (0 if bl == 0 else ((bl - 1) // 4) + 1)
+            bv = rng.randrange(0, 256)
+            assert f_pn(bv) == (47 if bv == 92 else bv)
+            b0, b1 = rng.randrange(0, 256), rng.randrange(0, 256)
+            assert f_tr(b0, b1) == int((b0 == 46 and b1 == 46) or b0 == 0 or b1 == 0)
+            h64 = rng.randrange(0, 1 << 64)
+            norm = 47 if bv == 92 else bv
+            assert f_fnv(h64, bv) == (((h64 ^ norm) * FNV_PRIME) & U64_MASK)
+            total += 12
+
+        print(f"REPOMAP_SILEX_PARITY_OK checks={total} fns=12")
+
+
+if __name__ == "__main__":
+    main()

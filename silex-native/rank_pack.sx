@@ -1,0 +1,166 @@
+// Pure Silex fixed-point PageRank symbol scorer (micro-units, 1.0 = 1_000_000),
+// token-budget packer, and canonical path hash for Repomap. Zero float drift.
+
+// 1. PageRank teleport base: ((1_000_000 - damping_mu) / node_count).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_pr_teleport(damping_mu: u64, node_count: u64) -> u64
+    requires { damping_mu <= 1000000 && node_count >= 1 && node_count <= 10000000 }
+    ensures { result <= 1000000 }
+{
+    (1000000 - damping_mu) / node_count
+}
+
+// 2. Weighted edge PageRank contribution: floor(rank_mu * edge_w / out_w_sum).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_pr_contrib(rank_mu: u64, edge_w: u64, out_w_sum: u64) -> u64
+    requires { rank_mu <= 1000000000 && edge_w <= out_w_sum && out_w_sum >= 1 && out_w_sum <= 100000000 }
+    ensures { result <= rank_mu }
+{
+    let q = (rank_mu * edge_w) / out_w_sum;
+    if q <= rank_mu { q } else { rank_mu }
+}
+
+// 3. Single-node PageRank update in micro-units (capped to 10_000_000).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_pr_update(base_mu: u64, damping_mu: u64, incoming_mu: u64) -> u64
+    requires { base_mu <= 1000000 && damping_mu <= 1000000 && incoming_mu <= 10000000 }
+    ensures { result >= base_mu && result <= base_mu + incoming_mu }
+{
+    base_mu + (damping_mu * incoming_mu) / 1000000
+}
+
+// 4. L1 convergence predicate (|new_mu - old_mu| <= eps_mu).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_pr_converged(old_mu: u64, new_mu: u64, eps_mu: u64) -> u64
+    ensures {
+        result <= 1
+            && (old_mu == new_mu => result == 1)
+    }
+{
+    let diff = if new_mu >= old_mu { new_mu - old_mu } else { old_mu - new_mu };
+    if diff <= eps_mu { 1 } else { 0 }
+}
+
+// 5. Composite symbol ranking score blending PageRank, lexical match, and test-file demotion.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_symbol_score(pr_mu: u64, match_mu: u64, is_test: u64, test_penalty_bps: u64) -> u64
+    requires { pr_mu <= 10000000 && match_mu <= 10000000 && test_penalty_bps <= 10000 }
+    ensures { result <= pr_mu + match_mu }
+{
+    let gross = pr_mu + match_mu;
+    if is_test != 0 {
+        gross - (gross * test_penalty_bps) / 10000
+    } else {
+        gross
+    }
+}
+
+// 6. Overflow-safe token-budget fit predicate.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_tokens_fit(used: u64, item_tokens: u64, budget: u64) -> u64
+    ensures {
+        result <= 1
+            && (used > budget => result == 0)
+            && (item_tokens == 0 => result == 0)
+    }
+{
+    if item_tokens == 0 || used > budget {
+        return 0;
+    }
+    if item_tokens <= budget - used { 1 } else { 0 }
+}
+
+// 7. Token-budget packing admission (fits budget AND clears score threshold).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_pack_accept(used: u64, item_tokens: u64, budget: u64, score: u64, min_score: u64) -> u64
+    ensures {
+        result <= 1
+            && (score < min_score => result == 0)
+            && (used > budget => result == 0)
+            && (item_tokens == 0 => result == 0)
+    }
+{
+    if score < min_score || item_tokens == 0 || used > budget {
+        return 0;
+    }
+    if item_tokens <= budget - used { 1 } else { 0 }
+}
+
+// 8. Remaining token budget (saturating at 0).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_budget_remaining(budget: u64, used: u64) -> u64
+    ensures { result <= budget && (used >= budget => result == 0) }
+{
+    if used >= budget { 0 } else { budget - used }
+}
+
+// 9. Fast conservative token count estimate: ceil(byte_len / 4).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_estimate_tokens(byte_len: u64) -> u64
+    requires { byte_len <= 1000000000 }
+    ensures { (byte_len == 0 => result == 0) && (byte_len > 0 => result >= 1) }
+{
+    if byte_len == 0 {
+        0
+    } else {
+        ((byte_len - 1) / 4) + 1
+    }
+}
+
+// 10. Canonical path separator normalizer ('\\' -> '/').
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_path_sep_norm(b: u64) -> u64
+    ensures {
+        (b == 92 => result == 47)
+            && (b != 92 => result == b)
+    }
+{
+    if b == 92 { 47 } else { b }
+}
+
+// 11. Path traversal guard rejecting ".." and NUL bytes.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_is_traversal_pair(b0: u64, b1: u64) -> u64
+    ensures {
+        result <= 1
+            && ((b0 == 46 && b1 == 46) => result == 1)
+            && ((b0 == 0 || b1 == 0) => result == 1)
+    }
+{
+    if (b0 == 46 && b1 == 46) || b0 == 0 || b1 == 0 {
+        1
+    } else {
+        0
+    }
+}
+
+// 12. Canonical 64-bit FNV-1a path hash step (wraps cleanly with prime 0x100000001b3).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn rm_fnv1a_step(hash: u64, byte_val: u64) -> u64 {
+    let norm = rm_path_sep_norm(byte_val & 255);
+    wrapping_mul_u64(hash ^ norm, 1099511628211)
+}
