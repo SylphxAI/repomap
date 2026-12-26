@@ -1,0 +1,11 @@
+name = "repomap-edge-sx"
+version = "0.1.0"
+edition = "2026"
+target = "x86_64-linux-static-nolibc"
+entry = "rm_main.sx"
+sources = ["rm_sys.sx", "rm_http.sx", "rm_main.sx"]
+external_stdlib = ["sys/linux_syscall.sx"]
+verify = "verify_repomap_edge.py"
+profile = "release"
+max_elf_bytes = 32768
+max_loc_per_file = 450
