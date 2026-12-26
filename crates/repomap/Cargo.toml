@@ -12,7 +12,7 @@ readme.workspace = true
 documentation.workspace = true
 keywords.workspace = true
 categories.workspace = true
-include = ["src/**", "assets/**", "LICENSE"]
+include = ["build.rs", "src/**", "assets/**", "LICENSE"]
 
 [[bin]]
 name = "repomap"
