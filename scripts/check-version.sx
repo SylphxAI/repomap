@@ -1,0 +1,395 @@
+// Pure-Silex standalone zero-libc, zero-Bun/Node static x86-64 ELF64 binary.
+// Replaces scripts/check-version.ts: asserts every package/server/Cargo manifest
+// agrees with packages/repomap/package.json's version.
+
+const SYS_READ: u64 = 0;
+const SYS_WRITE: u64 = 1;
+const SYS_CLOSE: u64 = 3;
+const SYS_MMAP: u64 = 9;
+const SYS_GETDENTS64: u64 = 217;
+const SYS_OPENAT: u64 = 257;
+
+const AT_FDCWD: u64 = 18446744073709551516;
+const NEG_ONE: u64 = 18446744073709551615;
+const NEG_SIGN: u64 = 9223372036854775808;
+const NEG_EINTR: u64 = 18446744073709551612;
+const O_RDONLY_CLOEXEC: u64 = 524288;
+const O_DIR_CLOEXEC: u64 = 589824;
+const PROT_RW: u64 = 3;
+const MAP_PRIV_ANON: u64 = 34;
+
+const ARENA_SIZE: u64 = 2097152;
+const FILE_OFF: u64 = 0;
+const FILE_CAP: u64 = 524288;
+const DENTS_OFF: u64 = 524288;
+const DENTS_CAP: u64 = 65536;
+const WANT_OFF: u64 = 589824;
+const GOT_OFF: u64 = 593920;
+const KEY_OFF: u64 = 598016;
+const PATH_OFF: u64 = 602112;
+const PATH_CAP: u64 = 4096;
+const ERR_OFF: u64 = 606208;
+const ERR_CAP: u64 = 65536;
+const OUT_OFF: u64 = 671744;
+const OUT_CAP: u64 = 8192;
+const TMP_OFF: u64 = 679936;
+const STAT_OFF: u64 = 688128;
+
+const ST_WANT: u64 = 0;
+const ST_ERR: u64 = 8;
+const ST_BAD: u64 = 16;
+
+fn sx_syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_load_u32(addr: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_load_u64(addr: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_store_u32(addr: u64, val: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_store_u64(addr: u64, val: u64) -> u64 { 18446744073709551578 }
+
+fn ld8(addr: u64) -> u64 { (sx_mem_load_u32(addr & 18446744073709551612) >> ((addr & 3) * 8)) & 255 }
+fn st8(addr: u64, val: u64) -> u64 {
+    let al = addr & 18446744073709551612; let sh = (addr & 3) * 8; let mk = 255 << sh;
+    sx_mem_store_u32(al, (sx_mem_load_u32(al) & (4294967295 ^ mk)) | ((val & 255) << sh))
+}
+fn ld16(addr: u64) -> u64 { ld8(addr) | (ld8(addr + 1) << 8) }
+fn put8(buf: u64, cap: u64, pos: u64, ch: u64) -> u64 {
+    if pos < cap { let _ = st8(buf + pos, ch); return pos + 1; }
+    pos
+}
+fn put4(buf: u64, cap: u64, mut pos: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
+    pos = put8(buf, cap, pos, a); pos = put8(buf, cap, pos, b);
+    pos = put8(buf, cap, pos, c); put8(buf, cap, pos, d)
+}
+fn put_slice(buf: u64, cap: u64, mut pos: u64, src: u64, n: u64) -> u64 {
+    let mut i: u64 = 0;
+    while i < n && pos < cap { pos = put8(buf, cap, pos, ld8(src + i)); i = i + 1; }
+    pos
+}
+fn cstr_len(addr: u64, cap: u64) -> u64 {
+    let mut i: u64 = 0;
+    while i < cap && ld8(addr + i) != 0 { i = i + 1; }
+    i
+}
+fn eq_bytes(a: u64, al: u64, b: u64, bl: u64) -> u64 {
+    if al != bl { return 0; }
+    let mut i: u64 = 0;
+    while i < al { if ld8(a + i) != ld8(b + i) { return 0; } i = i + 1; }
+    1
+}
+fn is_ws(b: u64) -> u64 { if b == 32 || b == 9 || b == 10 || b == 13 { 1 } else { 0 } }
+fn write_all(fd: u64, ptr: u64, len: u64) -> u64 {
+    let mut off: u64 = 0;
+    while off < len {
+        let n = sx_syscall6(SYS_WRITE, fd, ptr + off, len - off, 0, 0, 0);
+        if n == NEG_EINTR { off = off; }
+        else if n >= NEG_SIGN || n == 0 { return 1; }
+        else { off = off + n; }
+    }
+    0
+}
+fn read_all_file(path: u64, dst: u64, cap: u64) -> u64 {
+    let fd = sx_syscall6(SYS_OPENAT, AT_FDCWD, path, O_RDONLY_CLOEXEC, 0, 0, 0);
+    if fd >= NEG_SIGN { return NEG_ONE; }
+    let mut off: u64 = 0; let mut done: u64 = 0;
+    while done == 0 {
+        if off + 1 >= cap { let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0); return NEG_ONE; }
+        let n = sx_syscall6(SYS_READ, fd, dst + off, (cap - 1) - off, 0, 0, 0);
+        if n == NEG_EINTR { done = 0; }
+        else if n >= NEG_SIGN { let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0); return NEG_ONE; }
+        else if n == 0 { done = 1; }
+        else { off = off + n; }
+    }
+    let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    let _ = st8(dst + off, 0);
+    off
+}
+
+fn check_eq(arena: u64, label: u64, llen: u64, got: u64, glen: u64) -> u64 {
+    let st = arena + STAT_OFF;
+    let wlen = sx_mem_load_u64(st + ST_WANT);
+    if eq_bytes(arena + WANT_OFF, wlen, got, glen) == 1 { return 0; }
+    let eb = arena + ERR_OFF;
+    let mut ep = sx_mem_load_u64(st + ST_ERR);
+    ep = put8(eb, ERR_CAP, ep, 32); ep = put8(eb, ERR_CAP, ep, 32);
+    ep = put_slice(eb, ERR_CAP, ep, label, llen);
+    ep = put8(eb, ERR_CAP, ep, 58); ep = put8(eb, ERR_CAP, ep, 32);
+    ep = put_slice(eb, ERR_CAP, ep, got, glen);
+    ep = put8(eb, ERR_CAP, ep, 10);
+    let _ = sx_mem_store_u64(st + ST_ERR, ep);
+    let _ = sx_mem_store_u64(st + ST_BAD, sx_mem_load_u64(st + ST_BAD) + 1);
+    1
+}
+
+fn skip_ws(j: u64, n: u64, mut i: u64) -> u64 {
+    while i < n && is_ws(ld8(j + i)) == 1 { i = i + 1; }
+    i
+}
+fn parse_jstr(j: u64, n: u64, mut i: u64, dst: u64, cap: u64, out_len: u64) -> u64 {
+    if i >= n || ld8(j + i) != 34 { return NEG_ONE; }
+    i = i + 1; let mut p: u64 = 0;
+    while i < n {
+        let b = ld8(j + i);
+        if b == 34 { let _ = sx_mem_store_u64(out_len, p); return i + 1; }
+        if b == 92 { if i + 1 >= n { return NEG_ONE; } p = put8(dst, cap, p, ld8(j + i + 1)); i = i + 2; }
+        else { p = put8(dst, cap, p, b); i = i + 1; }
+    }
+    NEG_ONE
+}
+fn skip_jval(j: u64, n: u64, mut i: u64, depth: u64) -> u64 {
+    if depth > 64 { return NEG_ONE; }
+    i = skip_ws(j, n, i);
+    if i >= n { return NEG_ONE; }
+    let b = ld8(j + i);
+    if b == 34 {
+        i = i + 1;
+        while i < n { let c = ld8(j + i); if c == 92 { i = i + 2; } else if c == 34 { return i + 1; } else { i = i + 1; } }
+        return NEG_ONE;
+    }
+    if b == 123 || b == 91 {
+        let endc = if b == 123 { 125 } else { 93 };
+        i = skip_ws(j, n, i + 1);
+        if i < n && ld8(j + i) == endc { return i + 1; }
+        let mut done: u64 = 0;
+        while done == 0 {
+            if b == 123 {
+                i = skip_jval(j, n, i, depth + 1); if i == NEG_ONE { return NEG_ONE; }
+                i = skip_ws(j, n, i); if i >= n || ld8(j + i) != 58 { return NEG_ONE; }
+                i = i + 1;
+            }
+            i = skip_jval(j, n, i, depth + 1); if i == NEG_ONE { return NEG_ONE; }
+            i = skip_ws(j, n, i); if i >= n { return NEG_ONE; }
+            if ld8(j + i) == 44 { i = i + 1; }
+            else if ld8(j + i) == endc { return i + 1; }
+            else { return NEG_ONE; }
+        }
+    }
+    while i < n {
+        let c = ld8(j + i);
+        if is_ws(c) == 1 || c == 44 || c == 125 || c == 93 { return i; }
+        i = i + 1;
+    }
+    i
+}
+
+// Find top-level key in JSON object starting at j[obj_s..n]; returns value start offset or NEG_ONE.
+fn json_find_key(j: u64, n: u64, obj_s: u64, key: u64, klen: u64, kbuf: u64, lp: u64) -> u64 {
+    let mut i = skip_ws(j, n, obj_s);
+    if i >= n || ld8(j + i) != 123 { return NEG_ONE; }
+    i = skip_ws(j, n, i + 1);
+    if i < n && ld8(j + i) == 125 { return NEG_ONE; }
+    let mut done: u64 = 0;
+    while done == 0 {
+        i = skip_ws(j, n, i);
+        i = parse_jstr(j, n, i, kbuf, 1024, lp);
+        if i == NEG_ONE { return NEG_ONE; }
+        let cur_l = sx_mem_load_u64(lp);
+        i = skip_ws(j, n, i);
+        if i >= n || ld8(j + i) != 58 { return NEG_ONE; }
+        i = skip_ws(j, n, i + 1);
+        if eq_bytes(kbuf, cur_l, key, klen) == 1 { return i; }
+        i = skip_jval(j, n, i, 1); if i == NEG_ONE { return NEG_ONE; }
+        i = skip_ws(j, n, i); if i >= n { return NEG_ONE; }
+        if ld8(j + i) == 44 { i = i + 1; } else { done = 1; }
+    }
+    NEG_ONE
+}
+
+fn check_pkg_json(arena: u64, path: u64, label: u64, llen: u64, check_dep: u64, check_opt: u64, check_srv: u64) -> u64 {
+    let buf = arena + FILE_OFF;
+    let flen = read_all_file(path, buf, FILE_CAP);
+    if flen == NEG_ONE { return 1; }
+    let t = arena + TMP_OFF + 512; let kbuf = arena + KEY_OFF; let lp = arena + STAT_OFF + 32;
+    // "version"
+    let vl = put4(t, 64, 0, 118, 101, 114, 115); let vl2 = put4(t, 64, vl, 105, 111, 110, 0) - 1;
+    let vs = json_find_key(buf, flen, 0, t, vl2, kbuf, lp);
+    if vs == NEG_ONE { return 1; }
+    if parse_jstr(buf, flen, vs, arena + GOT_OFF, 1024, lp) == NEG_ONE { return 1; }
+    let gl = sx_mem_load_u64(lp);
+    if check_opt == 1 {
+        let _ = put_slice(arena + WANT_OFF, 1024, 0, arena + GOT_OFF, gl);
+        let _ = sx_mem_store_u64(arena + STAT_OFF + ST_WANT, gl);
+        // "optionalDependencies"
+        let mut ol = put4(t, 64, 0, 111, 112, 116, 105); ol = put4(t, 64, ol, 111, 110, 97, 108);
+        ol = put4(t, 64, ol, 68, 101, 112, 101); ol = put4(t, 64, ol, 110, 100, 101, 110);
+        ol = put4(t, 64, ol, 99, 105, 101, 115);
+        let os_ = json_find_key(buf, flen, 0, t, ol, kbuf, lp);
+        if os_ == NEG_ONE || ld8(buf + os_) != 123 { return 1; }
+        let mut i = skip_ws(buf, flen, os_ + 1);
+        while i < flen && ld8(buf + i) != 125 {
+            i = parse_jstr(buf, flen, i, kbuf, 1024, lp); if i == NEG_ONE { return 1; }
+            let dlen = sx_mem_load_u64(lp);
+            i = skip_ws(buf, flen, i); if i >= flen || ld8(buf + i) != 58 { return 1; }
+            i = skip_ws(buf, flen, i + 1);
+            i = parse_jstr(buf, flen, i, arena + GOT_OFF, 1024, lp); if i == NEG_ONE { return 1; }
+            let _ = check_eq(arena, kbuf, dlen, arena + GOT_OFF, sx_mem_load_u64(lp));
+            i = skip_ws(buf, flen, i);
+            if i < flen && ld8(buf + i) == 44 { i = skip_ws(buf, flen, i + 1); }
+        }
+        return 0;
+    }
+    let _ = check_eq(arena, label, llen, arena + GOT_OFF, gl);
+    if check_dep == 1 {
+        // "dependencies" -> "@sylphx/repomap"
+        let mut dl = put4(t, 64, 0, 100, 101, 112, 101); dl = put4(t, 64, dl, 110, 100, 101, 110); dl = put4(t, 64, dl, 99, 105, 101, 115);
+        let ds = json_find_key(buf, flen, 0, t, dl, kbuf, lp);
+        let mut rl = put4(t, 64, 0, 64, 115, 121, 108); rl = put4(t, 64, rl, 112, 104, 120, 47);
+        rl = put4(t, 64, rl, 114, 101, 112, 111); rl = put4(t, 64, rl, 109, 97, 112, 0) - 1;
+        let dv = if ds != NEG_ONE { json_find_key(buf, flen, ds, t, rl, kbuf, lp) } else { NEG_ONE };
+        if dv != NEG_ONE && parse_jstr(buf, flen, dv, arena + GOT_OFF, 1024, lp) != NEG_ONE {
+            let mut l2 = put_slice(t + 64, 512, 0, label, llen);
+            l2 = put4(t + 64, 512, l2, 32, 100, 101, 112);
+            let _ = check_eq(arena, t + 64, l2, arena + GOT_OFF, sx_mem_load_u64(lp));
+        } else { let _ = check_eq(arena, label, llen, arena + GOT_OFF, 0); }
+    }
+    if check_srv == 1 {
+        // "packages"[0]."version"
+        let mut pl = put4(t, 64, 0, 112, 97, 99, 107); pl = put4(t, 64, pl, 97, 103, 101, 115);
+        let ps = json_find_key(buf, flen, 0, t, pl, kbuf, lp);
+        let elem = if ps != NEG_ONE && ld8(buf + ps) == 91 { skip_ws(buf, flen, ps + 1) } else { NEG_ONE };
+        let vl3 = put4(t, 64, 0, 118, 101, 114, 115); let vl4 = put4(t, 64, vl3, 105, 111, 110, 0) - 1;
+        let pv = if elem != NEG_ONE { json_find_key(buf, flen, elem, t, vl4, kbuf, lp) } else { NEG_ONE };
+        let l2 = put4(t + 64, 512, put_slice(t + 64, 512, 0, label, llen), 32, 112, 97, 99);
+        let l3 = put4(t + 64, 512, l2, 107, 97, 103, 101);
+        if pv != NEG_ONE && parse_jstr(buf, flen, pv, arena + GOT_OFF, 1024, lp) != NEG_ONE {
+            let _ = check_eq(arena, t + 64, l3, arena + GOT_OFF, sx_mem_load_u64(lp));
+        } else { let _ = check_eq(arena, t + 64, l3, arena + GOT_OFF, 0); }
+    }
+    0
+}
+
+fn scan_pkg_subdir(arena: u64, dir: u64, dlen: u64, check_dep: u64) -> u64 {
+    let dfd = sx_syscall6(SYS_OPENAT, AT_FDCWD, dir, O_DIR_CLOEXEC, 0, 0, 0);
+    if dfd >= NEG_SIGN { return 1; }
+    let dbuf = arena + DENTS_OFF; let mut done: u64 = 0;
+    while done == 0 {
+        let nr = sx_syscall6(SYS_GETDENTS64, dfd, dbuf, DENTS_CAP, 0, 0, 0);
+        if nr == NEG_EINTR { done = 0; }
+        else if nr >= NEG_SIGN { let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0); return 1; }
+        else if nr == 0 { done = 1; }
+        else {
+            let mut off: u64 = 0;
+            while off < nr {
+                let rec = dbuf + off; let reclen = ld16(rec + 16);
+                let name = rec + 19; let nlen = cstr_len(name, reclen - 19);
+                if !(nlen == 1 && ld8(name) == 46) && !(nlen == 2 && ld8(name) == 46 && ld8(name + 1) == 46) {
+                    let lbl = arena + PATH_OFF + 2048;
+                    let mut ll = put_slice(lbl, 1024, 0, dir, dlen);
+                    ll = put8(lbl, 1024, ll, 47); ll = put_slice(lbl, 1024, ll, name, nlen);
+                    let pp = arena + PATH_OFF;
+                    let mut pl = put_slice(pp, 1024, 0, lbl, ll);
+                    pl = put4(pp, 1024, pl, 47, 112, 97, 99); pl = put4(pp, 1024, pl, 107, 97, 103, 101);
+                    pl = put4(pp, 1024, pl, 46, 106, 115, 111); pl = put8(pp, 1024, pl, 110); let _ = st8(pp + pl, 0);
+                    if check_pkg_json(arena, pp, lbl, ll, check_dep, 0, 0) != 0 { let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0); return 1; }
+                }
+                off = off + reclen;
+            }
+        }
+    }
+    let _ = sx_syscall6(SYS_CLOSE, dfd, 0, 0, 0, 0, 0);
+    0
+}
+
+fn find_substr(buf: u64, n: u64, start: u64, pat: u64, m: u64) -> u64 {
+    let mut i = start;
+    while i + m <= n { if eq_bytes(buf + i, m, pat, m) == 1 { return i; } i = i + 1; }
+    NEG_ONE
+}
+
+fn check_cargo(arena: u64) -> u64 {
+    let buf = arena + FILE_OFF; let t = arena + TMP_OFF;
+    // 1. "Cargo.toml": [workspace.package] ... version = "..."
+    let mut p = put4(t, 64, 0, 67, 97, 114, 103); p = put4(t, 64, p, 111, 46, 116, 111); p = put4(t, 64, p, 109, 108, 0, 0) - 2;
+    let flen = read_all_file(t, buf, FILE_CAP);
+    if flen == NEG_ONE { return 1; }
+    let mut h = put4(t + 64, 64, 0, 91, 119, 111, 114); h = put4(t + 64, 64, h, 107, 115, 112, 97);
+    h = put4(t + 64, 64, h, 99, 101, 46, 112); h = put4(t + 64, 64, h, 97, 99, 107, 97);
+    h = put4(t + 64, 64, h, 103, 101, 93, 0) - 1;
+    let mut vpat = put4(t + 128, 64, 0, 118, 101, 114, 115); vpat = put4(t + 128, 64, vpat, 105, 111, 110, 32);
+    vpat = put4(t + 128, 64, vpat, 61, 32, 34, 0) - 1;
+    let mut gl: u64 = 0;
+    let hs = find_substr(buf, flen, 0, t + 64, h);
+    if hs != NEG_ONE {
+        let mut s = hs + h;
+        let mut lim = flen;
+        let mut q = s; while q < lim { if ld8(buf + q) == 91 { lim = q; } q = q + 1; }
+        let vs = find_substr(buf, lim, s, t + 128, vpat);
+        if vs != NEG_ONE {
+            let mut k = vs + vpat;
+            while k < lim && ld8(buf + k) != 34 { gl = put8(arena + GOT_OFF, 1024, gl, ld8(buf + k)); k = k + 1; }
+        }
+    }
+    let _ = check_eq(arena, t, p, arena + GOT_OFF, gl);
+
+    // 2. "crates/repomap/Cargo.toml": \nrepomap-core = { ... version = "..."
+    p = put4(t, 64, 0, 99, 114, 97, 116); p = put4(t, 64, p, 101, 115, 47, 114);
+    p = put4(t, 64, p, 101, 112, 111, 109); p = put4(t, 64, p, 97, 112, 47, 67);
+    p = put4(t, 64, p, 97, 114, 103, 111); p = put4(t, 64, p, 46, 116, 111, 109);
+    p = put8(t, 64, p, 108); let _ = st8(t + p, 0);
+    let flen2 = read_all_file(t, buf, FILE_CAP);
+    if flen2 == NEG_ONE { return 1; }
+    let mut rpat = put4(t + 64, 64, 0, 10, 114, 101, 112); rpat = put4(t + 64, 64, rpat, 111, 109, 97, 112);
+    rpat = put4(t + 64, 64, rpat, 45, 99, 111, 114); rpat = put4(t + 64, 64, rpat, 101, 32, 61, 32); rpat = put8(t + 64, 64, rpat, 123);
+    gl = 0;
+    let rs = find_substr(buf, flen2, 0, t + 64, rpat);
+    if rs != NEG_ONE {
+        let mut s = rs + rpat; let mut lim = flen2; let mut q = s;
+        while q < lim { let c = ld8(buf + q); if c == 10 || c == 125 { lim = q; } q = q + 1; }
+        let vs = find_substr(buf, lim, s, t + 128, vpat);
+        if vs != NEG_ONE {
+            let mut k = vs + vpat;
+            while k < lim && ld8(buf + k) != 34 { gl = put8(arena + GOT_OFF, 1024, gl, ld8(buf + k)); k = k + 1; }
+        }
+    }
+    let mut lbl = put_slice(t + 192, 128, 0, t, p);
+    lbl = put4(t + 192, 128, lbl, 32, 40, 114, 101); lbl = put4(t + 192, 128, lbl, 112, 111, 109, 97);
+    lbl = put4(t + 192, 128, lbl, 112, 45, 99, 111); lbl = put4(t + 192, 128, lbl, 114, 101, 32, 100);
+    lbl = put4(t + 192, 128, lbl, 101, 112, 101, 110); lbl = put4(t + 192, 128, lbl, 100, 101, 110, 99);
+    lbl = put8(t + 192, 128, lbl, 121); lbl = put8(t + 192, 128, lbl, 41);
+    let _ = check_eq(arena, t + 192, lbl, arena + GOT_OFF, gl);
+    0
+}
+
+fn main() -> i64 {
+    let arena = sx_syscall6(SYS_MMAP, 0, ARENA_SIZE, PROT_RW, MAP_PRIV_ANON, NEG_ONE, 0);
+    if arena >= NEG_SIGN { return 1; }
+    let st = arena + STAT_OFF;
+    let _ = sx_mem_store_u64(st + ST_WANT, 0);
+    let _ = sx_mem_store_u64(st + ST_ERR, 0);
+    let _ = sx_mem_store_u64(st + ST_BAD, 0);
+    let t = arena + TMP_OFF;
+    // "packages/repomap/package.json\0"
+    let mut p = put4(t, 64, 0, 112, 97, 99, 107); p = put4(t, 64, p, 97, 103, 101, 115);
+    p = put4(t, 64, p, 47, 114, 101, 112); p = put4(t, 64, p, 111, 109, 97, 112);
+    p = put4(t, 64, p, 47, 112, 97, 99); p = put4(t, 64, p, 107, 97, 103, 101);
+    p = put4(t, 64, p, 46, 106, 115, 111); p = put8(t, 64, p, 110); let _ = st8(t + p, 0);
+    if check_pkg_json(arena, t, t, p, 0, 1, 0) != 0 { return 1; }
+    // "packages/npm\0"
+    p = put4(t, 64, 0, 112, 97, 99, 107); p = put4(t, 64, p, 97, 103, 101, 115);
+    p = put4(t, 64, p, 47, 110, 112, 109); let _ = st8(t + p, 0);
+    if scan_pkg_subdir(arena, t, p, 0) != 0 { return 1; }
+    // "packages/aliases\0"
+    p = put4(t, 64, 0, 112, 97, 99, 107); p = put4(t, 64, p, 97, 103, 101, 115);
+    p = put4(t, 64, p, 47, 97, 108, 105); p = put4(t, 64, p, 97, 115, 101, 115); let _ = st8(t + p, 0);
+    if scan_pkg_subdir(arena, t, p, 1) != 0 { return 1; }
+    // "server.json\0"
+    p = put4(t, 64, 0, 115, 101, 114, 118); p = put4(t, 64, p, 101, 114, 46, 106); p = put4(t, 64, p, 115, 111, 110, 0) - 1;
+    let _ = st8(t + p, 0);
+    if check_pkg_json(arena, t, t, p, 0, 0, 1) != 0 { return 1; }
+    if check_cargo(arena) != 0 { return 1; }
+    let out = arena + OUT_OFF;
+    if sx_mem_load_u64(st + ST_BAD) > 0 {
+        let mut o = put4(out, OUT_CAP, 0, 118, 101, 114, 115); o = put4(out, OUT_CAP, o, 105, 111, 110, 32);
+        o = put4(out, OUT_CAP, o, 109, 105, 115, 109); o = put4(out, OUT_CAP, o, 97, 116, 99, 104);
+        o = put4(out, OUT_CAP, o, 32, 40, 119, 97); o = put4(out, OUT_CAP, o, 110, 116, 32, 0) - 1;
+        o = put_slice(out, OUT_CAP, o, arena + WANT_OFF, sx_mem_load_u64(st + ST_WANT));
+        o = put8(out, OUT_CAP, o, 41); o = put8(out, OUT_CAP, o, 58); o = put8(out, OUT_CAP, o, 10);
+        let _ = write_all(2, out, o);
+        let _ = write_all(2, arena + ERR_OFF, sx_mem_load_u64(st + ST_ERR));
+        return 1;
+    }
+    let mut o = put4(out, OUT_CAP, 0, 97, 108, 108, 32); o = put4(out, OUT_CAP, o, 109, 97, 110, 105);
+    o = put4(out, OUT_CAP, o, 102, 101, 115, 116); o = put4(out, OUT_CAP, o, 115, 32, 97, 116); o = put8(out, OUT_CAP, o, 32);
+    o = put_slice(out, OUT_CAP, o, arena + WANT_OFF, sx_mem_load_u64(st + ST_WANT));
+    o = put8(out, OUT_CAP, o, 10);
+    let _ = write_all(1, out, o);
+    0
+}

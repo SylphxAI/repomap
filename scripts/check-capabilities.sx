@@ -1,0 +1,228 @@
+// Pure-Silex standalone zero-libc, zero-Bun/Node static x86-64 ELF64 binary.
+// Replaces scripts/check-capabilities.ts: validates every `| RM-...` row in
+// docs/capabilities.md (valid status, non-empty existing paths for supported/
+// partial, empty paths for planned/retired/rename-to:*).
+
+const SYS_READ: u64 = 0;
+const SYS_WRITE: u64 = 1;
+const SYS_CLOSE: u64 = 3;
+const SYS_MMAP: u64 = 9;
+const SYS_ACCESS: u64 = 21;
+const SYS_OPENAT: u64 = 257;
+
+const AT_FDCWD: u64 = 18446744073709551516;
+const NEG_ONE: u64 = 18446744073709551615;
+const NEG_SIGN: u64 = 9223372036854775808;
+const NEG_EINTR: u64 = 18446744073709551612;
+const O_RDONLY_CLOEXEC: u64 = 524288;
+const PROT_RW: u64 = 3;
+const MAP_PRIV_ANON: u64 = 34;
+
+const ARENA_SIZE: u64 = 2097152;
+const DOC_OFF: u64 = 0;
+const DOC_CAP: u64 = 524288;
+const OUT_OFF: u64 = 524288;
+const OUT_CAP: u64 = 8192;
+const ERR_OFF: u64 = 532480;
+const ERR_CAP: u64 = 65536;
+const PATH_OFF: u64 = 598016;
+const PATH_CAP: u64 = 4096;
+const TMP_OFF: u64 = 602112;
+
+fn sx_syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_load_u32(addr: u64) -> u64 { 18446744073709551578 }
+fn sx_mem_store_u32(addr: u64, val: u64) -> u64 { 18446744073709551578 }
+
+fn ld8(addr: u64) -> u64 { (sx_mem_load_u32(addr & 18446744073709551612) >> ((addr & 3) * 8)) & 255 }
+fn st8(addr: u64, val: u64) -> u64 {
+    let al = addr & 18446744073709551612; let sh = (addr & 3) * 8; let mk = 255 << sh;
+    sx_mem_store_u32(al, (sx_mem_load_u32(al) & (4294967295 ^ mk)) | ((val & 255) << sh))
+}
+fn put8(buf: u64, cap: u64, pos: u64, ch: u64) -> u64 {
+    if pos < cap { let _ = st8(buf + pos, ch); return pos + 1; }
+    pos
+}
+fn put4(buf: u64, cap: u64, mut pos: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
+    pos = put8(buf, cap, pos, a); pos = put8(buf, cap, pos, b);
+    pos = put8(buf, cap, pos, c); put8(buf, cap, pos, d)
+}
+fn put_slice(buf: u64, cap: u64, mut pos: u64, src: u64, n: u64) -> u64 {
+    let mut i: u64 = 0;
+    while i < n && pos < cap { pos = put8(buf, cap, pos, ld8(src + i)); i = i + 1; }
+    pos
+}
+fn put_u64(buf: u64, cap: u64, mut pos: u64, mut v: u64) -> u64 {
+    if v == 0 { return put8(buf, cap, pos, 48); }
+    let mut div: u64 = 1;
+    while v / div >= 10 { div = div * 10; }
+    while div > 0 { let d = v / div; pos = put8(buf, cap, pos, 48 + d); v = v - d * div; div = div / 10; }
+    pos
+}
+fn eq4(a: u64, b0: u64, b1: u64, b2: u64, b3: u64) -> u64 {
+    if ld8(a) == b0 && ld8(a + 1) == b1 && ld8(a + 2) == b2 && ld8(a + 3) == b3 { 1 } else { 0 }
+}
+fn is_ws(b: u64) -> u64 { if b == 32 || b == 9 || b == 13 { 1 } else { 0 } }
+fn write_all(fd: u64, ptr: u64, len: u64) -> u64 {
+    let mut off: u64 = 0;
+    while off < len {
+        let n = sx_syscall6(SYS_WRITE, fd, ptr + off, len - off, 0, 0, 0);
+        if n == NEG_EINTR { off = off; }
+        else if n >= NEG_SIGN || n == 0 { return 1; }
+        else { off = off + n; }
+    }
+    0
+}
+fn read_all_file(path: u64, dst: u64, cap: u64) -> u64 {
+    let fd = sx_syscall6(SYS_OPENAT, AT_FDCWD, path, O_RDONLY_CLOEXEC, 0, 0, 0);
+    if fd >= NEG_SIGN { return NEG_ONE; }
+    let mut off: u64 = 0; let mut done: u64 = 0;
+    while done == 0 {
+        if off + 1 >= cap { let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0); return NEG_ONE; }
+        let n = sx_syscall6(SYS_READ, fd, dst + off, (cap - 1) - off, 0, 0, 0);
+        if n == NEG_EINTR { done = 0; }
+        else if n >= NEG_SIGN { let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0); return NEG_ONE; }
+        else if n == 0 { done = 1; }
+        else { off = off + n; }
+    }
+    let _ = sx_syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    let _ = st8(dst + off, 0);
+    off
+}
+fn trim_range(buf: u64, mut s: u64, mut e: u64) -> u64 {
+    while s < e && is_ws(ld8(buf + s)) == 1 { s = s + 1; }
+    while e > s && is_ws(ld8(buf + e - 1)) == 1 { e = e - 1; }
+    (s << 32) | (e - s)
+}
+fn status_kind(p: u64, n: u64) -> u64 {
+    if n == 7 && eq4(p, 112, 97, 114, 116) == 1 && ld8(p + 4) == 105 && ld8(p + 5) == 97 && ld8(p + 6) == 108 { return 2; }
+    if n == 7 && eq4(p, 112, 108, 97, 110) == 1 && ld8(p + 4) == 110 && ld8(p + 5) == 101 && ld8(p + 6) == 100 { return 3; }
+    if n == 7 && eq4(p, 114, 101, 116, 105) == 1 && ld8(p + 4) == 114 && ld8(p + 5) == 101 && ld8(p + 6) == 100 { return 4; }
+    if n == 9 && eq4(p, 115, 117, 112, 112) == 1 && eq4(p + 4, 111, 114, 116, 101) == 1 && ld8(p + 8) == 100 { return 1; }
+    if n >= 10 && eq4(p, 114, 101, 110, 97) == 1 && eq4(p + 4, 109, 101, 45, 116) == 1 && ld8(p + 8) == 111 && ld8(p + 9) == 58 { return 5; }
+    0
+}
+fn push_err_prefix(eb: u64, mut ep: u64, id_p: u64, id_l: u64) -> u64 {
+    ep = put8(eb, ERR_CAP, ep, 32); ep = put8(eb, ERR_CAP, ep, 32);
+    ep = put_slice(eb, ERR_CAP, ep, id_p, id_l);
+    ep = put8(eb, ERR_CAP, ep, 58); put8(eb, ERR_CAP, ep, 32)
+}
+fn path_exists(arena: u64, p: u64, n: u64) -> u64 {
+    if n == 0 || n + 1 >= PATH_CAP { return 0; }
+    let pb = arena + PATH_OFF;
+    let pl = put_slice(pb, PATH_CAP, 0, p, n);
+    let _ = st8(pb + pl, 0);
+    if sx_syscall6(SYS_ACCESS, pb, 0, 0, 0, 0, 0) == 0 { 1 } else { 0 }
+}
+
+fn main() -> i64 {
+    let arena = sx_syscall6(SYS_MMAP, 0, ARENA_SIZE, PROT_RW, MAP_PRIV_ANON, NEG_ONE, 0);
+    if arena >= NEG_SIGN { return 2; }
+    let t = arena + TMP_OFF;
+    let mut k = put4(t, 64, 0, 100, 111, 99, 115); k = put4(t, 64, k, 47, 99, 97, 112);
+    k = put4(t, 64, k, 97, 98, 105, 108); k = put4(t, 64, k, 105, 116, 105, 101);
+    k = put4(t, 64, k, 115, 46, 109, 100); let _ = st8(t + k, 0);
+    let doc = arena + DOC_OFF;
+    let dlen = read_all_file(t, doc, DOC_CAP);
+    if dlen == NEG_ONE { return 1; }
+    let eb = arena + ERR_OFF;
+    let mut ep: u64 = 0; let mut rows: u64 = 0; let mut bad: u64 = 0; let mut i: u64 = 0;
+    while i < dlen {
+        let ls = i;
+        while i < dlen && ld8(doc + i) != 10 { i = i + 1; }
+        let le = i;
+        if i < dlen { i = i + 1; }
+        // Match "| RM-" (repomap capability row prefix)
+        if le - ls >= 5 && eq4(doc + ls, 124, 32, 82, 77) == 1 && ld8(doc + ls + 4) == 45 {
+            rows = rows + 1;
+            let mut c0s: u64 = 0; let mut c0e: u64 = 0;
+            let mut c2s: u64 = 0; let mut c2e: u64 = 0;
+            let mut c3s: u64 = 0; let mut c3e: u64 = 0;
+            let mut col: u64 = 0; let mut cs = ls + 1; let mut j = ls + 1;
+            while j <= le {
+                if j == le || ld8(doc + j) == 124 {
+                    if col == 0 { c0s = cs; c0e = j; }
+                    else if col == 2 { c2s = cs; c2e = j; }
+                    else if col == 3 { c3s = cs; c3e = j; }
+                    col = col + 1; cs = j + 1;
+                }
+                j = j + 1;
+            }
+            let r_id = trim_range(doc, c0s, c0e);
+            let id_p = doc + (r_id >> 32); let id_l = r_id & 4294967295;
+            let r_st = trim_range(doc, c2s, c2e);
+            let st_p = doc + (r_st >> 32); let st_l = r_st & 4294967295;
+            let r_cd = trim_range(doc, c3s, c3e);
+            let cd_s = r_cd >> 32; let cd_l = r_cd & 4294967295;
+            let sk = status_kind(st_p, st_l);
+            if sk == 0 {
+                bad = bad + 1;
+                ep = push_err_prefix(eb, ep, id_p, id_l);
+                ep = put4(eb, ERR_CAP, ep, 117, 110, 107, 110); ep = put4(eb, ERR_CAP, ep, 111, 119, 110, 32);
+                ep = put4(eb, ERR_CAP, ep, 115, 116, 97, 116); ep = put4(eb, ERR_CAP, ep, 117, 115, 32, 0) - 1;
+                ep = put_slice(eb, ERR_CAP, ep, st_p, st_l); ep = put8(eb, ERR_CAP, ep, 10);
+            }
+            if sk == 1 || sk == 2 {
+                let mut pcnt: u64 = 0; let mut q = cd_s; let cd_end = cd_s + cd_l; let mut ps = q;
+                while q <= cd_end {
+                    if q == cd_end || ld8(doc + q) == 44 {
+                        let rp = trim_range(doc, ps, q);
+                        let pp = doc + (rp >> 32); let pl = rp & 4294967295;
+                        if pl > 0 {
+                            pcnt = pcnt + 1;
+                            if path_exists(arena, pp, pl) == 0 {
+                                bad = bad + 1;
+                                ep = push_err_prefix(eb, ep, id_p, id_l);
+                                ep = put_slice(eb, ERR_CAP, ep, pp, pl);
+                                ep = put4(eb, ERR_CAP, ep, 32, 100, 111, 101); ep = put4(eb, ERR_CAP, ep, 115, 32, 110, 111);
+                                ep = put4(eb, ERR_CAP, ep, 116, 32, 101, 120); ep = put4(eb, ERR_CAP, ep, 105, 115, 116, 10);
+                            }
+                        }
+                        ps = q + 1;
+                    }
+                    q = q + 1;
+                }
+                if pcnt == 0 {
+                    bad = bad + 1;
+                    ep = push_err_prefix(eb, ep, id_p, id_l);
+                    ep = put_slice(eb, ERR_CAP, ep, st_p, st_l);
+                    ep = put4(eb, ERR_CAP, ep, 32, 98, 117, 116); ep = put4(eb, ERR_CAP, ep, 32, 110, 97, 109);
+                    ep = put4(eb, ERR_CAP, ep, 101, 115, 32, 110); ep = put4(eb, ERR_CAP, ep, 111, 32, 99, 111);
+                    ep = put4(eb, ERR_CAP, ep, 100, 101, 10, 0) - 1;
+                }
+            } else if cd_l > 0 {
+                bad = bad + 1;
+                ep = push_err_prefix(eb, ep, id_p, id_l);
+                ep = put_slice(eb, ERR_CAP, ep, st_p, st_l);
+                ep = put4(eb, ERR_CAP, ep, 32, 98, 117, 116); ep = put4(eb, ERR_CAP, ep, 32, 110, 97, 109);
+                ep = put4(eb, ERR_CAP, ep, 101, 115, 32, 99); ep = put4(eb, ERR_CAP, ep, 111, 100, 101, 32);
+                ep = put8(eb, ERR_CAP, ep, 40); ep = put_slice(eb, ERR_CAP, ep, doc + cd_s, cd_l);
+                ep = put8(eb, ERR_CAP, ep, 41); ep = put8(eb, ERR_CAP, ep, 10);
+            }
+        }
+    }
+    if rows == 0 {
+        bad = bad + 1;
+        ep = put4(eb, ERR_CAP, ep, 32, 32, 110, 111); ep = put4(eb, ERR_CAP, ep, 32, 99, 97, 112);
+        ep = put4(eb, ERR_CAP, ep, 97, 98, 105, 108); ep = put4(eb, ERR_CAP, ep, 105, 116, 121, 32);
+        ep = put4(eb, ERR_CAP, ep, 114, 111, 119, 115); ep = put4(eb, ERR_CAP, ep, 32, 102, 111, 117);
+        ep = put4(eb, ERR_CAP, ep, 110, 100, 10, 0) - 1;
+    }
+    let out = arena + OUT_OFF;
+    if bad > 0 {
+        let mut p = put4(out, OUT_CAP, 0, 100, 111, 99, 115); p = put4(out, OUT_CAP, p, 47, 99, 97, 112);
+        p = put4(out, OUT_CAP, p, 97, 98, 105, 108); p = put4(out, OUT_CAP, p, 105, 116, 105, 101);
+        p = put4(out, OUT_CAP, p, 115, 46, 109, 100); p = put8(out, OUT_CAP, p, 58); p = put8(out, OUT_CAP, p, 10);
+        let _ = write_all(2, out, p);
+        let _ = write_all(2, eb, ep);
+        return 1;
+    }
+    let mut p = put4(out, OUT_CAP, 0, 99, 97, 112, 97); p = put4(out, OUT_CAP, p, 98, 105, 108, 105);
+    p = put4(out, OUT_CAP, p, 116, 105, 101, 115); p = put4(out, OUT_CAP, p, 58, 32, 0, 0) - 2;
+    p = put_u64(out, OUT_CAP, p, rows);
+    p = put4(out, OUT_CAP, p, 32, 114, 111, 119); p = put4(out, OUT_CAP, p, 115, 44, 32, 101);
+    p = put4(out, OUT_CAP, p, 118, 101, 114, 121); p = put4(out, OUT_CAP, p, 32, 110, 97, 109);
+    p = put4(out, OUT_CAP, p, 101, 100, 32, 112); p = put4(out, OUT_CAP, p, 97, 116, 104, 32);
+    p = put4(out, OUT_CAP, p, 101, 120, 105, 115); p = put4(out, OUT_CAP, p, 116, 115, 10, 0) - 1;
+    let _ = write_all(1, out, p);
+    0
+}

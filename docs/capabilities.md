@@ -1,7 +1,7 @@
 # repomap capabilities
 
 What repomap can do today and where the code is. CI checks that every path in
-the Code column exists (`scripts/check-capabilities.ts`). The destination is in
+the Code column exists (`scripts/check-capabilities`). The destination is in
 [vision.md](vision.md).
 
 | ID | Capability | Status | Code | Depends on |
