@@ -1,5 +1,5 @@
 [ci]
-classes = ["release"]
+classes = ["release", "deep_verify"]
 formal = "lean4"
 formal_oracle = "formal/resolver/OracleMain.lean"
 formal_differential_test = "crates/repomap-core/tests/lean_differential.rs"
