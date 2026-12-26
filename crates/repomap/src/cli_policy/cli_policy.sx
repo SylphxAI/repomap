@@ -1,0 +1,95 @@
+// Verified edit-safety, TOCTOU, hook-word/truncation, and workspace-root guard kernel
+// for `sylphx-repomap`. Zero heap, zero loops, zero external dependencies.
+
+#[export_c]
+#[total]
+pub fn rmp_edit_size_ok(bytes: u64) -> u64
+    ensures { result <= 1 }
+{
+    if bytes <= 6100000 { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_edit_meta_safe(is_file: u64, nlink: u64, mode: u64) -> u64
+    ensures { result <= 1 }
+{
+    if is_file != 0 && nlink == 1 && (mode & 3584) == 0 {
+        1
+    } else {
+        0
+    }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_edit_meta_unchanged(
+    dev0: u64,
+    ino0: u64,
+    mode0: u64,
+    dev1: u64,
+    ino1: u64,
+    mode1: u64
+) -> u64
+    ensures { result <= 1 }
+{
+    if dev0 == dev1 && ino0 == ino1 && mode0 == mode1 {
+        1
+    } else {
+        0
+    }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_hook_word_byte_ok(b: u64) -> u64
+    requires { b <= 255 }
+    ensures { result <= 1 }
+{
+    let ok: bool = (b >= 48 && b <= 57)
+        || (b >= 65 && b <= 90)
+        || (b >= 97 && b <= 122)
+        || b == 95;
+    if ok { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_hook_word_len_ok(len: u64) -> u64
+    ensures { result <= 1 }
+{
+    if len >= 3 { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_hook_cut_start(len: u64) -> u64
+    ensures { result <= 1800 && result <= len }
+{
+    if len > 1800 { 1800 } else { len }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_root_is_unsafe(
+    is_dir: u64,
+    has_parent: u64,
+    is_home: u64,
+    is_ancestor: u64
+) -> u64
+    ensures { result <= 1 }
+{
+    if is_dir == 0 || has_parent == 0 || is_home != 0 || is_ancestor != 0 {
+        1
+    } else {
+        0
+    }
+}
+
+#[export_c]
+#[total]
+pub fn rmp_roots_is_workspace(count: u64) -> u64
+    ensures { result <= 1 }
+{
+    if count > 1 { 1 } else { 0 }
+}

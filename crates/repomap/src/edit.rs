@@ -1,4 +1,6 @@
 //! Explicit single-definition edits. Never registered with any server.
+#[path = "cli_policy/mod.rs"]
+pub(crate) mod cli_policy;
 use anyhow::{ensure, Context, Result};
 use repomap_core::surgery::{revision, Anchor};
 use std::io::Read;
@@ -13,7 +15,7 @@ pub fn run(args: &super::Args) -> Result<()> {
     );
     let mut input = Vec::new();
     std::io::stdin().take(6_100_001).read_to_end(&mut input)?;
-    ensure!(input.len() <= 6_100_000, "edit too large");
+    ensure!(cli_policy::rmp_edit_size_ok(input.len() as u64) != 0, "edit too large");
     let request: serde_json::Value = serde_json::from_slice(&input)?;
     let a: Anchor = serde_json::from_value(request["anchor"].clone())?;
     let replacement = request["replacement"].as_str().context("missing replacement")?;
@@ -49,7 +51,7 @@ fn commit(root: &Path, a: &Anchor, source: &str, next: &str) -> Result<()> {
     let original = read()?;
     original.try_lock()?;
     let meta = original.metadata()?;
-    ensure!(meta.is_file() && meta.nlink() == 1 && meta.mode() & 0o7000 == 0, "unsafe source metadata");
+    ensure!(cli_policy::rmp_edit_meta_safe(u64::from(meta.is_file()), meta.nlink(), u64::from(meta.mode())) != 0, "unsafe source metadata");
     let temp = format!(".repomap-{}-{}.tmp", std::process::id(), a.bytes.start);
     let mut f: File =
         openat(&dir, temp.as_str(), OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW, Mode::from_raw_mode(0o600))?.into();
@@ -59,7 +61,18 @@ fn commit(root: &Path, a: &Anchor, source: &str, next: &str) -> Result<()> {
         f.sync_all()?;
         let check = read()?;
         let now = check.metadata()?;
-        ensure!((now.dev(), now.ino(), now.nlink(), now.mode()) == (meta.dev(), meta.ino(), 1, meta.mode()), "source replaced");
+        ensure!(
+            now.nlink() == 1
+                && cli_policy::rmp_edit_meta_unchanged(
+                    meta.dev(),
+                    meta.ino(),
+                    u64::from(meta.mode()),
+                    now.dev(),
+                    now.ino(),
+                    u64::from(now.mode()),
+                ) != 0,
+            "source replaced"
+        );
         let mut content = String::new();
         check.take(1_000_001).read_to_string(&mut content)?;
         ensure!(content == source, "source changed during edit");

@@ -2,6 +2,7 @@
 //! join over them. A request that names one root never reaches this module;
 //! one that names several gets the joined answer, free, like every other tool.
 
+use crate::edit::cli_policy;
 use crate::tools::Output;
 use repomap_core::index::Index;
 use repomap_core::multirepo::{self, NotJoined};
@@ -45,13 +46,18 @@ pub fn named_roots(args: &Value, root: &Path) -> Vec<PathBuf> {
         // A root must be an existing directory, and never `/`, the home
         // directory or a parent of the current root (indexing those would
         // walk the whole machine).
-        let unsafe_root = !k.is_dir() || k.parent().is_none() || home.as_ref() == Some(&k) || current.starts_with(&k);
+        let unsafe_root = cli_policy::rmp_root_is_unsafe(
+            u64::from(k.is_dir()),
+            u64::from(k.parent().is_some()),
+            u64::from(home.as_ref() == Some(&k)),
+            u64::from(current.starts_with(&k)),
+        ) != 0;
         if !unsafe_root && !seen.contains(&k) {
             seen.push(k);
             roots.push(p);
         }
     }
-    if roots.len() > 1 {
+    if cli_policy::rmp_roots_is_workspace(roots.len() as u64) != 0 {
         roots
     } else {
         Vec::new()

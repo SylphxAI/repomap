@@ -5,14 +5,13 @@
 //! defined, who calls them and which module they belong to. It never blocks
 //! the tool call and stays silent on any error or timeout.
 
+use crate::edit::cli_policy;
 use repomap_core::{BuildOptions, Index, SearchOptions};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
-
-const MAX_CHARS: usize = 1800;
 
 pub fn run() {
     let mut raw = String::new();
@@ -79,7 +78,7 @@ pub fn words(pattern: &str) -> Vec<String> {
         if c == '\\' {
             chars.next();
             cleaned.push(' ');
-        } else if c.is_ascii_alphanumeric() || c == '_' {
+        } else if c.is_ascii() && cli_policy::rmp_hook_word_byte_ok(u64::from(c as u8)) != 0 {
             cleaned.push(c);
         } else {
             cleaned.push(' ');
@@ -87,7 +86,7 @@ pub fn words(pattern: &str) -> Vec<String> {
     }
     let mut out: Vec<String> = Vec::new();
     for w in cleaned.split_whitespace() {
-        if w.len() >= 3 && !w.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|o| o == w) {
+        if cli_policy::rmp_hook_word_len_ok(w.len() as u64) != 0 && !w.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|o| o == w) {
             out.push(w.to_string());
         }
     }
@@ -163,8 +162,8 @@ fn context_for(input: &Value) -> Option<String> {
     let mut text = format!(
         "repomap (code map) for this search:\n{text}Next: repomap `context <symbol>` for code + callers, `impact <symbol>` before editing."
     );
-    if text.len() > MAX_CHARS {
-        let mut cut = MAX_CHARS;
+    let mut cut = cli_policy::rmp_hook_cut_start(text.len() as u64) as usize;
+    if text.len() > cut {
         while !text.is_char_boundary(cut) {
             cut -= 1;
         }
