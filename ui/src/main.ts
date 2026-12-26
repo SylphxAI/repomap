@@ -823,7 +823,9 @@ async function mount(data: Data) {
           if (line) html += `<div class="res snip-row" data-k="${items.length - 1}" style="padding-top:0"><span class="k"></span><span class="snip">${esc(line[1].trim())}</span></div>`;
         }
         box.innerHTML = html;
-      } catch {}
+      } catch (err) {
+        console.warn("code search failed", err);
+      }
     }, 160);
   }
 
