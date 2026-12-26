@@ -11,7 +11,7 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
 
 # Keep release assertions and the latency gate, not packaging optimizations.
 # Published binaries use Cargo.toml, never this workflow's profile.
@@ -53,7 +53,6 @@ jobs:
 
 
   formal-proofs:
-    needs: static-and-policy
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -92,7 +91,6 @@ jobs:
         with: *lean
 
   kani:
-    needs: static-and-policy
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,7 +124,6 @@ jobs:
           grep -Fx 'Complete - 3 successfully verified harnesses, 0 failures, 3 total.' "$RUNNER_TEMP/kani.log"
 
   scale-and-chaos:
-    needs: static-and-policy
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -144,7 +141,6 @@ jobs:
           grep -F '1 passed; 0 failed' "$RUNNER_TEMP/scale"
 
   lint:
-    needs: static-and-policy
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -159,7 +155,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   real-contracts:
-    needs: static-and-policy
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -182,7 +177,6 @@ jobs:
   cli:
     outputs:
       sha256: ${{ steps.build.outputs.sha256 }}
-    needs: static-and-policy
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -330,7 +324,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    needs: static-and-policy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -353,7 +346,6 @@ jobs:
             -v "$PWD/crates/repomap-core/tests/fixture:/workspace:ro" repomap:ci
 
   plain-language:
-    needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
@@ -367,7 +359,6 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/plain-language@main
 
   chat-senders:
-    needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
@@ -382,7 +373,6 @@ jobs:
           mode: fail
 
   rust-size:
-    needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
@@ -396,7 +386,6 @@ jobs:
         run: python3 scripts/check-rust-size.py
 
   identifiers:
-    needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
@@ -414,7 +403,6 @@ jobs:
 
   # Queue refs cannot seed later queues. Populate both OS caches on main.
   other-os:
-    needs: static-and-policy
     permissions:
       contents: read
       pull-requests: read
