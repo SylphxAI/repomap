@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - 'config/money-catalogue.json'
-      - 'scripts/money-catalogue-apply.sh'
   pull_request:
     paths:
       - 'config/money-catalogue.json'
@@ -54,8 +53,6 @@ jobs:
     timeout-minutes: 10
     env:
       ACCESS_NAME: repomap-money-catalogue-preview
-      SYNC_FAILURE_NONFATAL: '1'
-      STRIPE_TEST_RESTRICTED_KEY: ${{ secrets.STRIPE_TEST_RESTRICTED_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
