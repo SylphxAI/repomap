@@ -383,7 +383,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check Rust source files (500 physical lines maximum)
-        run: python3 scripts/check-rust-size.py
+        run: ./scripts/check-rust-size
 
   identifiers:
     permissions:
