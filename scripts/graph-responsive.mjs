@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { checkHomeMedia } from './home-media.browser-test.mjs'
 
+// CI splits the two independent viewports. Local and deployed probes run both.
+const shard = process.argv[2]
+assert(!shard || (!process.env.REPOMAP_DEMO_URL && ['mobile', 'desktop'].includes(shard)), 'Expected mobile or desktop')
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = resolve(root, 'docs/.vitepress/dist')
 const liveURL = process.env.REPOMAP_DEMO_URL
@@ -217,11 +220,16 @@ async function checkDemo(browser, mode, viewports, setup) {
   }
 }
 
-const viewports = [[390, 844], [1440, 900]]
+const sizes = [
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'desktop', width: 1440, height: 1000 },
+].filter(({ name }) => !shard || name === shard)
+const viewports = sizes.map(({ name, width, height }) => [width, name === 'desktop' ? 900 : height])
 
 async function checkGraphModes(browser) {
   await checkDemo(browser, 'graph', viewports)
-  if (!liveURL) {
+  if (liveURL) return
+  if (shard !== 'desktop') {
     await checkDemo(browser, 'second layer refused', [[1440, 1000]], () => {
       const getContext = HTMLCanvasElement.prototype.getContext
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -232,8 +240,8 @@ async function checkGraphModes(browser) {
     await checkDemo(browser, 'framebuffer refused', [[1440, 1000]], () => {
       WebGL2RenderingContext.prototype.createFramebuffer = () => null
     })
-    await checkResponsive(browser)
   }
+  await checkResponsive(browser)
 }
 
 async function checkControls(frame, demo, viewportName, outerPage) {
@@ -272,7 +280,7 @@ async function checkControls(frame, demo, viewportName, outerPage) {
 
 async function checkResponsive(browser) {
   const results = []
-  for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop', width: 1440, height: 1000 }]) {
+  for (const viewport of sizes) {
     for (const demo of ['excalidraw', 'axum', 'flask']) {
       const context = await browser.newContext({ locale: 'en-US', viewport: { width: viewport.width, height: viewport.height } })
       const page = await context.newPage()
@@ -291,6 +299,8 @@ async function checkResponsive(browser) {
       await context.close()
     }
   }
+  console.log(`Responsive graph PASS: ${results.length} demo/viewports; embedded excalidraw search, impact and panel close PASS`)
+  if (shard === 'mobile') return
   const localized = await browser.newContext({ locale: 'ar-EG' })
   const page = await localized.newPage()
   await page.goto(`${origin}/repomap/demo/excalidraw/`)
@@ -303,7 +313,7 @@ async function checkResponsive(browser) {
   await module.click()
   assert(await module.evaluate((el) => el.classList.contains('on')), 'Localized count must not change the module ID')
   await localized.close()
-  console.log(`Responsive graph PASS: ${results.length} demo/viewports; embedded excalidraw search, impact and panel close PASS; Arabic header and legend counts PASS`)
+  console.log('Arabic header and legend counts PASS')
 }
 
 async function checkAll(browser) {
@@ -312,7 +322,7 @@ async function checkAll(browser) {
     checkGraphModes(browser),
     withBrowser(['--disable-webgl'], (disabled) => checkDemo(disabled, 'disabled', viewports)),
   ]
-  if (!liveURL) checks.push(checkHomeMedia(browser, `${origin}/repomap/`, recordErrors))
+  if (!liveURL && shard !== 'desktop') checks.push(checkHomeMedia(browser, `${origin}/repomap/`, recordErrors))
   // Don't tear down a sibling's browser or HTTP server while it's still running.
   const results = await Promise.allSettled(checks)
   for (const result of results) {

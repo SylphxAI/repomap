@@ -40,6 +40,6 @@ runs:
         set -euo pipefail
         read -ra flags <<< "$RUSTFLAGS"
         probe="$RUNNER_TEMP/ci-rust-probe"
-        echo 'fn main() {}' | "$RUSTC_WRAPPER" "$(rustup which rustc)" "${flags[@]}" - -o "$probe"
+        echo 'fn main() {}' | rustc "${flags[@]}" - -o "$probe"
         readelf -p .comment "$probe" | grep -F 'Linker: Wild '
         "$probe"
