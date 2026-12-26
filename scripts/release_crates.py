@@ -19,6 +19,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 USER_AGENT = "repomap-release (github.com/SylphxAI/repomap)"
+CRATES_IO_INDEX = "https://index.crates.io"
 
 
 def publish_order(metadata):
@@ -93,9 +94,9 @@ def stage_sources(root, stage, metadata, files):
         manifest.write_text(registry_constraints(manifest.read_text(), package, packages))
 
 
-def indexed(name, version):
+def indexed(name, version, *, index_url=CRATES_IO_INDEX):
     prefix = "1" if len(name) == 1 else "2" if len(name) == 2 else f"3/{name[0]}" if len(name) == 3 else f"{name[:2]}/{name[2:4]}"
-    request = urllib.request.Request(f"https://index.crates.io/{prefix}/{name}", headers={"User-Agent": USER_AGENT})
+    request = urllib.request.Request(f"{index_url.rstrip('/')}/{prefix}/{name}", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             rows = [json.loads(line) for line in response.read().decode().splitlines() if line]

@@ -1,9 +1,9 @@
-import io
+import http.server
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
-from unittest.mock import patch
 import urllib.error
 
 import release_crates as release
@@ -69,20 +69,41 @@ class ReleaseCratesTests(unittest.TestCase):
             release.registry_constraints(text, binary, {})
 
     def test_sparse_index_and_yanked_versions(self):
+        state = {"status": 200, "body": b""}
+        seen = []
+
+        class IndexHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("User-Agent")))
+                self.send_response(state["status"])
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(state["body"])
+
+            def log_message(self, format, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), IndexHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        index_url = f"http://127.0.0.1:{server.server_port}"
+
         row = {"vers": "1.5.0", "yanked": False}
-        with patch.object(release.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(row).encode())):
-            self.assertTrue(release.indexed("repomap", "1.5.0"))
+        state["body"] = json.dumps(row).encode()
+        self.assertTrue(release.indexed("repomap", "1.5.0", index_url=index_url))
         row["yanked"] = True
-        with patch.object(release.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(row).encode())):
-            with self.assertRaisesRegex(ValueError, "yanked"):
-                release.indexed("repomap", "1.5.0")
-        error = urllib.error.HTTPError("index", 404, "missing", {}, None)
-        with patch.object(release.urllib.request, "urlopen", side_effect=error):
-            self.assertFalse(release.indexed("repomap", "1.5.0"))
-        error = urllib.error.HTTPError("index", 503, "unavailable", {}, None)
-        with patch.object(release.urllib.request, "urlopen", side_effect=error):
-            with self.assertRaises(urllib.error.HTTPError):
-                release.indexed("repomap", "1.5.0")
+        state["body"] = json.dumps(row).encode()
+        with self.assertRaisesRegex(ValueError, "yanked"):
+            release.indexed("repomap", "1.5.0", index_url=index_url)
+        state["status"], state["body"] = 404, b""
+        self.assertFalse(release.indexed("repomap", "1.5.0", index_url=index_url))
+        state["status"], state["body"] = 503, b"unavailable"
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            release.indexed("repomap", "1.5.0", index_url=index_url)
+        self.assertEqual(raised.exception.code, 503)
+        self.assertEqual(seen, [("/re/po/repomap", release.USER_AGENT)] * 4)
 
 
 if __name__ == "__main__":
