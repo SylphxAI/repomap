@@ -1,6 +1,7 @@
 use super::*;
 fn pts(max: u32, frac: f32) -> u32 {
-    (max as f32 * frac.clamp(0.0, 1.0)).round() as u32
+    let raw = (max as f32 * frac.clamp(0.0, 1.0)).round() as u32;
+    crate::policy_kernels::clamp_points(raw, max)
 }
 
 const AGENT_FILES: &[&str] = &[

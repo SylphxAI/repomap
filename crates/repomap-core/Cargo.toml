@@ -12,7 +12,7 @@ readme.workspace = true
 documentation = "https://docs.rs/sylphx-repomap-core"
 keywords.workspace = true
 categories = ["development-tools", "parser-implementations"]
-include = ["build.rs", "graph.lock", "native/**", "src/**", "LICENSE"]
+include = ["build.rs", "graph.lock", "policy.lock", "native/**", "src/**", "LICENSE"]
 
 [lib]
 name = "repomap_core"
