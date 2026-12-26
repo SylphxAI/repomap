@@ -6,7 +6,7 @@ money_checkout: team
 
 # repomap is free
 
-Every current capability is free and MIT licensed: code graph, search, call
+Every current capability is free ($0) and MIT licensed: code graph, search, call
 paths, change impact, interactive graph UI, and multi-repository workspaces.
 No licence or paid plan is required, and no new Team order or device claim is
 available.
