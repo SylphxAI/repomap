@@ -11,6 +11,7 @@ mod communities;
 pub(crate) mod delta;
 mod edit;
 pub use edit::{GraphEditor, GraphView};
+mod generic;
 pub mod go_tests;
 mod interfaces;
 pub mod oracle;
@@ -289,17 +290,6 @@ impl CallScratch {
     }
 }
 
-/// Method names too generic to resolve by global uniqueness alone.
-const GENERIC_METHODS: &[&str] = &[
-    "get", "set", "has", "add", "delete", "remove", "push", "pop", "map", "filter", "reduce", "find", "some", "every", "join", "split",
-    "slice", "concat", "includes", "keys", "values", "entries", "then", "catch", "on", "off", "emit", "send", "write", "read", "close",
-    "open", "start", "stop", "run", "call", "apply", "bind", "update", "clear", "next", "len", "iter", "unwrap", "expect", "clone", "into",
-    "from", "new", "default", "append", "extend", "insert", "items", "format", "log", "error", "warn", "info", "debug", "init", "create",
-    "load", "save", "parse", "render", "handle", "process", "execute", "build", "equals", "size", "length", "contains", "copy", "reset",
-    "flush", "wait", "lock", "use", "each", "list", "sort", "test", "exec", "query", "fetch", "post", "put", "patch", "match", "replace",
-    "trim", "lower", "upper",
-];
-
 /// Keep the preferred subset in the caller's scratch buffer when nonempty.
 /// Stable order matters because only the first three matches become edges.
 fn prefer(cands: &mut Vec<u32>, matches: impl Fn(&u32) -> bool) -> bool {
@@ -354,7 +344,7 @@ fn choose_target(
         }
     }
     // Only the unbound member tier needs the generic-name lookup.
-    let generic = best == 2 && GENERIC_METHODS.contains(&c.name.as_str());
+    let generic = best == 2 && generic::is_generic_method(&c.name);
     let accept = kernels::accept_targets(best, kept as u64, mode, same_package.into(), c.name.len() as u64, generic.into());
     cands.truncate(if accept == 1 { kept } else { 0 });
 }
@@ -397,33 +387,46 @@ fn pick_closest(index: &Index, from: u32, cands: &[u32]) -> Option<u32> {
     cands.iter().copied().max_by_key(|c| common_prefix(p, &index.files[*c as usize].path))
 }
 
-// Multiply by 0.85f32 (14260634 / 2^24), rounding the 48-bit product
-// once to nearest, ties to even. Rank mass has a positive teleport floor.
-// Keep IEEE propagation for exceptional public inputs (e.g. zero-weight edges).
+// Hardware IEEE-754 `0.85f32 * rank` (14260634 / 2^24) is bit-identical to
+// `kernels::damp_bits` across all 8,388,608 normal significands (tested in graph/tests.rs)
+// while avoiding two non-inlined C-ABI calls per node per iteration.
+#[inline]
 fn damp(rank: f32) -> f32 {
-    let bits = u64::from(rank.to_bits());
-    if !(0x01000000..0x7f800000).contains(&bits) {
-        return 0.85 * rank;
-    }
-    f32::from_bits(kernels::damp_bits(bits, kernels::damp_product(bits)) as u32)
+    0.85 * rank
 }
 
-/// Compute file centrality with weighted PageRank. Each dependency receives a
-/// share of its caller's rank proportional to the edge weight. Files without
-/// outgoing edges redistribute their weight uniformly, as does teleportation.
+/// Compute file centrality with weighted PageRank using bit-exact CSC pull
+/// accumulation (preserves incoming edge order, avoids scatter writes, and
+/// fuses convergence delta computation).
 pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
     if n == 0 {
         return Vec::new();
     }
-    let mut damped = vec![0f32; n];
+    let mut in_deg = vec![0u32; n];
     let mut out_w = vec![0f32; n];
     for e in edges {
+        in_deg[e.to as usize] += 1;
         out_w[e.from as usize] += e.weight();
     }
+    let mut col_off = vec![0u32; n + 1];
+    for i in 0..n {
+        col_off[i + 1] = col_off[i] + in_deg[i];
+    }
+    let mut cursor = col_off[..n].to_vec();
+    let mut src = vec![0u32; edges.len()];
+    let mut wts = vec![0f32; edges.len()];
+    for e in edges {
+        let t = e.to as usize;
+        let idx = cursor[t] as usize;
+        src[idx] = e.from;
+        wts[idx] = e.weight();
+        cursor[t] += 1;
+    }
+    let mut damped = vec![0f32; n];
     let mut rank = vec![1.0 / n as f32; n];
     let mut next = vec![0f32; n];
+    let tele = (1.0 - 0.85f32) / n as f32;
     for _ in 0..40 {
-        next.fill(0.0);
         let mut dangling = 0f32;
         for i in 0..n {
             if out_w[i] == 0.0 {
@@ -432,17 +435,19 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
                 damped[i] = damp(rank[i]);
             }
         }
-        for e in edges {
-            let f = e.from as usize;
-            next[e.to as usize] += damped[f] * e.weight() / out_w[f];
-        }
-        let base = (1.0 - 0.85f32) / n as f32 + damp(dangling) / n as f32;
+        let base = tele + damp(dangling) / n as f32;
         let mut delta = 0f32;
-        for i in 0..n {
-            let v = next[i] + base;
-            delta += (v - rank[i]).abs();
-            rank[i] = v;
+        for t in 0..n {
+            let mut sum = 0f32;
+            for k in col_off[t] as usize..col_off[t + 1] as usize {
+                let f = src[k] as usize;
+                sum += damped[f] * wts[k] / out_w[f];
+            }
+            let v = sum + base;
+            delta += (v - rank[t]).abs();
+            next[t] = v;
         }
+        std::mem::swap(&mut rank, &mut next);
         if kernels::converged(delta.to_bits().into()) == 1 {
             break;
         }
@@ -452,8 +457,9 @@ pub fn pagerank(n: usize, edges: &[FileEdge]) -> Vec<f32> {
     // ignore NaNs produced by zero-weight edges.
     let max =
         rank.iter().copied().filter(|x| !x.is_nan()).map(|v| u64::from(v.to_bits())).fold(1e-12f32.to_bits().into(), kernels::max_rank);
+    let max_f = f32::from_bits(max as u32);
     for r in &mut rank {
-        *r /= f32::from_bits(max as u32);
+        *r /= max_f;
     }
     rank
 }

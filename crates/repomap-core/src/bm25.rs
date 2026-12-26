@@ -1,5 +1,6 @@
 //! BM25 over code chunks (the Locus engine, now AST-chunked).
 
+use crate::fast_hash::fast_map_with_capacity;
 use crate::index::FileEntry;
 use crate::parse::FileFacts;
 use crate::tokenize::tokenize;
@@ -7,6 +8,7 @@ use std::collections::HashMap;
 mod aligned;
 mod packed;
 mod symbols;
+mod tiled;
 type WeightedList<'a, 'b> = (&'a String, f32, &'b [[u32; 2]]);
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -221,17 +223,30 @@ impl Bm25 {
         // lists matched. Duplicate query terms retain their individual bits.
         let mask = lists.len() <= u32::BITS as usize;
         let single = lists.len() == 1;
-        let mut scores: Vec<Score> = Vec::with_capacity(upper.min(limit).min(4096));
-        let mut dense = if limit > 0 && !single && upper > self.chunks.len() / 8 { vec![0u32; self.chunks.len()] } else { Vec::new() };
-        let mut sparse = HashMap::new();
+        if limit > 0 && !single && mask && limit <= 4096 && upper > self.chunks.len() / 8 {
+            return self.rank_tiled(&lists, terms.len(), limit, file_limit, k1_file, filter);
+        }
+        let k1_p1 = K1 + 1.0;
+        let k1_b0 = K1 * (1.0 - B);
+        let k1_b_avg = K1 * B / self.avg_len;
+        let kf_p1 = k1_file + 1.0;
+        let kf_b0 = k1_file * (1.0 - B);
+        let kf_b_avg = k1_file * B / self.avg_file_len;
+        let mut scores: Vec<Score> = Vec::with_capacity(if single { upper } else { upper.min(limit).min(4096) });
+        let use_dense = limit > 0 && !single && upper > self.chunks.len() / 8;
+        let mut dense = if use_dense { vec![0u32; self.chunks.len()] } else { Vec::new() };
+        let mut sparse = if !use_dense && limit > 0 && !single { fast_map_with_capacity(upper) } else { Default::default() };
         let mut per_file: Vec<(u32, u32)> = Vec::new();
         let mut files: Vec<(u32, f32)> = Vec::new();
-        let mut sparse_files: HashMap<u32, f32> = HashMap::new();
-        let mut file_slots = if file_limit > 0 && upper > self.file_len.len() / 8 { vec![0u32; self.file_len.len()] } else { Vec::new() };
+        let use_fdense = file_limit > 0 && upper > self.file_len.len() / 8;
+        let mut file_slots = if use_fdense { vec![0u32; self.file_len.len()] } else { Vec::new() };
+        let mut sparse_files =
+            if !use_fdense && file_limit > 0 { fast_map_with_capacity(upper.min(self.file_len.len())) } else { Default::default() };
         for (position, &(_, w, list)) in lists.iter().enumerate() {
             let increment = if mask { 1u32 << position } else { 1 };
             let df = list.len() as f32;
             let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
+            let factor = w * idf;
             per_file.clear();
             for &[cid, tf] in list {
                 let c = &self.chunks[cid as usize];
@@ -239,13 +254,10 @@ impl Bm25 {
                     continue;
                 }
                 if limit > 0 {
-                    let tf = tf as f32;
-                    let norm = tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * c.len as f32 / self.avg_len));
-                    let value = w * idf * norm;
+                    let tff = tf as f32;
+                    let value = factor * (tff * k1_p1 / (tff + k1_b0 + k1_b_avg * c.len as f32));
                     if single {
-                        let mut score = Score { chunk: cid, matches: 1, ..Default::default() };
-                        score.value += value;
-                        scores.push(score);
+                        scores.push(Score { chunk: cid, value, matches: 1 });
                     } else {
                         // One-based slots let zero-filled pages stay untouched
                         // until we actually encounter a matching chunk.
@@ -256,7 +268,7 @@ impl Bm25 {
                         }
                         let e = &mut scores[*slot as usize - 1];
                         e.value += value;
-                        e.matches += increment;
+                        e.matches = if mask { e.matches | increment } else { e.matches + 1 };
                     }
                 }
                 if file_limit > 0 {
@@ -270,11 +282,11 @@ impl Bm25 {
             if file_limit > 0 {
                 let dff = per_file.len() as f32;
                 let idf_f = ((nf - dff + 0.5) / (dff + 0.5) + 1.0).ln();
+                let factor_f = w * idf_f;
                 for &(f, tf) in &per_file {
-                    let tf = tf as f32;
+                    let tff = tf as f32;
                     let len = self.file_len.get(f as usize).copied().unwrap_or(0) as f32;
-                    let norm = tf * (k1_file + 1.0) / (tf + k1_file * (1.0 - B + B * len / self.avg_file_len));
-                    let value = w * idf_f * norm;
+                    let value = factor_f * (tff * kf_p1 / (tff + kf_b0 + kf_b_avg * len));
                     if let Some(slot) = file_slots.get_mut(f as usize) {
                         if *slot == 0 {
                             files.push((f, 0.0));
