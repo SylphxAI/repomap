@@ -12,3 +12,7 @@ docs/.vitepress/dist/
 repomap.html
 repomap.json
 docs/public/demo/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
