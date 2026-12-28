@@ -22,7 +22,7 @@ const PLATFORMS = {
 
 function resolveBinary() {
   const override = process.env[`${name.toUpperCase().replace(/-/g, "_")}_BIN`];
-  if (override && existsSync(override)) return override;
+  if (override) return path.resolve(override);
   const exe = process.platform === "win32" ? `${name}.exe` : name;
   const key = PLATFORMS[`${process.platform}-${process.arch}`];
   if (key) {
