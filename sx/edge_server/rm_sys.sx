@@ -91,14 +91,17 @@ fn rw_b(w: u64, b: u64) { let n = sx_mem_load_u64(w + 8); if n < sx_mem_load_u64
 fn rw_s(w: u64, s: &[u8]) {
     let sl = s.len(); let n = sx_mem_load_u64(w + 8); let cap = sx_mem_load_u64(w + 16);
     let take = if n + sl <= cap { sl } else { if n < cap { cap - n } else { 0 } };
-    let dst = sx_mem_load_u64(w) + n; let mut i: u64 = 0; while i < take { rm_st_u8(dst + i, s[i] as u64); i = i + 1; }
+    let dst = sx_mem_load_u64(w) + n; let mut i: u64 = 0; while i < take && i < s.len() { rm_st_u8(dst + i, s[i] as u64); i = i + 1; }
     if take > 0 { let _ = sx_mem_store_u64(w + 8, n + take); }
 }
 fn rw_u64(w: u64, val: u64) {
-    if val == 0 { rw_b(w, 48); return; }
-    let mut lo: u64 = 0; let mut hi: u64 = 0; let mut t = val; let mut c: u64 = 0;
-    while t > 0 { let d = (t % 10) + 48; if c < 8 { lo = lo | (d << (c * 8)); } else { hi = hi | (d << ((c - 8) * 8)); } t = t / 10; c = c + 1; }
-    let mut i = c; while i > 0 { i = i - 1; rw_b(w, if i < 8 { (lo >> (i * 8)) & 255 } else { (hi >> ((i - 8) * 8)) & 255 }); }
+    // Start at 10^19, the largest decimal place representable by u64.
+    let mut place: u64 = 10000000000000000000;
+    while place > 1 && place > val { place = place / 10; }
+    while place > 0 {
+        rw_b(w, 48 + ((val / place) % 10));
+        place = place / 10;
+    }
 }
 
 fn rm_arena_init() -> u64 { let p = sys_mmap(0, RM_ARENA_SZ, 3, 34, RM_NEG1, 0); if sys_is_err(p) { 0 } else { p } }
@@ -177,10 +180,12 @@ fn rm_poll_fd(ar: u64, fd: u64, ms: u64) -> u64 {
     if sys_is_err(rc) || rc == 0 { 0 } else if (rm_ld_u16_le(pf + 6) & 25) != 0 { 1 } else { 0 }
 }
 fn rm_poll_2(ar: u64, lfd: u64, mfd: u64, sfd: u64, ms: u64) -> u64 {
-    let pf = ar + RMS_SCRATCH + 2752; let mut cnt: u64 = 0;
-    let _ = sx_mem_store_u32(pf, lfd & 4294967295); let _ = sx_mem_store_u32(pf + 4, RM_POLLIN); cnt = cnt + 1;
-    let mi = if mfd != RM_NEG1 { let _ = sx_mem_store_u32(pf + cnt * 8, mfd & 4294967295); let _ = sx_mem_store_u32(pf + cnt * 8 + 4, RM_POLLIN); let r = cnt; cnt = cnt + 1; r } else { RM_NEG1 };
-    let si = if sfd != RM_NEG1 { let _ = sx_mem_store_u32(pf + cnt * 8, sfd & 4294967295); let _ = sx_mem_store_u32(pf + cnt * 8 + 4, RM_POLLIN); let r = cnt; cnt = cnt + 1; r } else { RM_NEG1 };
+    let pf = ar + RMS_SCRATCH + 2752; let mut cnt: u64 = 1;
+    let _ = sx_mem_store_u32(pf, lfd & 4294967295); let _ = sx_mem_store_u32(pf + 4, RM_POLLIN);
+    let mi = if mfd != RM_NEG1 { 1 } else { RM_NEG1 };
+    if mfd != RM_NEG1 { let _ = sx_mem_store_u32(pf + cnt * 8, mfd & 4294967295); let _ = sx_mem_store_u32(pf + cnt * 8 + 4, RM_POLLIN); cnt = 2; }
+    let si = if sfd != RM_NEG1 { cnt } else { RM_NEG1 };
+    if sfd != RM_NEG1 { let _ = sx_mem_store_u32(pf + cnt * 8, sfd & 4294967295); let _ = sx_mem_store_u32(pf + cnt * 8 + 4, RM_POLLIN); cnt = cnt + 1; }
     let rc = sx_syscall6(RM_NR_POLL, pf, cnt, ms, 0, 0, 0); if sys_is_err(rc) || rc == 0 { return 0; }
     if si != RM_NEG1 && (rm_ld_u16_le(pf + si * 8 + 6) & RM_POLLIN) != 0 { return 3; }
     if (rm_ld_u16_le(pf + 6) & RM_POLLIN) != 0 { return 1; }
