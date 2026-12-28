@@ -5,7 +5,7 @@ import ctypes, os, random, subprocess, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "rank_pack.sx")
-SILEXC = os.environ.get("SILEXC", "/work/bin/silexc-v2")
+SILEXC = os.environ.get("SILEXC", "silexc")
 FNV_PRIME = 1099511628211
 U64_MASK = (1 << 64) - 1
 
@@ -16,14 +16,23 @@ def main():
         lib_a = os.path.join(td, "librm.a")
         lib_so = os.path.join(td, "librm.so")
         wasm = os.path.join(td, "rm.wasm")
-        bin_p = os.path.join(td, "rm.bin")
+        bin_p = os.path.join(td, "rm.o")
         cert = os.path.join(td, "rm.sxcert")
 
         print(subprocess.run([SILEXC, "build", SRC, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "-o", lib_a], text=True, capture_output=True, check=True).stdout.strip())
-        print(subprocess.run([SILEXC, "build", SRC, "--target", "wasm32-unknown-unknown", "--prove", "--tv", "-o", wasm], text=True, capture_output=True, check=True).stdout.strip())
-        print(subprocess.run([SILEXC, "wcet", SRC, "--fn", "rm_symbol_score", "--target", "x86_64-linux", "--json"], text=True, capture_output=True, check=True).stdout.strip())
-        subprocess.run([SILEXC, "cert", "emit", SRC, "--target", "x86_64-linux", "--artifact-out", bin_p, "-o", cert], check=True)
-        print(subprocess.run([SILEXC, "cert", "verify", bin_p, "--cert", cert, "--json"], text=True, capture_output=True, check=True).stdout.strip())
+        print(subprocess.run([SILEXC, "build", SRC, "--emit=wasm", "--prove", "-o", wasm], text=True, capture_output=True, check=True).stdout.strip())
+        subprocess.run([SILEXC, "wcet", SRC], check=True)
+        subprocess.run([SILEXC, "build", SRC, "--emit=obj", "-o", bin_p], check=True)
+        subprocess.run([SILEXC, "cert", "emit", SRC, "--artifact", bin_p, "-o", cert], check=True)
+        verify = [SILEXC, "cert", "verify", cert, "--source", SRC, "--artifact", bin_p]
+        subprocess.run(verify, check=True)
+        with open(cert, "r+b") as f:
+            f.seek(-1, os.SEEK_END)
+            last = f.read(1)[0]
+            f.seek(-1, os.SEEK_END)
+            f.write(bytes([last ^ 1]))
+        if subprocess.run(verify, capture_output=True).returncode == 0:
+            raise AssertionError("accepted modified certificate")
         subprocess.run(["gcc", "-shared", "-nostdlib", "-Wl,--whole-archive", lib_a, "-Wl,--no-whole-archive", "-o", lib_so], check=True)
 
         lib = ctypes.CDLL(lib_so)

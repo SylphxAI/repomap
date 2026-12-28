@@ -32,7 +32,8 @@ pub fn rm_pr_update(base_mu: u64, damping_mu: u64, incoming_mu: u64) -> u64
     requires { base_mu <= 1000000 && damping_mu <= 1000000 && incoming_mu <= 10000000 }
     ensures { result >= base_mu && result <= base_mu + incoming_mu }
 {
-    base_mu + (damping_mu * incoming_mu) / 1000000
+    let contribution = (damping_mu * incoming_mu) / 1000000;
+    if contribution <= incoming_mu { base_mu + contribution } else { base_mu + incoming_mu }
 }
 
 // 4. L1 convergence predicate (|new_mu - old_mu| <= eps_mu).
@@ -45,6 +46,7 @@ pub fn rm_pr_converged(old_mu: u64, new_mu: u64, eps_mu: u64) -> u64
             && (old_mu == new_mu => result == 1)
     }
 {
+    if old_mu == new_mu { return 1; }
     let diff = if new_mu >= old_mu { new_mu - old_mu } else { old_mu - new_mu };
     if diff <= eps_mu { 1 } else { 0 }
 }
@@ -59,7 +61,8 @@ pub fn rm_symbol_score(pr_mu: u64, match_mu: u64, is_test: u64, test_penalty_bps
 {
     let gross = pr_mu + match_mu;
     if is_test != 0 {
-        gross - (gross * test_penalty_bps) / 10000
+        let penalty = (gross * test_penalty_bps) / 10000;
+        if penalty <= gross { gross - penalty } else { 0 }
     } else {
         gross
     }
