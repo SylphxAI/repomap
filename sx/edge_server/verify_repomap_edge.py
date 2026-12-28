@@ -12,15 +12,21 @@ def elf_audit(path: Path):
     e_phoff = struct.unpack_from("<Q", b, 32)[0]
     e_phentsize, e_phnum = struct.unpack_from("<HH", b, 54)
     pt_load, pt_interp, pt_dyn = [], 0, 0
+    next_page = 0
     for i in range(e_phnum):
-        p_type, p_flags, _, _, _, p_filesz, p_memsz, _ = struct.unpack_from("<IIQQQQQQ", b, e_phoff + i * e_phentsize)
+        p_type, p_flags, offset, addr, _, p_filesz, p_memsz, _ = struct.unpack_from("<IIQQQQQQ", b, e_phoff + i * e_phentsize)
         if p_type == 1:
+            assert p_filesz <= p_memsz and offset + p_filesz <= len(b)
+            assert addr % 4096 == offset % 4096 and addr >= next_page
+            next_page = (addr + p_memsz + 4095) & ~4095
             pt_load.append((p_flags, hex(p_filesz), hex(p_memsz)))
         elif p_type == 3:
             pt_interp += 1
         elif p_type == 2:
             pt_dyn += 1
-    assert pt_interp == 0 and pt_dyn == 0 and len(pt_load) == 2
+    assert pt_interp == 0 and pt_dyn == 0
+    # M28 separates executable code, read-only data and writable BSS.
+    assert [segment[0] for segment in pt_load] == [5, 4, 6]
     assert len(b) < 32 * 1024, f"ELF exceeds 32 KiB: {len(b)}"
     return {"bytes": len(b), "sha256": hashlib.sha256(b).hexdigest(), "pt_load": pt_load, "pt_interp": pt_interp, "pt_dynamic": pt_dyn, "relocs": 0}
 
