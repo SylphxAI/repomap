@@ -77,44 +77,16 @@ impl Args {
     fn parse(raw: Vec<String>) -> Args {
         let mut positional = Vec::new();
         let mut flags = std::collections::HashMap::new();
-        let takes_value = [
-            "badge-style",
-            "badge-file",
-            "token",
-            "update-readme",
-            "min",
-            "url",
-            "url-env",
-            "table",
-            "root",
-            "C",
-            "focus",
-            "limit",
-            "tokens",
-            "path",
-            "kind",
-            "depth",
-            "base",
-            "port",
-            "host",
-            "socket",
-            "out",
-            "json-out",
-            "client",
-            "code-lines",
-            "query",
-            "buffer",
-            "seen",
-            "snapshot",
-            "command",
-            "workspace",
-        ];
-        let mut it = raw.into_iter().peekable();
+        let mut it = raw.into_iter();
         while let Some(a) = it.next() {
+            if a == "--" {
+                positional.extend(it);
+                break;
+            }
             if let Some(name) = a.strip_prefix("--").or_else(|| a.strip_prefix('-').filter(|n| n.len() == 1)) {
                 if let Some((k, v)) = name.split_once('=') {
                     flags.insert(k.to_string(), v.to_string());
-                } else if takes_value.contains(&name) {
+                } else if Self::takes_value(name) {
                     let v = it.next().unwrap_or_default();
                     flags.insert(name.to_string(), v);
                 } else {
@@ -125,6 +97,12 @@ impl Args {
             }
         }
         Args { positional, flags }
+    }
+    fn takes_value(name: &str) -> bool {
+        matches!(name, "badge-style" | "badge-file" | "token" | "update-readme" | "min" | "url" | "url-env" | "table")
+            || matches!(name, "root" | "C" | "focus" | "limit" | "tokens" | "path" | "kind" | "depth" | "base")
+            || matches!(name, "port" | "host" | "socket" | "out" | "json-out" | "client" | "code-lines")
+            || matches!(name, "query" | "buffer" | "seen" | "snapshot" | "command" | "workspace")
     }
     fn flag(&self, k: &str) -> Option<&str> {
         self.flags.get(k).map(|s| s.as_str())
@@ -148,6 +126,14 @@ impl Args {
         }
         self.positional.get(pos).map(PathBuf::from).unwrap_or_else(|| self.root())
     }
+}
+
+#[test]
+fn separator_keeps_flag_shaped_search_terms_literal() {
+    let args = Args::parse(["--json=false", "--", "--json", "-C", "x", "--root=y", "--", "-"].map(String::from).into());
+    assert_eq!(args.positional, ["--json", "-C", "x", "--root=y", "--", "-"]);
+    assert_eq!(args.flags.len(), 1);
+    assert!(!args.on("json"));
 }
 
 fn main() {
