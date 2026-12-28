@@ -166,9 +166,9 @@ impl Reader {
             if c.is_whitespace() {
                 self.word(&word, &mut ids);
                 word.clear();
-            } else if c.is_control() || c == '\u{fffd}' || is_mark(c) {
+            } else if c.is_control() || c == '\u{fffd}' || is_mark(c.into()) {
                 continue;
-            } else if !c.is_alphanumeric() || is_ideograph(c) {
+            } else if !c.is_alphanumeric() || is_ideograph(c.into()) {
                 self.word(&word, &mut ids);
                 word.clear();
                 self.word(c.encode_utf8(&mut [0; 4]), &mut ids);
@@ -178,7 +178,7 @@ impl Reader {
                 if c.is_ascii() {
                     word.push(c.to_ascii_lowercase());
                 } else {
-                    word.extend(c.to_lowercase().filter(|&c| !is_mark(c)).map(fold_accent));
+                    word.extend(c.to_lowercase().filter(|&c| !is_mark(c.into())).map(fold_accent));
                 }
             }
             if ids.len() >= embed::MAX_TOKENS {
@@ -226,13 +226,7 @@ impl Reader {
     }
 }
 
-fn is_ideograph(c: char) -> bool {
-    matches!(c as u32, 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x2fa1f | 0x30000..=0x323af)
-}
-
-fn is_mark(c: char) -> bool {
-    matches!(c as u32, 0x0300..=0x036f | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff | 0x20d0..=0x20ff | 0xfe20..=0xfe2f)
-}
+include!("marks.sx");
 
 // The compact path folds common Latin accents, not full Unicode NFD.
 fn fold_accent(c: char) -> char {
