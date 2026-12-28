@@ -280,20 +280,20 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
     else {
         return;
     };
-    let prisma: Vec<(usize, String)> = schema
-        .tables
-        .iter()
-        .enumerate()
-        .flat_map(|(i, t)| {
-            t.aliases.iter().filter(|a| a.chars().next().is_some_and(|c| c.is_ascii_lowercase())).map(move |a| (i, a.clone()))
-        })
-        .collect();
+    let mut prisma = HashMap::new();
+    let mut aliases = Vec::new();
+    for (i, table) in schema.tables.iter().enumerate() {
+        for alias in table.aliases.iter().filter(|a| a.starts_with(|c: char| c.is_ascii_lowercase())) {
+            prisma.entry(alias.as_str()).or_insert(i);
+            aliases.push(esc(alias));
+        }
+    }
     let re_prisma = if prisma.is_empty() {
         None
     } else {
         Regex::new(&format!(
             r"\b(?:prisma|db|tx|client)\.({})\s*\.\s*(?:find|create|update|delete|upsert|count|aggregate|groupBy)",
-            prisma.iter().map(|(_, a)| esc(a)).collect::<Vec<_>>().join("|")
+            aliases.join("|")
         ))
         .ok()
     };
@@ -365,7 +365,7 @@ pub fn link_code(index: &Index, schema: &mut DbSchema) {
         }
         if let Some(re) = &re_prisma {
             for m in re.captures_iter(&src) {
-                if let Some((ti, _)) = prisma.iter().find(|(_, a)| a == &m[1]) {
+                if let Some(ti) = prisma.get(&m[1]) {
                     push(*ti, m.get(0).unwrap().start(), "prisma");
                 }
             }
