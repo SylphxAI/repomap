@@ -22,12 +22,14 @@ pub struct QueryTerms {
     pub code: String,
 }
 
+include!("ident.sx");
+
 fn is_ident_start(c: char) -> bool {
-    c.is_ascii_alphabetic() || c == '_'
+    ident_code(c.into(), true)
 }
 
 fn is_ident_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+    ident_code(c.into(), false)
 }
 
 /// `snake_case` with an inner underscore, or a lowercase letter followed by an
@@ -54,22 +56,7 @@ fn push_unique(v: &mut Vec<String>, s: String) {
 }
 
 fn words_of(s: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    for (i, c) in s.char_indices() {
-        match (is_ident_char(c), start) {
-            (true, None) => start = Some(i),
-            (false, Some(st)) => {
-                out.push(&s[st..i]);
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(st) = start {
-        out.push(&s[st..]);
-    }
-    out.into_iter().filter(|w| w.chars().next().is_some_and(is_ident_start)).collect()
+    s.split(|c| !is_ident_char(c)).filter(|w| w.starts_with(is_ident_start)).collect()
 }
 
 fn has_ext(seg: &str) -> bool {
