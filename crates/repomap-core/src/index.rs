@@ -495,3 +495,8 @@ mod git;
 pub use git::*;
 #[cfg(test)]
 mod tests;
+
+/// The same inventory as a default build, without starting embeddings or writing a cache.
+pub(crate) fn selection_paths(root: &Path) -> Result<Vec<String>> {
+    Ok(defer_fixtures(walk(root)?, &BuildOptions::default()).0.into_iter().map(|c| c.path).collect())
+}

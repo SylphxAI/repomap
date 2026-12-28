@@ -32,7 +32,7 @@ pub struct Verification {
     pub removed: Vec<String>,
 }
 
-fn tree(language: Lang, src: &str) -> Option<Tree> {
+pub(super) fn tree(language: Lang, src: &str) -> Option<Tree> {
     let mut p = Parser::new();
     p.set_language(&language.grammar()).ok()?;
     p.parse(src, None)
@@ -54,23 +54,37 @@ pub(super) fn base_tree(root: &std::path::Path, base: &str) -> Result<Vec<u8>, S
     Ok(out.stdout)
 }
 
-impl Index {
-    pub(super) fn changes(&self, tree_bytes: &[u8]) -> Result<(Vec<Target>, Verification), String> {
-        let mut report = Verification::default();
-        let mut targets = Vec::new();
-        let listing = std::str::from_utf8(tree_bytes).map_err(|_| "non-UTF-8 Git path")?;
-        let mut blobs = BTreeMap::new();
-        for row in listing.split_terminator('\0') {
-            let (meta, path) = row.split_once('\t').ok_or("invalid Git tree")?;
-            if !meta.starts_with("100") {
-                continue;
-            }
-            let hash = meta.split_whitespace().last().ok_or("missing Git blob")?;
-            if hash.len() != 40 {
-                return Err("unsupported Git object format".into());
-            }
-            blobs.insert(path, hash);
+pub(super) fn blob(root: &std::path::Path, oid: &str) -> Result<String, String> {
+    let out = command(root).args(["cat-file", "blob", oid]).output().map_err(|e| e.to_string())?;
+    if !out.status.success() || out.stdout.len() > 1_000_000 {
+        return Err("unavailable or oversized base blob".into());
+    }
+    String::from_utf8(out.stdout).map_err(|_| "non-UTF-8 base source".into())
+}
+
+pub(super) fn blobs(tree_bytes: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
+    let listing = std::str::from_utf8(tree_bytes).map_err(|_| "non-UTF-8 Git path")?;
+    let mut blobs = BTreeMap::new();
+    for row in listing.split_terminator('\0') {
+        let (meta, path) = row.split_once('\t').ok_or("invalid Git tree")?;
+        if !meta.starts_with("100") {
+            continue;
         }
+        let hash = meta.split_whitespace().last().ok_or("missing Git blob")?;
+        if hash.len() != 40 {
+            return Err("unsupported Git object format".into());
+        }
+        blobs.insert(path, hash);
+    }
+    Ok(blobs)
+}
+
+impl Index {
+    pub(super) fn changes(&self, tree_bytes: &[u8]) -> Result<(Vec<Target>, Verification, fixtures::Changes), String> {
+        let mut report = Verification::default();
+        let mut fixtures = fixtures::Changes::default();
+        let mut targets = Vec::new();
+        let mut blobs = blobs(tree_bytes)?;
         let mut python = python::Changes::default();
         let mut parsed = HashMap::new();
         for (i, f) in self.files.iter().enumerate() {
@@ -79,8 +93,9 @@ impl Index {
             if old.is_some_and(|v| v == f.blob) {
                 continue;
             }
+            fixtures.files_changed += 1;
             let src = self.verified_source(id).map_err(|e| e.to_string())?;
-            let prior = old.map(|oid| self.blob(oid)).transpose()?.unwrap_or_default();
+            let prior = old.map(|oid| blob(&self.root, oid)).transpose()?.unwrap_or_default();
             let before = crate::parse::extract(&f.path, f.lang, &prior);
             self.lost(&f.path, &before, Some(id), &mut report);
             let start = targets.len();
@@ -97,6 +112,7 @@ impl Index {
                 }
                 let old_tree = tree(lang, &prior);
                 if lang == Lang::Python {
+                    fixtures.compare(&f.path, &t, &src, old_tree.as_ref(), &prior);
                     python.compare(id, &f.path, (&t, &src), (old_tree.as_ref(), &prior), &mut report);
                 }
                 for s in self.file_symbols(id) {
@@ -180,21 +196,13 @@ impl Index {
         for (path, oid) in blobs {
             let lang = Lang::from_path(path);
             if (lang.is_some() || path.ends_with(".sql")) && !self.root.join(path).exists() {
-                let src = self.blob(oid)?;
+                let src = blob(&self.root, oid)?;
                 self.lost(path, &crate::parse::extract(path, lang, &src), None, &mut report);
                 report.removed.push(path.to_owned());
             }
         }
         python.review(self, &mut report);
-        Ok((targets, report))
-    }
-
-    fn blob(&self, oid: &str) -> Result<String, String> {
-        let out = command(&self.root).args(["cat-file", "blob", oid]).output().map_err(|e| e.to_string())?;
-        if !out.status.success() || out.stdout.len() > 1_000_000 {
-            return Err("unavailable or oversized base blob".into());
-        }
-        String::from_utf8(out.stdout).map_err(|_| "non-UTF-8 base source".into())
+        Ok((targets, report, fixtures))
     }
 
     fn lost(&self, path: &str, prior: &crate::parse::FileFacts, current: Option<u32>, report: &mut Verification) {

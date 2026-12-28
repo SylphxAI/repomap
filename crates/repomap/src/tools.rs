@@ -210,6 +210,10 @@ pub(crate) fn call_root(ws: &Workspace, name: &str, args: &Value, root: &std::pa
         let targets = strings(args, &["target", "targets", "symbol", "paths", "changed_paths", "files"]);
         let changed = args.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
             || args.get("use_git_diff").and_then(|v| v.as_bool()).unwrap_or(false);
+        if (changed || targets.is_empty()) && args["tests_only"] == true {
+            let tests = repomap_core::Index::changed_tests(root, s(args, &["base", "git_base"]), &opts, load)?;
+            return Ok(Output { text: tests.iter().map(|p| format!("{p}\n")).collect(), json: json!(tests) });
+        }
         let r = if changed || targets.is_empty() {
             repomap_core::Index::review_changed(root, s(args, &["base", "git_base"]), &opts, load)?
         } else {

@@ -46,7 +46,9 @@ Changing: function subtotal (prices.py:1)
 - cart.py:4 arity subtotal expects 3 positional arguments, found 2
 ```
 
-The full check exits nonzero on structural findings. `repomap impact --changed --tests-only --json` selects test paths. Run your compiler and tests for dynamic calls and other cases static analysis can miss.
+The full check exits nonzero on structural findings. `repomap impact --changed --tests-only --json` selects test paths. For edits to pytest fixture bodies in `conftest.py`, it follows parameters, transitive requests, `autouse`, literal aliases, `usefixtures`, direct and indirect parametrization and local overrides. It reads source and Git objects without importing the project or requiring Python or coverage data. Use `REPOMAP_EMBED=0` for offline operation.
+
+**Always run CI, even when the list is empty.** These are recommendations within indexed files, not proof of test coverage. Plugins, runtime `getfixturevalue`, inherited or imported tests, custom discovery and dynamic configuration can change the set. Run your compiler and tests for dynamic calls and other cases static analysis can miss.
 
 ## Quickstart
 

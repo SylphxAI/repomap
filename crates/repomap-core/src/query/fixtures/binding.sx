@@ -1,0 +1,28 @@
+// A direct parameter binds before any fixture. Otherwise lookup starts
+// at the test, except when an override requests its own parent.
+#[total]
+#[export_c]
+fn fixture_binding(direct: u64, same: u64, depth: u64, caller: u64, changed: u64) -> u64
+    ensures { (result <= 3) && (direct != 0 => result == 0) &&
+              (result == 1 => (same != 0 && depth >= caller)) &&
+              (result == 2 => changed == 0) &&
+              (result == 3 => (direct == 0 && changed != 0 && (same == 0 || depth < caller))) &&
+              ((direct == 0 && changed != 0 && (same == 0 || depth < caller)) => result == 3) }
+{
+    if direct != 0 { return 0; }
+    if same != 0 && depth >= caller { return 1; }
+    if changed == 0 { return 2; }
+    3
+}
+
+// 0: default/variadic/receiver, 1: positional candidate, 2: keyword-only.
+#[total]
+#[export_c]
+fn fixture_argument(required: u64, keyword: u64, receiver: u64) -> u64
+    ensures { result <= 2 && (required == 0 => result == 0) }
+{
+    if required == 0 { return 0; }
+    if keyword != 0 { return 2; }
+    if receiver != 0 { return 0; }
+    1
+}

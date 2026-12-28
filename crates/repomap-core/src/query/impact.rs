@@ -59,7 +59,7 @@ impl Index {
         for t in targets {
             ts.push(self.resolve(t)?.0);
         }
-        let mut r = self.impact_of(&ts, opts);
+        let mut r = self.impact_of(&ts, opts, vec![], false);
         // A target that names a deferred tree has callers we cannot see.
         let hidden = |t: &String| {
             let t = t.trim().trim_start_matches("./");
@@ -98,12 +98,47 @@ impl Index {
         })
     }
 
+    /// Select tests without constructing a symbol graph for fixture-only edits.
+    pub fn changed_tests(
+        root: &std::path::Path,
+        base: Option<&str>,
+        opts: &ImpactOptions,
+        load: impl FnOnce() -> Result<std::sync::Arc<Index>, String>,
+    ) -> Result<Vec<String>, String> {
+        let base = crate::index::check_ref(base.unwrap_or("HEAD"))?;
+        let root = root.canonicalize().map_err(|e| e.to_string())?;
+        let bytes = verify::base_tree(&root, base)?;
+        if let Some(tests) = fixtures::select(&root, &bytes) {
+            return Ok(tests);
+        }
+        let index = load()?;
+        if index.root != root {
+            return Err("indexed root differs from Git tree root".into());
+        }
+        Ok(index.impact_against(base, &bytes, opts)?.tests)
+    }
+
     fn impact_against(&self, base: &str, tree_bytes: &[u8], opts: &ImpactOptions) -> Result<ImpactResult, String> {
-        let (targets, verification) = self.changes(tree_bytes)?;
+        let (targets, verification, fixtures) = self.changes(tree_bytes)?;
         if targets.is_empty() && verification.removed.is_empty() {
             return Err(format!("no changed code against {base} (git diff is empty or outside indexed files)"));
         }
-        let mut out = self.impact_of(&targets, opts);
+        let only = fixtures.only() && verification.removed.is_empty();
+        let has_fixture = fixtures.any();
+        let tests = if has_fixture {
+            fixtures.tests(&self.root, &self.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), |p| {
+                self.verified_source(self.path_ix[p]).map_err(|e| e.to_string())
+            })?
+        } else {
+            vec![]
+        };
+        let mut out = self.impact_of(&targets, opts, tests, only);
+        if has_fixture {
+            out.summary.push_str(" Static pytest recommendations only; dynamic requests and collection may differ. Always run CI.");
+            if out.risk == "low" {
+                out.risk = "unknown";
+            }
+        }
         for d in &verification.diagnostics {
             if self.path_ix.get(&d.file).is_some_and(|&id| self.test_target(&self.files[id as usize])) {
                 out.tests.push(d.file.clone());
@@ -121,7 +156,7 @@ impl Index {
         Ok(out)
     }
 
-    fn impact_of(&self, targets: &[Target], opts: &ImpactOptions) -> ImpactResult {
+    fn impact_of(&self, targets: &[Target], opts: &ImpactOptions, mut tests: Vec<String>, fixture_only: bool) -> ImpactResult {
         let mut seen: HashSet<u32> = HashSet::new();
         let mut frontier: Vec<u32> = Vec::new();
         let mut target_files: HashSet<u32> = HashSet::new();
@@ -188,7 +223,11 @@ impl Index {
             }
         }
         importers.sort();
-        let tests = self.test_consumers(affected_files.iter().chain(&target_files).copied());
+        if !fixture_only {
+            tests.extend(self.test_consumers(affected_files.iter().chain(&target_files).copied()));
+        }
+        tests.sort();
+        tests.dedup();
         let mut modules: Vec<String> = affected_files
             .iter()
             .chain(target_files.iter())
@@ -227,6 +266,7 @@ impl Index {
                     self.deferred_files(),
                     self.deferred_dirs().join(", ")
                 ),
+                0 if fixture_only => "no static fixture requests found".into(),
                 0 => "no tests reach this".to_string(),
                 n => format!("{} to run", plural(n, "test file")),
             }

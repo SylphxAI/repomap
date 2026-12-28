@@ -10,6 +10,7 @@ mod context;
 pub use context::*;
 mod trace;
 pub use trace::*;
+mod fixtures;
 mod impact;
 mod tests;
 pub use impact::*;

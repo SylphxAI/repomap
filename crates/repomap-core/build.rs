@@ -57,28 +57,27 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", out.display());
         code.push_str("mod abi { include!(\"librepomap_graph.rs\"); }\n");
     }
-    for function in source.split("\nfn repomap_graph_").skip(1) {
-        let (header, body) = function.split_once("\n{\n").unwrap();
-        let signature = header.lines().next().unwrap();
-        let (name, args) = signature.split_once('(').unwrap();
-        let params = args.strip_suffix(") -> u64").unwrap();
-        let names = params.split(", ").map(|p| p.strip_suffix(": u64").unwrap()).collect::<Vec<_>>();
-        code.push_str(&format!("#[inline]\npub(super) fn {signature} {{\n"));
-        if name == "damp_bits" {
-            code.push_str("assert!((16777216..2139095040).contains(&bits) && product < 281474976710656);\n");
-        } else {
-            assert!(!header.contains("requires"), "unexpected ABI precondition");
-        }
-        if native {
-            // SAFETY: pinned SysV shim and archive, u64 scalars only, no pointers,
-            // total functions with the sole requires clause checked above.
-            let args = names.join(", ");
-            code.push_str(&format!("unsafe {{ abi::repomap_graph_{name}({args}) }} }}\n"));
-        } else {
-            code.push_str(body.split_once("\n}").unwrap().0);
-            code.push_str("\n}\n");
-        }
+    wrappers(&mut code, &source, "repomap_graph_", "abi", native);
+    const BINDING: &str = "src/query/fixtures/binding.sx";
+    println!("cargo:rerun-if-changed={BINDING}");
+    let compiler = env::var_os("SILEXC");
+    if let Some(ref compiler) = compiler {
+        let run = Command::new(compiler)
+            .args(["build", BINDING, "--target", "x86_64-linux", "--emit", "staticlib", "--prove", "--tv", "--cas-dir"])
+            .arg(out.join("binding-cas"))
+            .arg("-o")
+            .arg(out.join("librepomap_binding.a"))
+            .output()
+            .unwrap();
+        let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+        assert!(run.status.success() && log.contains("tv=2/2(structural=0)"), "{log}");
+        let shim = Command::new(compiler).args(["emit-rust-shim", BINDING, "repomap_binding"]).output().unwrap();
+        assert!(shim.status.success());
+        fs::write(out.join("binding.rs"), shim.stdout).unwrap();
+        code.push_str("mod binding { include!(\"binding.rs\"); }\n");
     }
+    let binding = fs::read_to_string(BINDING).unwrap().replace("\r\n", "\n");
+    wrappers(&mut code, &binding, "", "binding", compiler.is_some());
     fs::write(out.join("kernels.rs"), code).unwrap();
     build_policy(&out, native);
 }
@@ -113,6 +112,31 @@ fn build_policy(out: &std::path::Path, native: bool) {
                 fs::read(out.join("check_policy.a")).unwrap() == fs::read(format!("native/{POLICY_LIB}")).unwrap(),
                 "{POLICY_LIB} drift"
             );
+        }
+    }
+}
+
+fn wrappers(code: &mut String, source: &str, prefix: &str, module: &str, native: bool) {
+    for function in source.split(&format!("\nfn {prefix}")).skip(1) {
+        let (header, body) = function.split_once("\n{\n").unwrap();
+        let signature = header.lines().next().unwrap();
+        let (name, args) = signature.split_once('(').unwrap();
+        let params = args.strip_suffix(") -> u64").unwrap();
+        let names = params.split(", ").map(|p| p.strip_suffix(": u64").unwrap()).collect::<Vec<_>>();
+        code.push_str(&format!("#[inline]\npub(super) fn {signature} {{\n"));
+        if name == "damp_bits" {
+            code.push_str("assert!((16777216..2139095040).contains(&bits) && product < 281474976710656);\n");
+        } else {
+            assert!(!header.contains("requires"), "unexpected ABI precondition");
+        }
+        if native {
+            // SAFETY: pinned SysV shim and archive, u64 scalars only, no pointers,
+            // total functions with the sole requires clause checked above.
+            let args = names.join(", ");
+            code.push_str(&format!("unsafe {{ {module}::{prefix}{name}({args}) }} }}\n"));
+        } else {
+            code.push_str(body.split_once("\n}").unwrap().0);
+            code.push_str("\n}\n");
         }
     }
 }

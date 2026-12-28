@@ -13,7 +13,7 @@ impl Index {
             return true;
         }
         let name = file.path.rsplit('/').next().unwrap_or_default();
-        if !name.ends_with(".py") {
+        if name == "conftest.py" || !name.ends_with(".py") {
             return false;
         }
         name.starts_with("test_")
