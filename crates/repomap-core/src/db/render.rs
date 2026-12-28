@@ -1,16 +1,20 @@
 use super::*;
 
 fn fk_edges(schema: &DbSchema) -> Vec<(usize, usize, usize)> {
+    let (mut names, mut aliases) = (HashMap::new(), HashMap::new());
+    for (i, t) in schema.tables.iter().enumerate() {
+        for scope in [None, t.schema.as_deref()] {
+            names.entry((scope, t.name.to_ascii_lowercase())).or_insert(i);
+        }
+        for alias in &t.aliases {
+            aliases.entry(alias).or_insert(i);
+        }
+    }
     let mut out = Vec::new();
     for (i, t) in schema.tables.iter().enumerate() {
         for (k, fk) in t.foreign_keys.iter().enumerate() {
             let (s, n) = split_name(&fk.ref_table);
-            let hit = schema
-                .tables
-                .iter()
-                .position(|x| x.name.eq_ignore_ascii_case(&n) && (s.is_none() || x.schema == s))
-                .or_else(|| schema.tables.iter().position(|x| x.aliases.iter().any(|a| a == &n)));
-            if let Some(j) = hit {
+            if let Some(&j) = names.get(&(s.as_deref(), n.to_ascii_lowercase())).or_else(|| aliases.get(&n)) {
                 out.push((i, j, k));
             }
         }
@@ -38,9 +42,8 @@ impl DbSchema {
             let _ = writeln!(o, "No database schema found. repomap reads SQL migrations, Prisma, Drizzle, SQLAlchemy, Diesel and Django models, or a live database with --url-env / url_env (Postgres, MySQL, SQLite; read-only).");
             return o;
         }
-        let edges = fk_edges(self);
         let mut referenced_by: HashMap<usize, Vec<String>> = HashMap::new();
-        for &(i, j, k) in &edges {
+        for (i, j, k) in fk_edges(self) {
             let fk = &self.tables[i].foreign_keys[k];
             referenced_by.entry(j).or_default().push(format!("{}.{}", self.tables[i].key(), fk.columns.join(",")));
         }
@@ -93,15 +96,9 @@ impl DbSchema {
         }
         let fk_total: usize = self.tables.iter().map(|t| t.foreign_keys.len()).sum();
         let origin = if self.origin == "repo" {
-            let sql = self.sources.iter().filter(|s| s.to_ascii_lowercase().ends_with(".sql")).count();
-            let other: Vec<&String> = self.sources.iter().filter(|s| !s.to_ascii_lowercase().ends_with(".sql")).collect();
-            let mut parts: Vec<String> = Vec::new();
-            if sql > 3 {
-                parts.push(format!("{sql} SQL migrations"));
-            } else {
-                parts.extend(self.sources.iter().filter(|s| s.to_ascii_lowercase().ends_with(".sql")).cloned());
-            }
-            parts.extend(other.iter().take(6).map(|s| s.to_string()));
+            let (sql, other): (Vec<_>, Vec<_>) = self.sources.iter().partition(|s| s.to_ascii_lowercase().ends_with(".sql"));
+            let mut parts = if sql.len() > 3 { vec![format!("{} SQL migrations", sql.len())] } else { sql.into_iter().cloned().collect() };
+            parts.extend(other.into_iter().take(6).cloned());
             format!("from {}", parts.join(", "))
         } else {
             format!("live {}, read-only", self.origin)
@@ -154,11 +151,14 @@ impl DbSchema {
         let n = self.tables.len();
         let edges = fk_edges(self);
         let mut und: BTreeMap<(u32, u32), f32> = BTreeMap::new();
-        let mut fe: Vec<crate::index::FileEdge> = Vec::new();
+        let mut fe = Vec::new();
+        let mut connected = vec![false; n];
         for &(i, j, _) in &edges {
             if i == j {
                 continue;
             }
+            connected[i] = true;
+            connected[j] = true;
             let key = if i < j { (i as u32, j as u32) } else { (j as u32, i as u32) };
             *und.entry(key).or_insert(0.0) += 1.0;
             fe.push(crate::index::FileEdge { from: i as u32, to: j as u32, imports: 1, calls: 0 });
@@ -167,13 +167,11 @@ impl DbSchema {
         let und: Vec<(u32, u32, f32)> = und.into_iter().map(|((a, b), w)| (a, b, w)).collect();
         let raw = crate::graph::louvain(n, &und);
         // Communities: FK clusters; isolated tables share one group.
-        let degree: Vec<usize> = (0..n).map(|i| und.iter().filter(|e| e.0 as usize == i || e.1 as usize == i).count()).collect();
         let mut groups: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-        for i in 0..n {
-            let key = if degree[i] == 0 { u32::MAX } else { raw[i] };
-            groups.entry(key).or_default().push(i);
+        for (i, &id) in raw.iter().enumerate() {
+            groups.entry(if connected[i] { id } else { u32::MAX }).or_default().push(i);
         }
-        let mut ordered: Vec<(u32, Vec<usize>)> = groups.into_iter().collect();
+        let mut ordered: Vec<_> = groups.into_iter().collect();
         ordered.sort_by(|a, b| (a.0 == u32::MAX).cmp(&(b.0 == u32::MAX)).then(b.1.len().cmp(&a.1.len())));
         let mut comm = vec![0u32; n];
         let mut communities = Vec::new();
