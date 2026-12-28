@@ -7,7 +7,7 @@
 // Override the binary with <NAME>_BIN=/path/to/binary.
 "use strict";
 const { spawnSync } = require("node:child_process");
-const { existsSync } = require("node:fs");
+const { statSync } = require("node:fs");
 const path = require("node:path");
 
 const pkg = require(path.join(__dirname, "..", "package.json"));
@@ -33,7 +33,7 @@ function resolveBinary() {
   // Development checkout: <repo>/packages/<pkg>/bin -> <repo>/target/.
   const root = path.resolve(__dirname, "..", "..", "..");
   for (const p of [path.join(root, "target", "release", exe), path.join(root, "target", "debug", exe)]) {
-    if (existsSync(p)) return p;
+    if (statSync(p, { throwIfNoEntry: false })?.isFile()) return p;
   }
   return null;
 }
