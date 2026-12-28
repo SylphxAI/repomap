@@ -45,31 +45,43 @@ def main():
         total = 0
         for _ in range(10_000):
             dm, nc = rng.randrange(0, 1_000_001), rng.randrange(1, 10_000_001)
-            assert f_tp(dm, nc) == (1_000_000 - dm) // nc
+            if not (f_tp(dm, nc) == (1_000_000 - dm) // nc):
+                raise AssertionError
             rk, osum = rng.randrange(0, 1_000_000_001), rng.randrange(1, 100_000_001)
             ew = rng.randrange(0, osum + 1)
-            assert f_co(rk, ew, osum) == (rk * ew) // osum
+            if not (f_co(rk, ew, osum) == (rk * ew) // osum):
+                raise AssertionError
             bm, inc = rng.randrange(0, 1_000_001), rng.randrange(0, 10_000_001)
-            assert f_up(bm, dm, inc) == bm + (dm * inc) // 1_000_000
+            if not (f_up(bm, dm, inc) == bm + (dm * inc) // 1_000_000):
+                raise AssertionError
             om, nm, ep = rng.randrange(0, 10_000_001), rng.randrange(0, 10_000_001), rng.randrange(0, 1000)
-            assert f_cv(om, nm, ep) == int(abs(nm - om) <= ep)
+            if not (f_cv(om, nm, ep) == int(abs(nm - om) <= ep)):
+                raise AssertionError
             pm, mm, it, pen = rng.randrange(0, 10_000_001), rng.randrange(0, 10_000_001), rng.randrange(0, 2), rng.randrange(0, 10_001)
             g = pm + mm
-            assert f_ss(pm, mm, it, pen) == (g - (g * pen) // 10_000 if it else g)
+            if not (f_ss(pm, mm, it, pen) == (g - (g * pen) // 10_000 if it else g)):
+                raise AssertionError
             u, tok, bud = rng.randrange(0, 100_000), rng.randrange(0, 10_000), rng.randrange(0, 100_000)
-            assert f_tf(u, tok, bud) == int(tok > 0 and u <= bud and tok <= bud - u)
+            if not (f_tf(u, tok, bud) == int(tok > 0 and u <= bud and tok <= bud - u)):
+                raise AssertionError
             sc, ms = rng.randrange(0, 1000), rng.randrange(0, 1000)
-            assert f_pa(u, tok, bud, sc, ms) == int(sc >= ms and tok > 0 and u <= bud and tok <= bud - u)
-            assert f_br(bud, u) == max(0, bud - u)
+            if not (f_pa(u, tok, bud, sc, ms) == int(sc >= ms and tok > 0 and u <= bud and tok <= bud - u)):
+                raise AssertionError
+            if not (f_br(bud, u) == max(0, bud - u)):
+                raise AssertionError
             bl = rng.randrange(0, 1_000_000_001)
-            assert f_et(bl) == (0 if bl == 0 else ((bl - 1) // 4) + 1)
+            if not (f_et(bl) == (0 if bl == 0 else ((bl - 1) // 4) + 1)):
+                raise AssertionError
             bv = rng.randrange(0, 256)
-            assert f_pn(bv) == (47 if bv == 92 else bv)
+            if not (f_pn(bv) == (47 if bv == 92 else bv)):
+                raise AssertionError
             b0, b1 = rng.randrange(0, 256), rng.randrange(0, 256)
-            assert f_tr(b0, b1) == int((b0 == 46 and b1 == 46) or b0 == 0 or b1 == 0)
+            if not (f_tr(b0, b1) == int((b0 == 46 and b1 == 46) or b0 == 0 or b1 == 0)):
+                raise AssertionError
             h64 = rng.randrange(0, 1 << 64)
             norm = 47 if bv == 92 else bv
-            assert f_fnv(h64, bv) == (((h64 ^ norm) * FNV_PRIME) & U64_MASK)
+            if not (f_fnv(h64, bv) == (((h64 ^ norm) * FNV_PRIME) & U64_MASK)):
+                raise AssertionError
             total += 12
 
         print(f"REPOMAP_SILEX_PARITY_OK checks={total} fns=12")
