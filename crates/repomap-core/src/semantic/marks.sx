@@ -1,0 +1,28 @@
+// Compact tokenization, not full Unicode normalization.
+fn is_ideograph(cp: u64) -> bool {
+    if cp < 13312 { return false; }
+    if cp <= 19903 { return true; }
+    if cp < 19968 { return false; }
+    if cp <= 40959 { return true; }
+    if cp < 63744 { return false; }
+    if cp <= 64255 { return true; }
+    if cp < 131072 { return false; }
+    if cp <= 195103 { return true; }
+    if cp < 196608 { return false; }
+    if cp <= 205743 { return true; }
+    false
+}
+
+fn is_mark(cp: u64) -> bool {
+    if cp < 768 { return false; }
+    if cp <= 879 { return true; }
+    if cp < 6832 { return false; }
+    if cp <= 6911 { return true; }
+    if cp < 7616 { return false; }
+    if cp <= 7679 { return true; }
+    if cp < 8400 { return false; }
+    if cp <= 8447 { return true; }
+    if cp < 65056 { return false; }
+    if cp <= 65071 { return true; }
+    false
+}
