@@ -32,7 +32,7 @@ pub struct Verification {
     pub removed: Vec<String>,
 }
 
-fn tree(language: Lang, src: &str) -> Option<Tree> {
+pub(super) fn tree(language: Lang, src: &str) -> Option<Tree> {
     let mut p = Parser::new();
     p.set_language(&language.grammar()).ok()?;
     p.parse(src, None)
@@ -55,7 +55,7 @@ pub(super) fn base_tree(root: &std::path::Path, base: &str) -> Result<Vec<u8>, S
 }
 
 impl Index {
-    pub(super) fn changes(&self, tree_bytes: &[u8]) -> Result<(Vec<Target>, Verification), String> {
+    pub(super) fn changes(&self, tree_bytes: &[u8]) -> Result<(Vec<Target>, Verification, Vec<RustInclusion>), String> {
         let mut report = Verification::default();
         let mut targets = Vec::new();
         let listing = std::str::from_utf8(tree_bytes).map_err(|_| "non-UTF-8 Git path")?;
@@ -71,6 +71,7 @@ impl Index {
             }
             blobs.insert(path, hash);
         }
+        let inclusions = self.changed_inclusions(&blobs)?;
         let mut python = python::Changes::default();
         let mut parsed = HashMap::new();
         for (i, f) in self.files.iter().enumerate() {
@@ -186,7 +187,7 @@ impl Index {
             }
         }
         python.review(self, &mut report);
-        Ok((targets, report))
+        Ok((targets, report, inclusions))
     }
 
     fn blob(&self, oid: &str) -> Result<String, String> {

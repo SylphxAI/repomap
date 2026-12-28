@@ -11,6 +11,8 @@ pub use context::*;
 mod trace;
 pub use trace::*;
 mod impact;
+mod inclusion;
+pub use inclusion::RustInclusion;
 mod tests;
 pub use impact::*;
 

@@ -130,6 +130,7 @@ pub struct ExportFact {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
+    pub(crate) inclusions: Vec<inclusion::Literal>,
     pub(crate) sites: sites::Sites,
     pub(crate) go: Option<Box<go::Methods>>,
     pub digest: [u8; 32],
@@ -147,6 +148,7 @@ pub struct FileFacts {
 }
 
 mod buffer;
+pub(crate) mod inclusion;
 pub(crate) use buffer::{graph_facts, BufferTree};
 pub(crate) mod sites;
 

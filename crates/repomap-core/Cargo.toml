@@ -23,6 +23,7 @@ sha2 = "0.10"
 
 [dependencies]
 anyhow = "1"
+syn = { version = "2", default-features = false, features = ["parsing"] }
 regex = "1"
 ignore = "0.4"
 rayon = "1"
@@ -66,3 +67,6 @@ lean-oracle = []
 name = "lean_differential"
 path = "tests/lean_differential.rs"
 required-features = ["lean-oracle"]
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }

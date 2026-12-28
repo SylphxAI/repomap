@@ -1,0 +1,26 @@
+// Significant Rust tokens: include identifier (1), ! (2), open group (3),
+// string (4), optional comma (5), close group (6). A new identifier always
+// restarts the match, including inside the arguments of another macro.
+#[total]
+#[export_c]
+fn repomap_input_include_step(state: u64, token: u64) -> u64
+    ensures { result <= 3 && (result == 1 => token == 1) && (result == 2 => state == 1 && token == 2) &&
+        (result == 3 => state == 2 && token == 3) }
+{
+    if token == 1 { return 1; }
+    if state == 1 && token == 2 { return 2; }
+    if state == 2 && token == 3 { 3 } else { 0 }
+}
+
+#[total]
+#[export_c]
+fn repomap_input_include_argument(state: u64, token: u64) -> u64
+    ensures { result <= 6 && (result == 6 => ((state == 4 || state == 5) && token == 6)) &&
+        (((state == 4 || state == 5) && token == 6) => result == 6) &&
+        (result == 4 => state == 3 && token == 4) && (result == 5 => state == 4 && token == 5) }
+{
+    if state == 3 && token == 4 { return 4; }
+    if state == 4 && token == 5 { return 5; }
+    if state == 4 && token == 6 { return 6; }
+    if state == 5 && token == 6 { 6 } else { 0 }
+}

@@ -1837,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "sylphx-repomap"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1854,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "sylphx-repomap-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1864,12 +1864,14 @@ dependencies = [
  "prost",
  "rayon",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml",
  "sha1",
  "sha2 0.10.9",
  "sylphx-mcp-kit",
+ "syn 2.0.118",
  "tempfile",
  "tree-sitter",
  "tree-sitter-c",

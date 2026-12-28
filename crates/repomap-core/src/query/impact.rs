@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug, Serialize)]
 pub struct ImpactResult {
+    pub rust_inclusions: Vec<RustInclusion>,
     pub verification: Option<Verification>,
     pub targets: Vec<String>,
     pub risk: &'static str,
@@ -99,11 +100,21 @@ impl Index {
     }
 
     fn impact_against(&self, base: &str, tree_bytes: &[u8], opts: &ImpactOptions) -> Result<ImpactResult, String> {
-        let (targets, verification) = self.changes(tree_bytes)?;
-        if targets.is_empty() && verification.removed.is_empty() {
-            return Err(format!("no changed code against {base} (git diff is empty or outside indexed files)"));
-        }
+        let (targets, verification, inclusions) = self.changes(tree_bytes)?;
         let mut out = self.impact_of(&targets, opts);
+        if targets.is_empty() && verification.removed.is_empty() {
+            out.summary = format!("No indexed code changes against {base}.");
+            out.risk = "unknown";
+        }
+        if !inclusions.is_empty() {
+            out.summary = out.summary.replace("no tests reach this", "no tests found through the call graph");
+            let _ = write!(
+                out.summary,
+                " {}. Source only: not evidence of active configuration, runtime calls or test failures.",
+                plural(inclusions.len(), "Rust inclusion site")
+            );
+            out.rust_inclusions = inclusions;
+        }
         for d in &verification.diagnostics {
             if self.path_ix.get(&d.file).is_some_and(|&id| self.test_target(&self.files[id as usize])) {
                 out.tests.push(d.file.clone());
@@ -236,6 +247,7 @@ impl Index {
         }
         importers.truncate(opts.limit);
         ImpactResult {
+            rust_inclusions: Vec::new(),
             verification: None,
             targets: targets.iter().map(|t| self.target_label(*t)).take(30).collect(),
             risk,
@@ -264,8 +276,13 @@ impl ImpactResult {
                 let _ = writeln!(o, "# Impact ({} risk)", self.risk.to_uppercase());
             }
         }
-        let _ = writeln!(o, "Changing: {}", self.targets.join("; "));
+        if !self.targets.is_empty() {
+            let _ = writeln!(o, "Changing: {}", self.targets.join("; "));
+        }
         let _ = writeln!(o, "{}", self.summary);
+        for site in &self.rust_inclusions {
+            let _ = writeln!(o, "- {} → {}:{} ({}!)", site.input, site.file, site.line, site.kind);
+        }
         if self.deferred_files > 0 {
             let _ = writeln!(o, "\n## Not analysed\n{} fixture files in {} (callers there are not shown; target the dir or pass --include-fixtures); the risk above excludes them.", self.deferred_files, self.deferred_dirs.join(", "));
         }

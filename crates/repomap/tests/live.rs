@@ -168,3 +168,56 @@ fn mcp_live_scopes_buffers_to_one_call_and_observes_disk_edits() {
         thread::sleep(Duration::from_millis(25));
     }
 }
+
+#[test]
+fn changed_rust_inputs_follow_owner_paths_and_reverts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    fs::create_dir_all(root.join("src")).unwrap();
+    let input = root.join("x.bin");
+    fs::write(&input, [255, 0]).unwrap();
+    fs::write(root.join("src/x.bin"), [255, 0]).unwrap();
+    fs::write(
+        root.join("src/lib.rs"),
+        r##"/* include_bytes!("../x.bin") */
+const A: &str = r#"include!("../x.bin")"#;
+const B: &[u8] = include_bytes /* gap */ ![
+    r#".././x.bin"#, ];
+fn check() { assert_eq!(B, include_bytes!("../\x78.bin")); }
+const C: &[u8] = include_bytes!("x.bin");
+const D: &[u8] = include_bytes!(concat!("../", "x.bin"));
+"##,
+    )
+    .unwrap();
+    for args in [
+        vec!["init", "-q"],
+        vec!["add", "."],
+        vec!["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base"],
+    ] {
+        assert!(Command::new("git").current_dir(&root).args(args).status().unwrap().success());
+    }
+    let sites = || {
+        let output = repomap(&root).args(["impact", "--changed", "--json"]).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["rust_inclusions"].take()
+    };
+    for n in [1, 2] {
+        fs::write(&input, [255, n]).unwrap();
+        assert_eq!(
+            sites(),
+            json!([
+                {"input":"x.bin","file":"src/lib.rs","line":3,"kind":"include_bytes"},
+                {"input":"x.bin","file":"src/lib.rs","line":5,"kind":"include_bytes"}
+            ])
+        );
+        fs::write(&input, [255, 0]).unwrap();
+        assert_eq!(sites(), json!([]));
+    }
+    #[cfg(unix)]
+    {
+        fs::rename(&input, dir.path().join("outside")).unwrap();
+        std::os::unix::fs::symlink("../outside", &input).unwrap();
+        fs::write(dir.path().join("outside"), [42]).unwrap();
+        assert_eq!(sites(), json!([]));
+    }
+}

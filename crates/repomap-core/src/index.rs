@@ -14,9 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Instant, UNIX_EPOCH};
 
-const CACHE_VERSION: u32 = 21;
+const CACHE_VERSION: u32 = 22;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    pub(crate) inclusions: Vec<parse::inclusion::Literal>,
     pub(crate) sites: crate::parse::sites::Sites,
     pub contracts: Vec<crate::contracts::Contract>,
     pub digest: [u8; 32],
@@ -411,6 +412,7 @@ fn assemble_with_snapshot(
         }
         let is_test = is_test_path(&c.path);
         files.push(FileEntry {
+            inclusions: std::mem::take(&mut e.facts.inclusions),
             sites: std::mem::take(&mut e.facts.sites),
             contracts: std::mem::take(&mut e.facts.contracts),
             digest: e.facts.digest,

@@ -46,6 +46,10 @@ Changing: function subtotal (prices.py:1)
 - cart.py:4 arity subtotal expects 3 positional arguments, found 2
 ```
 
+`repomap impact --changed` also lists changed inputs of literal Rust `include!`, `include_str!` and `include_bytes!` invocations, including binary fixtures and `.sx` files. For example, `tests/data/sample.gz → tests/misc.rs:42 (include_bytes!)` points at the macro name, not the argument. `--json` returns these as `rust_inclusions` (`input`, `file`, one-based `line`, `kind`), sorted and independent of the caller limit. An empty review returns an empty list, not a failed query.
+
+Paths resolve relative to the containing source inside the checkout. RepoMap compares file bytes with the Git base without running a build. These are source references, **not** evidence of active features, runtime calls or failing tests. No expansion of computed paths, symlink traversal or inference from basenames.
+
 The full check exits nonzero on structural findings. `repomap impact --changed --tests-only --json` selects test paths. Run your compiler and tests for dynamic calls and other cases static analysis can miss.
 
 ## Quickstart

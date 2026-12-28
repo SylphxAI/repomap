@@ -57,6 +57,9 @@ pub(super) fn parse_code(lang: Lang, src: &str, line_starts: &[usize], facts: &m
     let Some(tree) = tree else { return };
     if matches!(mode, Mode::Full) {
         facts.sites = super::sites::collect(tree.root_node(), line_starts.len());
+        if lang == Lang::Rust && src.contains("include") {
+            facts.inclusions = super::inclusion::collect(tree.root_node(), src);
+        }
     }
     let mut pairs = match mode {
         Mode::Oracle(pairs) => Some(pairs),

@@ -34,7 +34,16 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SILEXC");
     println!("cargo:rerun-if-changed=graph.lock");
     let mut lock = String::new();
-    for path in SOURCES.map(String::from).into_iter().chain([format!("native/{LIBRARY}"), format!("native/{SHIM}")]) {
+    let input = "src/parse/inclusion.sx";
+    let archive = "librepomap_input.a";
+    let shim = "librepomap_input.rs";
+    for path in SOURCES.map(String::from).into_iter().chain([
+        format!("native/{LIBRARY}"),
+        format!("native/{SHIM}"),
+        input.into(),
+        format!("native/{archive}"),
+        format!("native/{shim}"),
+    ]) {
         println!("cargo:rerun-if-changed={path}");
         lock.push_str(&format!("{:x}  {path}\n", Sha256::digest(fs::read(&path).unwrap())));
     }
@@ -79,6 +88,18 @@ fn main() {
             code.push_str("\n}\n");
         }
     }
+    if native {
+        for file in [archive, shim] {
+            fs::copy(format!("native/{file}"), out.join(file)).unwrap();
+        }
+        code.push_str("mod input { include!(\"librepomap_input.rs\"); }\nuse input::*;\n");
+    } else {
+        for function in fs::read_to_string(input).unwrap().replace("\r\n", "\n").split("\nfn repomap_input_").skip(1) {
+            let (header, body) = function.split_once("\n{\n").unwrap();
+            code.push_str(&format!("fn repomap_input_{} {{\n{}\n}}\n", header.lines().next().unwrap(), body.split_once("\n}").unwrap().0));
+        }
+    }
+    code.push_str("pub(super) fn include_token(state:u64, token:u64) -> u64 { if token <= 3 { repomap_input_include_step(state,token) } else { repomap_input_include_argument(state,token) } }\n");
     fs::write(out.join("kernels.rs"), code).unwrap();
     build_policy(&out, native);
 }
