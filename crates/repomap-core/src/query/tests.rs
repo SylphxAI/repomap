@@ -25,6 +25,15 @@ impl Index {
             })
     }
 
+    /// Module-level tests (e.g. anonymous test callbacks) can have an
+    /// import but no caller symbol. Only cross into test files here.
+    pub(super) fn test_importers(&self, file: u32) -> impl Iterator<Item = u32> + '_ {
+        self.file_in[file as usize].iter().filter_map(|&e| {
+            let edge = &self.file_edges[e as usize];
+            (edge.imports > 0 && self.files[edge.from as usize].is_test).then_some(edge.from)
+        })
+    }
+
     /// Walk through Python test helpers to their importing tests. Keep
     /// helpers in the impact graph even when omitted from the run list.
     pub(super) fn test_consumers(&self, files: impl Iterator<Item = u32>) -> Vec<String> {

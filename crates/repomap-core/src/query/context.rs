@@ -123,10 +123,12 @@ impl Index {
             .take(opts.limit * 4)
             .collect();
         let mut callers: Vec<Site> = Vec::new();
+        let mut test_files = HashSet::from([f]);
         for s in self.file_symbols(f) {
             for &e in &self.sym_in[s] {
                 let e = &self.sym_edges[e as usize];
                 if self.symbols[e.from as usize].file != f {
+                    test_files.insert(self.symbols[e.from as usize].file);
                     callers.push(Site { symbol: self.sym_ref(e.from), at: e.line, via: "call" });
                 }
             }
@@ -134,7 +136,7 @@ impl Index {
         callers.sort_by(|a, b| (a.symbol.file.as_str(), a.at).cmp(&(b.symbol.file.as_str(), b.at)));
         callers.dedup_by(|a, b| a.symbol.name == b.symbol.name && a.symbol.file == b.symbol.file);
         callers.truncate(opts.limit);
-        let syms: Vec<u32> = self.file_symbols(f).map(|s| s as u32).collect();
+
         ContextResult {
             deferred_files: self.deferred_files(),
             deferred_dirs: self.deferred_dirs(),
@@ -150,18 +152,25 @@ impl Index {
             members,
             imports: imports.into_iter().take(opts.limit).collect(),
             imported_by: imported_by.into_iter().take(opts.limit).map(|(p, _)| p).collect(),
-            tests: self.tests_for(&[f], &syms),
+            tests: self.context_tests(&test_files),
             alternatives,
             lines: Some(file.lines),
             language: file.lang.map(|l| l.name().to_string()),
         }
     }
 
-    /// Test files whose symbols reach `s` within three call hops.
+    fn context_tests(&self, files: &HashSet<u32>) -> Vec<String> {
+        let imports = files.iter().flat_map(|&f| self.test_importers(f));
+        let mut tests = self.test_consumers(imports.chain(files.iter().copied()));
+        tests.truncate(20);
+        tests
+    }
+
+    /// Follow three call hops and include tests importing the reached files.
     fn tests_calling(&self, s: u32) -> Vec<String> {
-        let mut seen: HashSet<u32> = HashSet::from([s]);
+        let mut seen = HashSet::from([s]);
         let mut frontier = vec![s];
-        let mut out: Vec<String> = Vec::new();
+        let mut files = HashSet::from([self.symbols[s as usize].file]);
         for _ in 0..3 {
             let mut next = Vec::new();
             for u in frontier {
@@ -169,42 +178,13 @@ impl Index {
                     let from = self.sym_edges[e as usize].from;
                     if seen.insert(from) {
                         next.push(from);
-                        let f = &self.files[self.symbols[from as usize].file as usize];
-                        if self.test_target(f) && !out.contains(&f.path) {
-                            out.push(f.path.clone());
-                        }
+                        files.insert(self.symbols[from as usize].file);
                     }
                 }
             }
             frontier = next;
         }
-        out.sort();
-        out.truncate(20);
-        out
-    }
-
-    /// Test files that import the files or call the symbols.
-    fn tests_for(&self, files: &[u32], syms: &[u32]) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        let mut push = |f: u32| {
-            let file = &self.files[f as usize];
-            if self.test_target(file) && !out.contains(&file.path) {
-                out.push(file.path.clone());
-            }
-        };
-        for &f in files {
-            for &e in &self.file_in[f as usize] {
-                push(self.file_edges[e as usize].from);
-            }
-        }
-        for &s in syms {
-            for &e in &self.sym_in[s as usize] {
-                push(self.symbols[self.sym_edges[e as usize].from as usize].file);
-            }
-        }
-        out.sort();
-        out.truncate(20);
-        out
+        self.context_tests(&files)
     }
 }
 

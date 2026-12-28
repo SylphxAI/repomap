@@ -101,7 +101,13 @@ fn impact_reaches_tests() {
     let names: Vec<String> = r.by_depth.iter().flatten().map(|s| s.symbol.name.clone()).collect();
     assert!(names.contains(&"verifyToken".to_string()));
     assert!(names.contains(&"handleRefresh".to_string()), "{names:?}");
-    assert!(r.tests.contains(&"tests/session.test.ts".to_string()), "{:?}", r.tests);
+    let expected = ["tests/session.test.ts"];
+    assert_eq!(r.tests, expected);
+    // At depth three we know the router, not a symbol inside the test.
+    let r = idx.impact(&["decode".into()], &ImpactOptions::default()).unwrap();
+    assert_eq!(r.tests, expected);
+    assert_eq!(r.importers, ["src/auth/session.ts"]);
+    assert_eq!(idx.context("decode", &ContextOptions::default()).unwrap().tests, expected);
 }
 
 #[test]

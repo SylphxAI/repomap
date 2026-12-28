@@ -172,21 +172,20 @@ impl Index {
             by_depth.push(level);
             frontier = next;
         }
-        // File-level importers of target files (catches re-exports and
-        // module-level use that call resolution cannot see).
-        let mut importers: Vec<String> = Vec::new();
+        let caller_tests: Vec<_> = affected_files.iter().flat_map(|&f| self.test_importers(f)).collect();
+        affected_files.extend(caller_tests);
+        // Report direct dependencies of targets separately from callers' tests.
+        let mut importers = HashSet::new();
         for &f in &target_files {
             for &e in &self.file_in[f as usize] {
                 let from = self.file_edges[e as usize].from;
                 if !target_files.contains(&from) {
                     affected_files.insert(from);
-                    let p = self.files[from as usize].path.clone();
-                    if !importers.contains(&p) {
-                        importers.push(p);
-                    }
+                    importers.insert(from);
                 }
             }
         }
+        let mut importers: Vec<_> = importers.into_iter().map(|f| self.files[f as usize].path.clone()).collect();
         importers.sort();
         let tests = self.test_consumers(affected_files.iter().chain(&target_files).copied());
         let mut modules: Vec<String> = affected_files
