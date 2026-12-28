@@ -1837,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "sylphx-repomap"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1854,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "sylphx-repomap-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "bytemuck",

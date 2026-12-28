@@ -5,7 +5,8 @@
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf, process::Command};
 
-const SOURCES: [&str; 4] = ["src/graph/kernels.sx", "src/graph/resolve.sx", "src/index/selection.sx", "src/query/ranking.sx"];
+const SOURCES: [&str; 5] =
+    ["src/graph/kernels.sx", "src/graph/resolve.sx", "src/index/selection.sx", "src/query/ranking.sx", "src/query/match.sx"];
 const LIBRARY: &str = "librepomap_graph.a";
 const SHIM: &str = "librepomap_graph.rs";
 
@@ -23,7 +24,7 @@ fn verify(compiler: PathBuf, out: &std::path::Path, source: &str) {
         .output()
         .expect("run silexc");
     let log = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-    assert!(run.status.success() && log.contains("proved=191, tv=22/22(structural=0)"), "{log}");
+    assert!(run.status.success() && log.contains("proved=196, tv=23/23(structural=0)"), "{log}");
     println!("cargo:warning={log}");
     let shim = Command::new(compiler).arg("emit-rust-shim").arg(&input).arg("repomap_graph").output().unwrap();
     assert!(shim.status.success() && shim.stdout == fs::read(out.join(SHIM)).unwrap(), "Silex ABI mismatch");

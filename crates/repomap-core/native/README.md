@@ -5,7 +5,7 @@ import invalidation rules, rank reuse eligibility and PageRank scalar math.
 `src/graph/resolve.sx` orders call targets by receiver, owner and scope
 and rejects ambiguous sets. `src/index/selection.sx` recognizes fixture
 subtrees and decides when to defer them. `src/query/ranking.sx` assigns
-binary32 search weights, priors and penalties. The four modules are
+binary32 search weights, priors and penalties. `src/query/match.sx` classifies constructor deltas. The five modules are
 concatenated in lock order, without preprocessing.
 Rust owns collections, edge traversal and ordered floating-point sums and
 divisions. Positive normal damping uses an exact integer product. Inputs
@@ -26,7 +26,7 @@ SILEXC=$(command -v silexc) cargo test --release --locked --lib graph::delta -- 
 ```
 
 This rebuilds on fresh targets and changes to inputs or compiler, requires
-all 191 obligations and 22 non-structural translations and checks both
+all 196 obligations and 23 non-structural translations and checks both
 outputs byte for byte before linking the fresh archive. Public builds need
 no access to the private toolchain. To change a kernel, use `rust2silex`
 for new scalar signatures and bodies, retain the shared `u64` subset and
@@ -34,7 +34,7 @@ review contracts, ABI preconditions and coverage counts. Regenerate with:
 
 ```sh
 out=$(mktemp -d)
-sources="src/graph/kernels.sx src/graph/resolve.sx src/index/selection.sx src/query/ranking.sx"
+sources="src/graph/kernels.sx src/graph/resolve.sx src/index/selection.sx src/query/ranking.sx src/query/match.sx"
 cat $sources > "$out/graph.sx"
 silexc build "$out/graph.sx" --target x86_64-linux --emit staticlib \
   --prove --tv -o "$out/librepomap_graph.a"

@@ -271,8 +271,8 @@ impl ImpactResult {
         }
         if let Some(v) = &self.verification {
             let _ = writeln!(o, "Structural review: {} calls checked, {} checks skipped", v.checked_calls, v.skipped);
-            let notes = v.incomplete.iter().chain(&v.python_calls);
-            let omitted = (v.python_calls.len() + v.incomplete.len()).saturating_sub(20);
+            let notes = v.incomplete.iter().chain(&v.python_calls).chain(&v.rust_matches);
+            let omitted = (v.python_calls.len() + v.incomplete.len() + v.rust_matches.len()).saturating_sub(20);
             for d in v.diagnostics.iter().chain(notes.take(20)) {
                 let _ = write!(o, "- {}:{}", d.file, d.line);
                 if let Some(column) = d.column {
@@ -281,7 +281,7 @@ impl ImpactResult {
                 let _ = writeln!(o, " {} {}", d.kind, d.detail);
             }
             if omitted > 0 {
-                let _ = writeln!(o, "{omitted} more Python review notes (see JSON)");
+                let _ = writeln!(o, "{omitted} more review notes (see JSON)");
             }
         }
         let titles =

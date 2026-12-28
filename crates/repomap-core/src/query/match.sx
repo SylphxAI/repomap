@@ -1,0 +1,16 @@
+// Constructor delta for a single site and added variant. Never infer a
+// break from an unresolved subject or an already incomplete constructor set.
+#[total]
+#[export_c]
+fn repomap_graph_match_delta(uncertain: u64, wildcard: u64, handled: u64, remaining: u64) -> u64
+    ensures { (uncertain != 0 => result == 0) &&
+              (uncertain == 0 && wildcard != 0 => result == 1) &&
+              (uncertain == 0 && wildcard == 0 && remaining != 0 => result == 0) &&
+              (uncertain == 0 && wildcard == 0 && remaining == 0 && handled != 0 => result == 1) &&
+              (uncertain == 0 && wildcard == 0 && remaining == 0 && handled == 0 => result == 2) }
+{
+    if uncertain != 0 { return 0; }
+    if wildcard != 0 { return 1; }
+    if remaining != 0 { return 0; }
+    if handled != 0 { 1 } else { 2 }
+}

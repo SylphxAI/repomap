@@ -118,3 +118,15 @@ On unfiltered searches over at least 196,608 fully embedded 256-dimensional chun
 ## Embed in an agent harness
 
 `repomap setup --harness` prints JSON argument arrays. Run each in the repository directory and substitute the task as one argument without a shell. Attach entry output before the first turn. Attach post-edit review to the next turn and run the full gate before opening a PR. A harness must wire these events itself. Claude-style JSON events on stdin to `repomap hook` support SessionStart, UserPromptSubmit, PostToolUse for edits and PreToolUse for Grep or Glob. The installer only registers Grep and Glob when requested.
+
+## Review a Rust enum addition
+
+From 2.2, run `repomap impact --changed --json` against a known-good Git base after adding a variant. For example, adding `Idle` to `State` can produce this entry in `verification.diagnostics`:
+
+```json
+{"file":"src/view.rs","line":8,"column":5,"kind":"rust_missing_variant","detail":"State::Idle"}
+```
+
+The line and UTF-8 byte column are one-based and point to `match` in the current file. A finding makes the full check exit 1. Add an arm and run the same command again. `verification.rust_matches` lists covered sites, including unguarded catch-alls. A guard alone cannot cover the new variant. Check `verification.incomplete` for `rust_variant_unresolved`, including edits without resolved sites. Missing evidence is not a clean bill of health.
+
+This is a source-only check of outer constructors in indexed Rust files. It assumes the old arms were exhaustive, follows local imports and type aliases, and does not run Cargo, infer arbitrary types, expand macros or select build features. Configuration-dependent code, generated matches, nested patterns, re-exports and simultaneous changes to old arms can leave gaps. Run your normal compiler checks for the target you ship.

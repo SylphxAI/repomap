@@ -282,3 +282,28 @@ fn published_receipts_revalidate_an_edit_before_the_first_query() {
     fs::write(base, bytes).unwrap();
     assert!(!cli(&dir).env("REPOMAP_BASE", base).args(query).output().unwrap().status.success());
 }
+
+#[test]
+fn rust_variant_change_and_repair_in_another_module() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = root(&t);
+    let api = dir.join("lib.rs");
+    let caller = dir.join("view.rs");
+    let src = "use crate::State as S;\nfn show(s:S){match s { S::Up | S::Down(_) => (), _ if false => () }}\nfn safe(s:S){match s { _ => () }}\n#[cfg(test)] fn check(s:S){match s { S::Up | S::Down(_) => () }}\n";
+    fs::write(&api, "mod view; enum State { Up, Down(u8) }").unwrap();
+    fs::write(&caller, src).unwrap();
+    baseline(&dir);
+    fs::write(&api, "mod view; enum State { Up, Down(u8), Idle }").unwrap();
+    let args = ["impact", "--changed", "--json"];
+    let out = cli(&dir).args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let v = &result["verification"];
+    assert_eq!(v["diagnostics"], json!([{"file":"view.rs","line":2,"column":14,"kind":"rust_missing_variant","detail":"State::Idle"}]));
+    assert_eq!(v["rust_matches"][0]["line"], 3);
+    assert_eq!(v["incomplete"][0]["line"], 4);
+    fs::write(&caller, src.replace("_ if false", "S::Idle")).unwrap();
+    let fixed = read(cli(&dir).args(args));
+    assert_eq!(fixed["verification"]["rust_matches"].as_array().unwrap().len(), 2);
+    assert_ne!(fixed["risk"], "low");
+}

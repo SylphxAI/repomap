@@ -1,6 +1,7 @@
 //! Compare indexed bytes with Git objects. No checkout, external diffs,
 //! text conversion, clean filters or test runner invocation.
 mod python;
+mod rust;
 
 use super::*;
 use crate::index::command;
@@ -27,6 +28,9 @@ pub struct Verification {
     pub python_calls: Vec<Diagnostic>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub incomplete: Vec<Diagnostic>,
+    /// Sites covered by an unguarded catch-all or explicit new arm.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub rust_matches: BTreeSet<Diagnostic>,
     pub checked_calls: usize,
     pub skipped: usize,
     pub removed: Vec<String>,
@@ -71,6 +75,7 @@ impl Index {
             }
             blobs.insert(path, hash);
         }
+        let mut rust = rust::Changes::default();
         let mut python = python::Changes::default();
         let mut parsed = HashMap::new();
         for (i, f) in self.files.iter().enumerate() {
@@ -98,6 +103,9 @@ impl Index {
                 let old_tree = tree(lang, &prior);
                 if lang == Lang::Python {
                     python.compare(id, &f.path, (&t, &src), (old_tree.as_ref(), &prior), &mut report);
+                }
+                if let (Lang::Rust, Some(old)) = (lang, &old_tree) {
+                    rust.compare(&f.path, old, &prior, &t, &src);
                 }
                 for s in self.file_symbols(id) {
                     let sym = &self.symbols[s];
@@ -185,6 +193,7 @@ impl Index {
                 report.removed.push(path.to_owned());
             }
         }
+        rust.review(self, &mut report)?;
         python.review(self, &mut report);
         Ok((targets, report))
     }
