@@ -49,7 +49,8 @@ def main():
             extra = ['--snapshot', d] if key == 'mounted' else []
             start = time.perf_counter()
             result = json.loads(subprocess.check_output([binary, 'index', src, '--json', *extra], env=env))
-            assert result['model'] == 'potion-code-16M-v2' and result['files']
+            if not (result['model'] == 'potion-code-16M-v2' and result['files']):
+                raise AssertionError
             row = dict(build_ms=(time.perf_counter()-start)*1000, files=result['files'], sha256=digest(binary.read_bytes()),
                        cold_ms=[], warm_ms=[], answers=[])
             if extra:
@@ -64,7 +65,8 @@ def main():
                 start = time.perf_counter()
                 payload = subprocess.check_output([binary, 'search', queries[i % len(queries)], '-C', src, '--json'], env=env)
                 data['runs'][k]['cold_ms'].append((time.perf_counter()-start)*1000)
-                assert json.loads(payload)['hits']
+                if not (json.loads(payload)['hits']):
+                    raise AssertionError
         # The publisher can prepare a checkout-local receipt. An empty
         # consumer cache pays both validation costs, even on the same host.
         binary, env = arms['mounted']
@@ -75,7 +77,8 @@ def main():
             start = time.perf_counter()
             payload = subprocess.check_output(cmd, env=consumer)
             transfers.append((time.perf_counter()-start)*1000)
-            assert json.loads(payload)['hits'] == json.loads(subprocess.check_output(cmd, env=env))['hits']
+            if not (json.loads(payload)['hits'] == json.loads(subprocess.check_output(cmd, env=env))['hits']):
+                raise AssertionError
         for k, (binary, env) in arms.items():
             row = data['runs'][k]
             client = Mcp(src, env, binary)
@@ -90,7 +93,8 @@ def main():
             row.update(cold_median=median(row['cold_ms']), warm_median=median(row['warm_ms']))
             print(k, row['cold_median'], row['warm_median'], flush=True)
             a.out.write_text(json.dumps(data, indent=2))
-        assert data['runs']['local']['answers'] == data['runs']['mounted']['answers'], 'mounted answers diverged'
+        if not (data['runs']['local']['answers'] == data['runs']['mounted']['answers']):
+            raise AssertionError('mounted answers diverged')
         for k in ['v1', 'mounted']:
             binary, env = arms[k]
             clients = []
@@ -98,12 +102,14 @@ def main():
                 def start_client(i):
                     c = Mcp(src, env, binary)
                     clients.append(c)
-                    assert c.search(queries[i % len(queries)])[1]
+                    if not (c.search(queries[i % len(queries)])[1]):
+                        raise AssertionError
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                     list(pool.map(start_client, range(a.fleet)))
                     list(pool.map(lambda c: c.search(queries[0]), clients))
                 samples = [private_bytes(c.p.pid) for c in clients]
-                assert len(samples) == a.fleet and all(x > 0 for x in samples)
+                if not (len(samples) == a.fleet and all(x > 0 for x in samples)):
+                    raise AssertionError
                 data['runs'][k].update(uss_bytes=samples, uss_total=sum(samples))
                 print(k, len(samples), 'USS MiB', sum(samples)/2**20, flush=True)
                 a.out.write_text(json.dumps(data, indent=2))

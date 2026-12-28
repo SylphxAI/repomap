@@ -36,7 +36,8 @@ class DocsHandler(SimpleHTTPRequestHandler):
 
 
 def main():
-    assert (DIST / "index.html").is_file(), "Run bun run docs:build first"
+    if not ((DIST / "index.html").is_file()):
+        raise AssertionError("Run bun run docs:build first")
     server = DocsServer(("127.0.0.1", 0), functools.partial(DocsHandler, directory=str(DIST)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -60,24 +61,33 @@ def main():
                     page.wait_for_url(origin + "/repomap/")
                     chart = page.locator("svg.localization-chart")
                     chart.wait_for(state="visible")
-                    assert page.evaluate("window.heroNavigationSentinel") == "preserved", "Home navigation reloaded the document"
+                    if not (page.evaluate("window.heroNavigationSentinel") == "preserved"):
+                        raise AssertionError("Home navigation reloaded the document")
                     # Production docs force dark; explicitly exercise both theme-class states.
                     page.evaluate("mode => document.documentElement.classList.toggle('dark', mode === 'dark')", mode)
-                    assert chart.locator("style").count() == 0, "Docs should use the imported theme stylesheet"
+                    if not (chart.locator("style").count() == 0):
+                        raise AssertionError("Docs should use the imported theme stylesheet")
                     fills = chart.locator("g.bar > path").evaluate_all("els => els.slice(0, 3).map(el => getComputedStyle(el).fill)")
-                    assert fills == colors, f"{mode} bar fills: {fills}"
+                    if not (fills == colors):
+                        raise AssertionError(f"{mode} bar fills: {fills}")
                     for bar in chart.locator("g.bar > path").all():
                         box = bar.bounding_box()
-                        assert box and box["width"] > 0 and box["height"] > 0
+                        if not (box and box["width"] > 0 and box["height"] > 0):
+                            raise AssertionError
                     second = chart.locator("g.bar").nth(1)
                     tooltip = second.locator("text.tooltip")
-                    assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "0"
+                    if not (tooltip.evaluate("el => getComputedStyle(el).opacity") == "0"):
+                        raise AssertionError
                     chart.locator("g.bar").first.focus()
                     page.keyboard.press("Tab")
-                    assert second.evaluate("el => el === document.activeElement"), "Keyboard did not focus the v1.11.0 bar"
-                    assert tooltip.evaluate("el => getComputedStyle(el).opacity") == "1", "Keyboard value remained hidden"
-                    assert tooltip.text_content() == "48.8%"
-                    assert chart.locator("g.bar").count() == 9
+                    if not (second.evaluate("el => el === document.activeElement")):
+                        raise AssertionError("Keyboard did not focus the v1.11.0 bar")
+                    if not (tooltip.evaluate("el => getComputedStyle(el).opacity") == "1"):
+                        raise AssertionError("Keyboard value remained hidden")
+                    if not (tooltip.text_content() == "48.8%"):
+                        raise AssertionError
+                    if not (chart.locator("g.bar").count() == 9):
+                        raise AssertionError
                     print(json.dumps({"mode": mode, "client_navigation": True, "fills": fills, "keyboard_value": tooltip.text_content()}), flush=True)
                     context.close()
             finally:
