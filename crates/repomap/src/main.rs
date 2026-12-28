@@ -178,7 +178,19 @@ fn run() -> Result<()> {
         println!("repomap needs no licence: every capability, the multi-repository workspace included, is free under MIT.");
         return Ok(());
     }
+    match cmd.as_str() {
+        "version" | "--version" | "-V" | "help" | "--help" | "-h" if !raw.is_empty() => {
+            bail!("{cmd} takes no arguments");
+        }
+        "tools" if !raw.is_empty() && (raw.len() != 1 || !matches!(raw[0].as_str(), "--json" | "--json=true" | "--json=false")) => {
+            bail!("usage: repomap tools [--json]");
+        }
+        _ => {}
+    }
     let args = Args::parse(raw);
+    if args.flag("root").is_some() && args.flag("C").is_some() {
+        bail!("choose either -C or --root");
+    }
     if args.flag("go-tests").is_some() {
         if cmd != "impact"
             || !args.positional.is_empty()
