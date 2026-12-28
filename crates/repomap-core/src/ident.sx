@@ -1,0 +1,10 @@
+// ASCII identifier start and continuation; digits only continue a word.
+fn ident_code(c: u64, first: bool) -> bool {
+    if c == 95 { return true; }
+    if c < 48 { return false; }
+    if c <= 57 { return !first; }
+    if c < 65 { return false; }
+    if c <= 90 { return true; }
+    if c < 97 { return false; }
+    c <= 122
+}
