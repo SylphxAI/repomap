@@ -36,7 +36,7 @@ from pathlib import Path
 _HERE_DIR = str(Path(__file__).resolve().parent)
 if _HERE_DIR not in sys.path:
     sys.path.insert(0, _HERE_DIR)
-from localize_summary import acc, chunk_hit, med, methods_of, summarize as _summarize_impl, tables
+from localize_summary import KS, LABELS, METHODS, acc, chunk_hit, med, methods_of, summarize as _summarize_impl, tables
 
 DATASET = "princeton-nlp/SWE-bench_Verified"
 REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
@@ -44,16 +44,8 @@ REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
 FULL_DATASET = "princeton-nlp/SWE-bench"
 FULL_REVISION = "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6"
 TUNE_SIZE = 300
-KS = (1, 5, 10)
 MAX_QUERY_CHARS = 20000
-METHODS = ["main", "repomap", "repomap-keywords", "bm25", "semble"]
-LABELS = {
-    "main": "repomap `search`, before (`main`)",
-    "repomap": "repomap `search`",
-    "repomap-keywords": "repomap, keywords only (`REPOMAP_EMBED=0`)",
-    "bm25": "BM25 over files",
-    "semble": "semble",
-}
+
 
 
 # ---------- dataset and manifest ----------
@@ -411,7 +403,7 @@ def run(binary, manifest_path, work, out, shard, smoke, only, skip, baseline, va
 def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip=(), baseline=None, variants=None, shard_count=1):
     return _summarize_impl(
         manifest_path, out, shards, docs, note, smoke, only, skip, baseline, variants, shard_count,
-        planned_methods_fn=planned_methods, selection_fn=selection, dataset=DATASET, revision=REVISION,
+        planned_methods_fn=planned_methods, selection_fn=selection,
     )
 
 

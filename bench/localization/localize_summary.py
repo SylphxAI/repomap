@@ -1,8 +1,21 @@
 """Summary tables and shard aggregation for SWE-bench file localization."""
 
 import json
+import math
+import re
 import statistics
 from pathlib import Path
+
+KS = (1, 5, 10)
+METHODS = ["main", "repomap", "repomap-keywords", "bm25", "semble"]
+LABELS = {
+    "main": "repomap `search`, before (`main`)",
+    "repomap": "repomap `search`",
+    "repomap-keywords": "repomap, keywords only (`REPOMAP_EMBED=0`)",
+    "bm25": "BM25 over files",
+    "semble": "semble",
+}
+
 
 def acc(rows, method, k, mode):
     vals = []
@@ -60,13 +73,13 @@ def tables(rows, run_note):
     return "\n".join(out)
 
 
-def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip=(), baseline=None, variants=None, shard_count=1, *, planned_methods_fn=None, selection_fn=None, dataset=None, revision=None):
+def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip=(), baseline=None, variants=None, shard_count=1, *, planned_methods_fn, selection_fn):
     # The expected coverage comes from the manifest and caller's frozen plan,
     # never from whichever successful rows happened to reach the merger.
     m = json.loads(Path(manifest_path).read_text())
-    items = selection(m, smoke, only)
+    items = selection_fn(m, smoke, only)
     ids = [i["id"] for i in items]
-    methods = planned_methods(skip, baseline, variants)
+    methods = planned_methods_fn(skip, baseline, variants)
     if not ids or shard_count < 1:
         raise ValueError("empty or invalid planned coverage")
     expected = {"dataset": m["dataset"], "revision": m["revision"], "ids": ids,
@@ -117,5 +130,3 @@ def summarize(manifest_path, out, shards, docs, note, smoke=False, only=(), skip
         d = Path(docs).read_text()
         new = re.sub(r"(<!-- LOC:START -->\n).*?(\n<!-- LOC:END -->)", lambda mm: mm.group(1) + text + mm.group(2), d, flags=re.S)
         Path(docs).write_text(new)
-
-
