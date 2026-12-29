@@ -165,11 +165,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ci-rust
       - *rust-cache
-      - name: Check Silex inputs and native outputs
+      - name: Check Silex source locks
         working-directory: crates/repomap-core
         run: |
           sha256sum --check graph.lock
-          if command -v silexc; then echo "SILEXC=$(command -v silexc)" >> "$GITHUB_ENV"; fi
+          sha256sum --check policy.lock
       - name: Run workspace contracts including graph parity and incremental latency
         run: cargo test --release --locked --workspace -- --show-output
       - run: sccache --show-stats
@@ -239,8 +239,15 @@ jobs:
         with: *models
       - name: Offline benchmark validity regressions
         run: python3 -m unittest discover -s scripts -p test_bench_validity.py
+      - name: Set up Stage-3 Silex compiler
+        id: silex
+        uses: SylphxAI/.github/.github/actions/setup-silex@main
+        with:
+          mode: stage3
+          app-id: ${{ vars.SYLPHX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.SYLPHX_BUILDER_PRIVATE_KEY }}
       - name: Manifests agree on one version
-        run: ./scripts/check-version
+        run: SILEXC="${{ steps.silex.outputs.silexc }}" python3 scripts/run_silex_check.py check-version
       - name: Committed UI bundle is up to date
         run: |
           bun run build:ui
@@ -250,7 +257,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/copy.ts --check --github
       - name: Capabilities name code that exists
-        run: ./scripts/check-capabilities
+        run: SILEXC="${{ steps.silex.outputs.silexc }}" python3 scripts/run_silex_check.py check-capabilities
       - name: Brand files match their masters and the surface copies
         uses: SylphxAI/.github/.github/actions/brand@main # shared brand generator
       - name: Smoke (CLI, export, MCP over stdio, hook, npm launcher)
@@ -382,8 +389,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Set up Stage-3 Silex compiler
+        id: silex
+        uses: SylphxAI/.github/.github/actions/setup-silex@main
+        with:
+          mode: stage3
+          app-id: ${{ vars.SYLPHX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.SYLPHX_BUILDER_PRIVATE_KEY }}
       - name: Check Rust source files (500 physical lines maximum)
-        run: ./scripts/check-rust-size
+        run: SILEXC="${{ steps.silex.outputs.silexc }}" python3 scripts/run_silex_check.py check-rust-size
 
   identifiers:
     permissions:

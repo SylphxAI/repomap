@@ -33,7 +33,7 @@ From your checkout, the relevant checks are:
 cargo test -p sylphx-repomap-core
 cargo test --workspace
 bun install --frozen-lockfile
-./scripts/check-version
+python3 scripts/run_silex_check.py check-version
 bun run docs:build
 ```
 
