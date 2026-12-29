@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: SylphxAI/.github
-          ref: 8a12a51cba9de9703f9b328256d6dbd94dcc1217
+          ref: f00567ac5f7844fb13d2cbf11c4bceb58c5df7f5
           persist-credentials: false
           path: policy
       # Forward-only ratchet pending central classes for existing publishers,
