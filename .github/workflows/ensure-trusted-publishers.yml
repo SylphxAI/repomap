@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+
+concurrency:
+  group: ensure-trusted-publishers-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   ensure:
     runs-on: ubuntu-latest

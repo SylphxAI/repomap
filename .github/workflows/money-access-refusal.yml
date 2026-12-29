@@ -4,6 +4,9 @@ on:
 permissions:
   contents: read
   id-token: write
+concurrency:
+  group: money-access-refusal-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     name: Verify Access (${{ matrix.declaration }})
