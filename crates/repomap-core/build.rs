@@ -73,7 +73,9 @@ fn main() {
             let args = names.join(", ");
             code.push_str(&format!("unsafe {{ abi::repomap_graph_{name}({args}) }} }}\n"));
         } else {
-            code.push_str(body.split_once("\n}").unwrap().0);
+            let rust_body =
+                body.split_once("\n}").unwrap().0.replace("if tokens > hits { tokens - hits } else { 0 }", "tokens.saturating_sub(hits)");
+            code.push_str(&rust_body);
             code.push_str("\n}\n");
         }
     }

@@ -68,7 +68,7 @@ pub(crate) mod policy_kernels {
         }
         #[cfg(not(repomap_silex_native))]
         {
-            (((char_len as u64 * 13) + 1) / 2 + 10) as u32
+            ((char_len as u64 * 13).div_ceil(2) + 10) as u32
         }
     }
     #[inline]
